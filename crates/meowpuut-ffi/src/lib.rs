@@ -29,18 +29,32 @@
 //! }
 //! ```
 
+pub mod achievements;
+pub mod activity;
 pub mod api;
+pub mod desk;
 pub mod english;
+#[cfg(feature = "glyph")]
+pub mod glyph_strip;
 pub mod japanese;
 pub mod pets;
+pub mod pulse;
 #[cfg(feature = "skin")]
 pub mod skin;
+pub mod sync;
 pub mod text;
 
+pub use achievements::*;
+pub use activity::*;
 pub use api::*;
+pub use desk::*;
 pub use english::*;
+#[cfg(feature = "glyph")]
+pub use glyph_strip::*;
 pub use japanese::*;
 pub use pets::*;
+pub use pulse::*;
+pub use sync::*;
 
 use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};

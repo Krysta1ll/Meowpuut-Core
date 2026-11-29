@@ -288,6 +288,16 @@ int mpn_english_kind(const MPNEnglishQuery *query, size_t index);
 // file; mp_pets_merge(live, those bytes). Merge is commutative, associative and
 // idempotent; deltas add, so two processes' increments are both kept.
 //
+// The day's place (format version 2; the length and every offset are those of
+// version 1): a PC input method calls mp_pets_reach_place on its batched flush,
+// before mp_pets_take_delta, with mp_glyph_place_of_characters of the
+// committed characters. Each day keeps 4 bits: the place furthest along the
+// road (unknown < the sea < the common places by index < 月 < 月球; see
+// crates/meowpuut-pets/src/book.rs). A state where no day has a place is
+// written as version 1, byte for byte as before, so the phones (which record
+// no place) keep writing and reading version 1. Days recorded before version 2
+// read as MP_PETS_PLACE_UNKNOWN from mp_pets_mark_places.
+//
 // Golden vectors for client tests: Tests/pets-moments.json.
 // A handle is used on one thread. NULL handles and pointers are tolerated.
 typedef struct MPPets MPPets;
@@ -325,6 +335,8 @@ enum { MP_PETS_OK = 0, MP_PETS_FRESH = 1, MP_PETS_CORRUPT = 2, MP_PETS_UNKNOWN_V
 enum { MP_PETS_REST_KEEP = 0, MP_PETS_REST_EDGE_REST = 1, MP_PETS_REST_EDGE_PEEK = 2,
        MP_PETS_REST_EDGE_LOUNGE = 3, MP_PETS_REST_SLEEP = 4 };
 #define MP_PETS_NEVER UINT32_MAX
+// mp_pets_mark_places: a day whose place is not known (recorded before places were kept).
+#define MP_PETS_PLACE_UNKNOWN 255
 
 typedef struct {
     uint64_t mono_ms;
@@ -398,6 +410,707 @@ void mp_pets_clear(MPPets *pets);
 int mp_pets_progress(const MPPets *pets, uint32_t pet, MPPetsProgress *info, size_t info_size);
 // Copies up to capacity marks, oldest day first; returns the number of marks (at most 400).
 size_t mp_pets_marks(const MPPets *pets, MPPetsMark *out, size_t capacity);
+// The journey had got to place (a place index 0-14, mp_glyph_place_of_characters)
+// on the clock's local day. On the batched flush only. 1, or 0 with nothing
+// recorded for NULL, a place past 14 or an unknown day.
+int mp_pets_reach_place(MPPets *pets, const MPPetsClock *clock, uint32_t place);
+// The place of up to capacity marks, in mp_pets_marks order: a place index 0-14
+// or MP_PETS_PLACE_UNKNOWN. Returns the number of marks (at most 400).
+size_t mp_pets_mark_places(const MPPets *pets, uint8_t *out, size_t capacity);
+
+// ---------------------------------------------------------------------------
+// Desk pets: the IME pulse, the desk-pet core and the Steam achievements
+// (crates/meowpuut-pets desk.rs, pulse.rs, achievements.rs). For the macOS
+// shell (Swift), the Windows shell (C++), both input methods and the companion
+// app. Not for the iOS keyboard or Android.
+//
+// ---- Pulse (mp_pulse_*) --------------------------------------------------
+// The only thing the input method tells the desk-pet process on the key path:
+// 36 fixed bytes (little endian, magic 9C B0, FNV-1a checksum) with running
+// counters (keys, commits, graphemes), the screen, and the composition origin
+// quantized to an 8 pt grid plus two bits that pick one of four fixed-size
+// candidate keep-out boxes. Never text, never the exact caret, never the
+// candidate window's size. The IME only encodes (mp_pulse_origin_measure to
+// quantize, then mp_pulse_encode, seq +1 per write); the pet process passes the
+// received bytes to mp_desk_step, or decodes them with mp_pulse_decode. A torn
+// read of the Windows shared slot fails the checksum: MP_PULSE_E_CORRUPT, wait
+// for the next pulse. The functions keep no state and are thread-safe.
+//
+// ---- Desk (mp_desk_*) ----------------------------------------------------
+// The deterministic world and behaviour core of the pet process: where each
+// cat is, which pose it wears and when it next needs looking at. The shell
+// measures the world, forwards input and draws; it crosses this boundary once
+// per update with mp_desk_step: the world, the pulses and the events since the
+// last step go in; both cats' poses, the schedule and the events taken come out.
+//
+// Units: desktop points, y down (the union of the screens; the menu bar and
+// the Dock are inside it). Angles in degrees, clockwise. Time is MPPetsClock:
+// monotonic ms (systemUptime / QueryUnbiasedInterruptTime; never wall time),
+// the local day index (days since 1970-01-01) and the local minute of the day.
+// The core reads no clock, randomness or file; a seed makes it reproducible. A
+// monotonic time that goes backwards is clamped.
+//
+// Threading: one MPDesk handle is used on one thread (the shell's main thread);
+// every function tolerates NULL. All memory is caller-owned: arrays are read
+// only during the call and nothing the core returns points into its memory.
+// Only mp_desk_create allocates (the opaque handle).
+//
+// The shell's loop: after each wake call mp_desk_step; draw every display frame
+// while MP_DESK_OUT_FRAMES is set, else arm one timer for wake_at_ms (when
+// MP_DESK_OUT_HAS_WAKE) and none otherwise; sample the pointer at the tier's
+// rate (OFF: not at all, DROWSY: 500 ms, AWAKE: 100 ms), reporting it as
+// MP_DESK_EV_POINTER. Never call faster than the schedule asks.
+//
+// Input events (MPDeskEvent; cat = MP_PETS_MIMIMO or MP_PETS_MOMO):
+//   POINTER   x y, arg = button down      PRESS/DRAG  cat x y   RELEASE cat
+//   PET cat   SEAT_TAP x y   NOTICE cat, x = cursor x (rested 250 ms on a cat)
+//   CARD cat (double click)  OUT cat, arg 1 = come out, 0 = go home
+//   HIDDEN arg 1/0 (full screen, a game, put away)  IDLE arg = system idle ms
+// Order within one step: world, pulses, events, update.
+//
+// Limits per step: MP_DESK_MAX_GROUNDS 256, MP_DESK_MAX_SIDES 64,
+// MP_DESK_MAX_PULSES 64, MP_DESK_MAX_EVENTS 256; a larger count is
+// MP_DESK_E_ARG and nothing changes. The core also drops non-finite numbers.
+//
+// Versioning: struct_size (input) and out_size (output) say how big the
+// caller's structs are; smaller than this version's is MP_DESK_E_SIZE and
+// nothing changes, larger is accepted (unknown tail bytes are left alone).
+// The sizes below are for 64-bit targets (pointers are 8 bytes).
+//
+// Golden vectors for shell tests: Tests/pets-desk.json (replayed by the core's
+// own tests); mp_desk_enum_name gives the core's name() of each enum value.
+typedef struct MPDesk MPDesk;
+
+#define MP_PULSE_BYTES 36
+#define MP_DESK_INPUT_BYTES 160
+#define MP_DESK_OUTPUT_BYTES 168
+#define MP_DESK_MAX_GROUNDS 256
+#define MP_DESK_MAX_SIDES 64
+#define MP_DESK_MAX_PULSES 64
+#define MP_DESK_MAX_EVENTS 256
+
+// Pulse flags, MPPulse.flags.
+enum { MP_PULSE_COMPOSING = 1, MP_PULSE_ORIGIN = 2, MP_PULSE_EXPANDED = 4, MP_PULSE_ABOVE = 8 };
+// Pulse status. ARG: NULL pointer or short buffer. CORRUPT: wrong length, magic
+// or checksum. VERSION: a format version this build does not know.
+enum { MP_PULSE_OK = 0, MP_PULSE_E_ARG = -1, MP_PULSE_E_CORRUPT = -2, MP_PULSE_E_VERSION = -3 };
+// Desk status. NULL: NULL handle or required pointer. SIZE: struct_size/out_size
+// too small. ARG: invalid enum, count over its limit or NULL array with a count.
+// DATA: damaged state bytes (adopt). PANIC: an internal failure was contained;
+// free the handle and create a new one.
+enum { MP_DESK_OK = 0, MP_DESK_E_NULL = -1, MP_DESK_E_SIZE = -2, MP_DESK_E_ARG = -3,
+       MP_DESK_E_DATA = -4, MP_DESK_E_PANIC = -5 };
+
+// MPDeskSettings.
+enum { MP_DESK_MODE_FULL = 0, MP_DESK_MODE_QUIET = 1, MP_DESK_MODE_OFF = 2 };
+enum { MP_DESK_REDUCE_MOTION = 1 };
+// TYPING_SPLIT (the default, "walk with typing" on): on the first key Momo moves
+// onto the candidate glass (drawn by the IME) and Mimimo walks along the top
+// edge of the window you type in; if she cannot get there she joins the glass.
+// TYPING_GLASS: both on the glass. Cats on the glass drop back to the desk
+// beneath the candidate window 8 s after the last key.
+enum { MP_DESK_TYPING_SPLIT = 0, MP_DESK_TYPING_GLASS = 1 };
+// MPDeskSettings.art, per cat: what the skin can draw. Without WALK the cats hop
+// from place to place (locomotion[] = HOP). The clay cats as they ship are
+// SLEEP|PEEK|SIDE (4+32+64 = 100), the pixel cats LOAF|SLEEP|BACK|WALK|PEEK (61).
+enum { MP_DESK_ART_LOAF = 1, MP_DESK_ART_GROOM = 2, MP_DESK_ART_SLEEP = 4, MP_DESK_ART_BACK = 8,
+       MP_DESK_ART_WALK = 16, MP_DESK_ART_PEEK = 32, MP_DESK_ART_SIDE = 64 };
+// World. A ground is a horizontal segment a cat can stand on: the bottom of a
+// screen (FLOOR), the Dock or taskbar (SHELF), a window's top edge (EDGE), the
+// cats' home in the companion app (HOME). Grounds on one line that touch form
+// one walkable span. Cats keep their ground by id across measurements, ride
+// along when its owner's ox moves and fall when it is gone. BEHIND: a cat can hide
+// behind it. PEEK_ONLY: under the window you are using. owner is a window id the
+// shell chooses (0: none), never a title or an app name.
+enum { MP_DESK_GROUND_FLOOR = 0, MP_DESK_GROUND_SHELF = 1, MP_DESK_GROUND_EDGE = 2, MP_DESK_GROUND_HOME = 3 };
+enum { MP_DESK_GROUND_BEHIND = 1, MP_DESK_GROUND_PEEK_ONLY = 2 };
+// MPDeskInput.flags. Send the world only when it changed; the cats keep the last one.
+enum { MP_DESK_WORLD_SET = 1 };
+// MPDeskEvent.kind.
+enum { MP_DESK_EV_POINTER = 1, MP_DESK_EV_PRESS = 2, MP_DESK_EV_DRAG = 3, MP_DESK_EV_RELEASE = 4,
+       MP_DESK_EV_PET = 5, MP_DESK_EV_SEAT_TAP = 6, MP_DESK_EV_NOTICE = 7, MP_DESK_EV_CARD = 8,
+       MP_DESK_EV_OUT = 9, MP_DESK_EV_HIDDEN = 10, MP_DESK_EV_IDLE = 11 };
+// MPDeskEventOut.kind: what the shell records or counts (none carries text).
+//   PETTED cat (counts toward the level, at most once per cat per 2 s); PURR cat;
+//   FOUND cat; DUET; DROP cat, arg 1 = landed on a window's top edge; MOMENT
+//   (a spontaneous moment spent the daily allowance); HELLO (the day's greeting);
+//   STEP (one step with your typing); HOME/GLASS/ROOF/RODE cat.
+// Feed PETTED/DROP/PURR/FOUND/DUET to the ledger (mp_pets_*) as the rules there say.
+enum { MP_DESK_OUT_PETTED = 1, MP_DESK_OUT_PURR = 2, MP_DESK_OUT_FOUND = 3, MP_DESK_OUT_DUET = 4,
+       MP_DESK_OUT_DROP = 5, MP_DESK_OUT_MOMENT = 6, MP_DESK_OUT_HELLO = 7, MP_DESK_OUT_STEP = 8,
+       MP_DESK_OUT_HOME = 9, MP_DESK_OUT_GLASS = 10, MP_DESK_OUT_ROOF = 11, MP_DESK_OUT_RODE = 12 };
+// MPDeskCat.flags.
+enum { MP_DESK_CAT_ASLEEP = 1, MP_DESK_CAT_FRESH_STEP = 2, MP_DESK_CAT_FADING = 4 };
+// MPDeskOutput.tier / flags / user_state / locomotion[].
+enum { MP_DESK_TIER_OFF = 0, MP_DESK_TIER_DROWSY = 1, MP_DESK_TIER_AWAKE = 2 };
+enum { MP_DESK_OUT_FRAMES = 1, MP_DESK_OUT_HAS_WAKE = 2, MP_DESK_OUT_IS_HIDDEN = 4 };
+enum { MP_DESK_USER_TYPING = 0, MP_DESK_USER_POINTING = 1, MP_DESK_USER_PRESENT = 2, MP_DESK_USER_AWAY = 3 };
+enum { MP_DESK_LOCO_WALK = 0, MP_DESK_LOCO_HOP = 1 };
+// mp_desk_enum_name groups.
+enum { MP_DESK_GROUP_ACT = 0, MP_DESK_GROUP_BODY = 1, MP_DESK_GROUP_POSE = 2,
+       MP_DESK_GROUP_FACE = 3, MP_DESK_GROUP_SEAT = 4, MP_DESK_GROUP_REACT = 5 };
+//
+// Cat state, MPDeskCat. BODY: HOME = in the candidate window (not on the desk),
+// GLASS = on the candidate glass while you type (drawn by the IME, pose NONE);
+// both mean "draw nothing on the desktop". x/y is the point between the paws.
+// POSE is what to draw; the shell maps it to its art (clay, pixel, festival).
+// SEAT: BEHIND = only the head and paws over the edge show; SIDE = holding a
+// window's side. REACT: why it is reacting (0 none). scale_y >= 0.94, tilt in
+// degrees: hints for the clay cats. 'phase' alternates the walk frame.
+// MPDeskCat.act (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_ACT_SIT = 0, MP_DESK_ACT_LOAF = 1, MP_DESK_ACT_GROOM = 2,
+       MP_DESK_ACT_NAP = 3, MP_DESK_ACT_VIEW = 4, MP_DESK_ACT_DAZE = 5,
+       MP_DESK_ACT_STROLL = 6, MP_DESK_ACT_HOP = 7, MP_DESK_ACT_PEEK = 8,
+       MP_DESK_ACT_VISIT = 9, MP_DESK_ACT_HOME = 10, MP_DESK_ACT_SIDE = 11,
+       MP_DESK_ACT_BOOP = 12, MP_DESK_ACT_PEEKABOO = 13, MP_DESK_ACT_TYPING = 14,
+       MP_DESK_ACT_YIELD = 15, MP_DESK_ACT_FALL = 16, MP_DESK_ACT_HELD = 17,
+       MP_DESK_ACT_THROWN = 18, MP_DESK_ACT_LAND = 19, MP_DESK_ACT_ENTER = 20,
+       MP_DESK_ACT_EXIT = 21, MP_DESK_ACT_SLEEP = 22, MP_DESK_ACT_GLASS = 23 };
+// MPDeskCat.body (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_BODY_HOME = 0, MP_DESK_BODY_GLASS = 1, MP_DESK_BODY_GROUND = 2,
+       MP_DESK_BODY_AIR = 3, MP_DESK_BODY_HELD = 4 };
+// MPDeskCat.pose (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_POSE_NONE = 0, MP_DESK_POSE_SIT = 1, MP_DESK_POSE_LOAF = 2,
+       MP_DESK_POSE_GROOM = 3, MP_DESK_POSE_SLEEP = 4, MP_DESK_POSE_BACK = 5,
+       MP_DESK_POSE_LOOK = 6, MP_DESK_POSE_WALK = 7, MP_DESK_POSE_TROT = 8,
+       MP_DESK_POSE_PEEK = 9, MP_DESK_POSE_REST = 10, MP_DESK_POSE_LOUNGE = 11,
+       MP_DESK_POSE_SIDE = 12, MP_DESK_POSE_JUMP = 13, MP_DESK_POSE_AIR = 14,
+       MP_DESK_POSE_HAPPY = 15, MP_DESK_POSE_STRETCH = 16, MP_DESK_POSE_WAVE = 17,
+       MP_DESK_POSE_PRESS = 18, MP_DESK_POSE_HELD = 19, MP_DESK_POSE_PREP = 20,
+       MP_DESK_POSE_LAND = 21 };
+// MPDeskCat.face (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_FACE_NEUTRAL = 0, MP_DESK_FACE_UP = 1, MP_DESK_FACE_FOCUS = 2,
+       MP_DESK_FACE_WIDE = 3, MP_DESK_FACE_LOVE = 4, MP_DESK_FACE_DIZZY = 5,
+       MP_DESK_FACE_LEFT = 6 };
+// MPDeskCat.seat (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_SEAT_TOP = 0, MP_DESK_SEAT_BEHIND = 1, MP_DESK_SEAT_SIDE = 2 };
+// MPDeskCat.react (names match desk.rs name(); react 0 = none).
+enum { MP_DESK_REACT_NONE = 0, MP_DESK_REACT_COMMIT = 1, MP_DESK_REACT_TAP = 2,
+       MP_DESK_REACT_PURR = 3, MP_DESK_REACT_FOUND = 4, MP_DESK_REACT_DUET = 5,
+       MP_DESK_REACT_HELLO = 6, MP_DESK_REACT_STRETCH = 7, MP_DESK_REACT_CARD = 8,
+       MP_DESK_REACT_BOOP = 9 };
+
+typedef struct {
+    uint32_t seq, keys, commits, graphemes, display;  // running counters, see above
+    uint32_t flags;     // MP_PULSE_COMPOSING ...
+    int16_t origin_x;   // composition origin in 8 pt quanta (floor); valid with MP_PULSE_ORIGIN
+    int16_t origin_y;
+    uint8_t line;       // line height in quanta, rounded up
+    uint8_t reserved[3];
+} MPPulse;              // 32 bytes
+
+typedef struct {
+    int16_t x, y;
+    uint8_t line;
+    uint8_t reserved[3];
+} MPPulseOrigin;        // 8 bytes
+
+typedef struct {
+    uint32_t mode;      // MP_DESK_MODE_*
+    uint32_t flags;     // MP_DESK_REDUCE_MOTION; unknown bits ignored
+    uint32_t typing;    // MP_DESK_TYPING_*
+    uint8_t art[2];     // MP_DESK_ART_* bits, Mimimo then Momo
+    uint8_t reserved[2];
+    struct { double w, h; } size[2];  // body boxes in points, clamped to 8-512 (default 34x52, 35x52)
+} MPDeskSettings;       // 48 bytes
+
+typedef struct {
+    uint32_t id;        // stable across measurements
+    uint32_t kind;      // MP_DESK_GROUND_*
+    double x0, x1;      // x0 <= x1, points
+    double y;
+    double ox;          // the owner window's x origin
+    uint32_t owner;     // window id, 0: none
+    uint32_t flags;     // MP_DESK_GROUND_BEHIND | MP_DESK_GROUND_PEEK_ONLY
+} MPDeskGround;         // 48 bytes
+
+typedef struct {
+    int32_t dir;        // -1: the left side (Mimimo holds it), 1: the right side (Momo)
+    uint32_t ground;    // the ground it stands on while holding it
+    double stand_x;
+} MPDeskSide;           // 16 bytes
+
+typedef struct {
+    double out_x, out_y;  // where cats appear when they come out (the menu bar item / tray icon)
+    double out_vy;        // their initial vertical speed, pt/s
+    double home_x;        // where cats walk to when called home
+} MPDeskDoors;          // 32 bytes
+
+typedef struct {
+    double x0, x1, top, bottom;  // the union of the screens; thrown cats bounce off it
+} MPDeskWalls;          // 32 bytes
+
+typedef struct {
+    uint8_t bytes[MP_PULSE_BYTES];  // as the IME wrote them
+    uint32_t caret_owner;           // window holding the composition origin, 0: unknown
+} MPDeskPulse;          // 40 bytes
+
+typedef struct {
+    uint32_t kind;      // MP_DESK_EV_*
+    uint32_t cat;       // MP_PETS_MIMIMO or MP_PETS_MOMO where the kind names a cat
+    uint32_t arg;
+    uint32_t reserved;  // 0
+    double x, y;        // points
+} MPDeskEvent;          // 32 bytes
+
+typedef struct {
+    uint32_t kind;      // MP_DESK_OUT_*
+    uint32_t cat;       // MP_PETS_MIMIMO / MP_PETS_MOMO, 0: none
+    uint32_t arg;
+    uint32_t reserved;
+} MPDeskEventOut;       // 16 bytes
+
+typedef struct {
+    size_t struct_size;               // sizeof(MPDeskInput); at least MP_DESK_INPUT_BYTES
+    uint32_t flags;                   // MP_DESK_WORLD_SET
+    uint32_t reserved;
+    const MPDeskGround *grounds;      // with WORLD_SET (NULL allowed when the count is 0)
+    size_t ground_count;
+    const MPDeskSide *sides;          // with WORLD_SET
+    size_t side_count;
+    MPDeskDoors doors;                // with WORLD_SET
+    MPDeskWalls walls;                // with WORLD_SET
+    const MPDeskPulse *pulses;        // received since the last step, oldest first
+    size_t pulse_count;
+    const MPDeskEvent *events;        // since the last step, in order
+    size_t event_count;
+    MPDeskEventOut *events_out;       // where the core writes the events it took (NULL: dropped)
+    size_t events_out_capacity;       // entries
+} MPDeskInput;          // 160 bytes
+
+typedef struct {
+    uint8_t body, pose, face, seat, act;  // MP_DESK_BODY_* ... see the enums above
+    uint8_t react;                        // 0: none, else MP_DESK_REACT_*
+    int8_t facing;                        // 1: right, -1: left
+    uint8_t phase;                        // walk frame parity
+    uint32_t flags;                       // MP_DESK_CAT_*
+    uint32_t ground;                      // the ground it stands on, 0: none
+    double x, y;                          // between the paws, points
+    double sink;                          // 0-1, how far it sank behind its edge
+    double scale_x, scale_y, tilt;        // clay hints
+} MPDeskCat;            // 64 bytes
+
+typedef struct {
+    MPDeskCat cats[2];      // 0: Mimimo, 1: Momo
+    uint64_t wake_at_ms;    // monotonic ms of the next discrete change, with MP_DESK_OUT_HAS_WAKE
+    uint32_t tier;          // MP_DESK_TIER_*
+    uint32_t flags;         // MP_DESK_OUT_*
+    uint32_t user_state;    // MP_DESK_USER_*, from timing only
+    uint8_t locomotion[2];  // MP_DESK_LOCO_* per cat
+    uint8_t reserved[2];
+    uint32_t event_count;   // entries written to events_out
+    uint32_t events_dropped;   // taken events that did not fit
+    uint32_t pulses_rejected;  // pulses that failed to decode and were skipped
+    uint32_t reserved2;
+} MPDeskOutput;         // 168 bytes
+
+// Quantizes the IME's measurement (points): x and y floor to 8 pt, line height
+// rounds up. 1 and writes *out; 0 for a non-finite value or NULL.
+int mp_pulse_origin_measure(double x, double y, double line_height, MPPulseOrigin *out);
+// Writes MP_PULSE_BYTES and returns it; 0 (nothing written) for NULL or capacity < MP_PULSE_BYTES.
+// Origin fields are used only with MP_PULSE_ORIGIN.
+size_t mp_pulse_encode(const MPPulse *pulse, uint8_t *out, size_t capacity);
+// MP_PULSE_OK (and *out written), or an MP_PULSE_E_* code (*out untouched).
+// Exactly MP_PULSE_BYTES are accepted.
+int mp_pulse_decode(const uint8_t *data, size_t size, MPPulse *out);
+
+// Both cats start at home in the candidate window; bring them out with
+// MP_DESK_EV_OUT. settings NULL: the defaults (clay cats, everything on, seat
+// TYPING_SPLIT). NULL for an invalid setting (unknown mode or typing).
+MPDesk *mp_desk_create(const MPDeskSettings *settings, uint32_t seed);
+void mp_desk_free(MPDesk *desk);
+// Mode, Reduce Motion, seat, art, size; takes effect from the next step.
+// MP_DESK_OK, _E_NULL or _E_ARG (nothing changed).
+int mp_desk_set_settings(MPDesk *desk, const MPPetsClock *clock, const MPDeskSettings *settings);
+// Adopts today's shared limits (spontaneous moments, duets, greeting) from the
+// ledger: data is the pet state, MP_PETS_STATE_BYTES as mp_pets_to_bytes wrote it.
+// Call after loading and after each merge. MP_DESK_OK, _E_NULL or _E_DATA.
+int mp_desk_adopt(MPDesk *desk, const uint8_t *data, size_t size);
+// One update, see the contract above. input may be NULL (just run). Validates
+// first: on any error the desk is unchanged and *out is untouched. A pulse that
+// does not decode is skipped and counted in pulses_rejected, not an error.
+int mp_desk_step(MPDesk *desk, const MPPetsClock *clock, const MPDeskInput *input,
+                 MPDeskOutput *out, size_t out_size);
+// The core's name() for an enum value (static UTF-8), NULL when out of range;
+// react 0 is "none".
+const char *mp_desk_enum_name(uint32_t group, uint32_t value);
+
+// ---- Achievements (mp_achievements_*) --------------------------------------
+// FINAL.md section 6.2 as data plus a pure check. The companion app evaluates
+// once when it opens, with the merged pet state, the progress counters it keeps
+// (every field only grows, persist them next to the ledger) and the API names it
+// already knows are unlocked, then sends the entries marked STEAM to Steamworks
+// in one batch; the others stay on the device. Only counts, days, places,
+// festivals and cat events: no streaks, dates, time limits, speed or content.
+// Table strings are static NUL-terminated UTF-8, valid for the life of the
+// process; the table never changes at run time, so an index is stable within a
+// build (use the API name to persist).
+#define MP_ACH_MAX_ALREADY 1024
+enum { MP_ACH_HIDDEN = 1, MP_ACH_STEAM = 2, MP_ACH_ENABLED = 4 };  // MPAchievement.flags
+
+typedef struct {
+    const char *api;        // stable Steamworks API name
+    const char *zh_hant, *zh_hans;      // names
+    const char *desc_hant, *desc_hans;  // descriptions
+    uint32_t flags;         // MP_ACH_*: hidden until unlocked, send to Steam, can unlock
+    uint32_t reserved;
+} MPAchievement;        // 48 bytes
+
+typedef struct {
+    uint64_t steps;         // steps walked beside the user
+    uint32_t places;        // bit i = the journey reached the place with 字景 scene index i (0-11)
+    uint32_t festivals;     // distinct festivals met
+    uint32_t lifetime_days; // days with typing (the 400-day book is used if larger)
+    uint32_t max_day_graphemes;
+    uint32_t outings, purrs, rides, caught, found, roof, nose, moved;
+    uint32_t cuddles, outfits, scroll_shares;
+    uint32_t reserved;
+} MPAchievementProgress;  // 72 bytes
+
+size_t mp_achievements_count(void);
+// Writes the fields fitting in info_size; 1, or 0 (nothing written) for an
+// out-of-range index, NULL out or info_size 0.
+int mp_achievements_get(size_t index, MPAchievement *out, size_t info_size);
+// Table indices newly unlocked by this state, in table order. already: API
+// names known to be unlocked (NULL entries skipped, at most MP_ACH_MAX_ALREADY
+// read); progress NULL = all zero. Writes up to capacity indices and returns how
+// many were unlocked in all (capacity 0 sizes the buffer). Disabled entries never
+// unlock; NULL state returns 0. Calling again with the names extended returns nothing new.
+size_t mp_achievements_evaluate(const MPPets *state, const MPAchievementProgress *progress,
+                                const char *const *already, size_t already_count,
+                                uint32_t *out_indices, size_t capacity);
+
+// Cross-platform zero-PII CRDT sync envelope (3,072 bytes; PC <-> iOS <-> Android).
+enum { MP_SYNC_BYTES = 3072 };
+size_t mp_sync_bytes(void);
+size_t mp_sync_merge(const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len,
+                     uint8_t *out, size_t out_capacity);
+int mp_sync_unlocked_bits(const uint8_t *envelope, size_t envelope_len, uint8_t out_bits[16]);
+
+// ---- Activity (mp_activity_*) ---------------------------------------------
+// Steam version only, FINAL.md section 11 (時間花在哪裡與好友狀態). Every switch
+// is off by default; the IME never calls any of this.
+//
+// The desk-pet process holds one MPActivity: the time ledger (400 local days x
+// 10 categories x active minutes, plus the day parts) and the tracker. With
+// 「記錄」 on it steps on every foreground change, on every change of the
+// switches (pause, 「記錄」, full screen), when it sees input again after
+// wake_after_ms was 0, and again after wake_after_ms otherwise, passing the
+// foreground app's bundle id or exe name and display
+// name, the system idle seconds and the switches. The identifier is looked up
+// in the app table and dropped; the display name is kept in memory only, for
+// mp_activity_current. The ledger stores days, category indices, minutes and
+// day-part bits: no app names, identifiers, titles, addresses, songs or times.
+//
+// Counting: a gap between inputs shorter than the idle threshold (3 min; 10 min
+// in MEDIA or while FULLSCREEN) is active; time is credited up to the last input the idle seconds
+// reveal, in whole minutes, to the local day and part of the step. Nothing
+// counts without MP_ACTIVITY_RECORDING, while PAUSED, for a hidden app or with
+// no app. A monotonic clock that goes backwards, or steps further apart than the
+// threshold, starts a new run (nothing is counted twice); a day that goes
+// backwards is the same day.
+//
+// Storage: mp_activity_to_bytes is always MP_ACTIVITY_STATE_BYTES (12,824),
+// versioned little-endian with a checksum; damaged or unknown data loads as a
+// fresh ledger. Flush like the pet ledger: lock the file, read it,
+// mp_activity_apply_delta the delta from mp_activity_take_delta, mp_activity_merge
+// this handle's bytes, write a temporary file, rename, then mp_activity_merge the
+// result back. Merge is commutative, associative and idempotent; clear raises
+// the epoch so older copies cannot bring days back; "keep N days" moves a floor
+// that merges cannot undo.
+//
+// Friends (companion app): mp_activity_presence turns an MPActivityCurrent and
+// the switches into MP_ACTIVITY_PRESENCE_CLEAR (ClearRichPresence) or four
+// pairs for SetRichPresence: steam_display (a token of
+// crates/meowpuut-activity/steam/rich_presence.vdf, uploaded under Steamworks
+// Community > Rich Presence), kind (category code, "focus" or "idle"), app
+// and track. Set all four every time: an empty value deletes a key set earlier.
+// Steam's reserved key "status" (shown raw in "view game info") is never set.
+// Full screen and games show only focus; paused, hidden apps and idle show idle.
+// app and track are cleaned (control, bidi and invisible characters removed,
+// whitespace collapsed) and cut so the line fits 20 CJK characters in every
+// language, and to 255 bytes.
+typedef struct MPActivity MPActivity;
+
+#define MP_ACTIVITY_STATE_BYTES 12824
+#define MP_ACTIVITY_DELTA_BYTES 140
+#define MP_ACTIVITY_DAYS 400
+#define MP_ACTIVITY_CATEGORIES 10
+#define MP_ACTIVITY_MAX_RULES 256
+#define MP_ACTIVITY_TEXT_BYTES 256
+#define MP_ACTIVITY_KEY_BYTES 16
+// MPActivityInput on 64-bit targets (smaller on 32-bit ones; pass sizeof).
+#define MP_ACTIVITY_INPUT_BYTES 48
+#define MP_ACTIVITY_STEP_OUT_BYTES 16
+#define MP_ACTIVITY_CURRENT_BYTES 272
+#define MP_ACTIVITY_PRESENCE_BYTES 1096
+
+// Categories (stored values; mp_activity_category_code gives the ASCII codes
+// write, code, design, web, chat, media, game, learn, office, other).
+enum { MP_ACTIVITY_CAT_WRITE = 0, MP_ACTIVITY_CAT_CODE = 1, MP_ACTIVITY_CAT_DESIGN = 2,
+       MP_ACTIVITY_CAT_WEB = 3, MP_ACTIVITY_CAT_CHAT = 4, MP_ACTIVITY_CAT_MEDIA = 5,
+       MP_ACTIVITY_CAT_GAME = 6, MP_ACTIVITY_CAT_LEARN = 7, MP_ACTIVITY_CAT_OFFICE = 8,
+       MP_ACTIVITY_CAT_OTHER = 9 };
+// Rule target / classify result "not recorded"; category field when there is none.
+enum { MP_ACTIVITY_HIDDEN = 254, MP_ACTIVITY_NO_CATEGORY = 255 };
+// Status. OK/FRESH/CORRUPT/UNKNOWN_VERSION: mp_activity_from_bytes (*status).
+// NULL: NULL handle or required pointer. SIZE: struct_size/out_size too small.
+// ARG: invalid value, count over its limit, NULL array with a count, or text
+// that is not UTF-8. PANIC: an internal failure was contained; free the handle
+// and load it again. On any error nothing is changed and *out is untouched.
+enum { MP_ACTIVITY_OK = 0, MP_ACTIVITY_FRESH = 1, MP_ACTIVITY_CORRUPT = 2,
+       MP_ACTIVITY_UNKNOWN_VERSION = 3, MP_ACTIVITY_E_NULL = -1, MP_ACTIVITY_E_SIZE = -2,
+       MP_ACTIVITY_E_ARG = -3, MP_ACTIVITY_E_PANIC = -5 };
+// MPActivityInput.flags (unknown bits ignored); FULLSCREEN also in MPActivityCurrent.flags.
+enum { MP_ACTIVITY_RECORDING = 1, MP_ACTIVITY_FULLSCREEN = 2, MP_ACTIVITY_PAUSED = 4 };
+// MPActivityStepOut.state / MPActivityCurrent.state.
+enum { MP_ACTIVITY_NOW_OFF = 0, MP_ACTIVITY_NOW_PAUSED = 1, MP_ACTIVITY_NOW_IDLE = 2,
+       MP_ACTIVITY_NOW_HIDDEN = 3, MP_ACTIVITY_NOW_ACTIVE = 4 };
+// MPActivityShare.flags and .until ("1 hour": MONO with the time it was turned
+// on + 3600000; "today": DAY with the local day).
+enum { MP_ACTIVITY_SHARE = 1, MP_ACTIVITY_SHOW_APP = 2, MP_ACTIVITY_SHOW_TRACK = 4 };
+enum { MP_ACTIVITY_UNTIL_TURNED_OFF = 0, MP_ACTIVITY_UNTIL_MONO = 1, MP_ACTIVITY_UNTIL_DAY = 2 };
+// MPActivityPresence.action.
+enum { MP_ACTIVITY_PRESENCE_CLEAR = 0, MP_ACTIVITY_PRESENCE_SET = 1 };
+
+typedef struct {
+    const char *id;     // bundle id or exe name, NUL-terminated UTF-8, any case
+    uint32_t target;    // MP_ACTIVITY_CAT_* or MP_ACTIVITY_HIDDEN
+    uint32_t reserved;  // 0
+} MPActivityRule;       // 16 bytes on 64-bit
+
+typedef struct {
+    size_t struct_size;     // sizeof(MPActivityInput); at least MP_ACTIVITY_INPUT_BYTES
+    MPPetsClock clock;      // now
+    const char *app_id;     // foreground bundle id or exe name (a Windows path is accepted);
+                            // NULL or "": none. Read during the call only.
+    const char *app_name;   // its display name, NULL: none
+    uint32_t idle_seconds;  // since the last keyboard or pointer input, measured now
+    uint32_t flags;         // MP_ACTIVITY_RECORDING | _FULLSCREEN | _PAUSED
+} MPActivityInput;      // 48 bytes on 64-bit
+
+typedef struct {
+    uint32_t state;          // MP_ACTIVITY_NOW_*
+    uint32_t category;       // MP_ACTIVITY_CAT_* when ACTIVE, else MP_ACTIVITY_NO_CATEGORY
+    uint32_t minutes;        // whole minutes this step added to the ledger
+    uint32_t wake_after_ms;  // step again after this long; 0: no timer needed
+} MPActivityStepOut;    // 16 bytes
+
+typedef struct {
+    uint32_t state;      // MP_ACTIVITY_NOW_*
+    uint32_t category;   // MP_ACTIVITY_CAT_* when ACTIVE, else MP_ACTIVITY_NO_CATEGORY
+    uint32_t flags;      // MP_ACTIVITY_FULLSCREEN
+    uint32_t reserved;   // 0
+    char app[MP_ACTIVITY_TEXT_BYTES];  // display name, NUL-terminated UTF-8; "" unless ACTIVE
+} MPActivityCurrent;    // 272 bytes, no pointers (can cross the IPC as is)
+
+typedef struct {
+    uint32_t flags;          // MP_ACTIVITY_SHARE | _SHOW_APP | _SHOW_TRACK
+    uint32_t until;          // MP_ACTIVITY_UNTIL_*
+    uint64_t until_value;    // monotonic ms (exclusive) or local day
+    const char *track;       // song now playing, NUL-terminated UTF-8, NULL: none; read during the call only
+} MPActivityShare;      // 24 bytes on 64-bit
+
+typedef struct {
+    uint32_t action;         // MP_ACTIVITY_PRESENCE_*
+    uint32_t pair_count;     // 4 with SET, 0 with CLEAR
+    char keys[4][MP_ACTIVITY_KEY_BYTES];     // "steam_display", "kind", "app", "track"
+    char values[4][MP_ACTIVITY_TEXT_BYTES];  // NUL-terminated UTF-8; "" deletes the key
+} MPActivityPresence;   // 1096 bytes
+
+typedef struct {
+    uint32_t day;                              // local day index
+    uint16_t minutes[MP_ACTIVITY_CATEGORIES];  // active minutes by MP_ACTIVITY_CAT_*
+    uint8_t parts[MP_ACTIVITY_CATEGORIES];     // day parts by category, 1 << part (see MPPetsMark)
+    uint8_t reserved[2];
+} MPActivityDay;        // 36 bytes
+
+// Always returns a handle (fresh for NULL, empty, damaged or unknown-version
+// data; *status says which). Recording starts off.
+MPActivity *mp_activity_from_bytes(const uint8_t *data, size_t size, int *status);
+void mp_activity_free(MPActivity *activity);
+// Writes MP_ACTIVITY_STATE_BYTES when capacity is enough; returns that size (0 for NULL).
+size_t mp_activity_to_bytes(const MPActivity *activity, uint8_t *out, size_t capacity);
+// Moves the minutes added since the last call into out (MP_ACTIVITY_DELTA_BYTES)
+// when capacity is enough; returns that size (0 for NULL).
+size_t mp_activity_take_delta(MPActivity *activity, uint8_t *out, size_t capacity);
+// 1, or 0 when the bytes are not a valid delta / ledger.
+int mp_activity_apply_delta(MPActivity *activity, const uint8_t *data, size_t size);
+int mp_activity_merge(MPActivity *activity, const uint8_t *data, size_t size);
+// Clears every day and raises the epoch (with 「清除貓咪紀錄」); flush afterwards.
+void mp_activity_clear(MPActivity *activity);
+// days: 0 = all 400, else 1-400 (the app offers 90); prunes against today.
+// MP_ACTIVITY_OK, _E_NULL or _E_ARG.
+int mp_activity_set_keep_days(MPActivity *activity, uint32_t days, uint32_t today);
+uint32_t mp_activity_keep_days(const MPActivity *activity);
+// Days oldest first; writes up to capacity and returns how many there are.
+size_t mp_activity_days(const MPActivity *activity, MPActivityDay *out, size_t capacity);
+// The user's overrides, applied before the built-in table (copied; at most
+// MP_ACTIVITY_MAX_RULES). MP_ACTIVITY_OK, _E_NULL or _E_ARG.
+int mp_activity_set_rules(MPActivity *activity, const MPActivityRule *rules, size_t count);
+// MP_ACTIVITY_CAT_* (unknown or NULL id: OTHER) or MP_ACTIVITY_HIDDEN; _E_ARG
+// for invalid rules or an id that is not UTF-8.
+int mp_activity_classify(const char *id, const MPActivityRule *rules, size_t count);
+// "write" ... "other" (static), NULL when out of range.
+const char *mp_activity_category_code(uint32_t category);
+// One tracker step, see above. *out written only on MP_ACTIVITY_OK.
+int mp_activity_step(MPActivity *activity, const MPActivityInput *input,
+                     MPActivityStepOut *out, size_t out_size);
+// What the status line may show now (for the companion app).
+int mp_activity_current(const MPActivity *activity, MPActivityCurrent *out, size_t out_size);
+// The rich presence for current, the switches and the clock. *out written only on OK.
+int mp_activity_presence(const MPActivityCurrent *current, const MPActivityShare *share,
+                         const MPPetsClock *clock, MPActivityPresence *out, size_t out_size);
+
+#ifdef MEOWPUUT_GLYPH
+// ---- Glyph strip (mp_glyph_strip_*) ----------------------------------------
+// Cargo feature `glyph` of meowpuut-ffi (off by default): the PC builds (the
+// macOS input method, the Windows TSF DLL) build with --features glyph and
+// define MEOWPUUT_GLYPH; the phone libraries do neither.
+//
+// The 字景 candidate window of the PC (FINAL.md §3): a strip of the app's place,
+// 72 pt tall, under the caret. The sun (by night the moon) stands behind the
+// selected word and moves with it; the selected word is its reflection, a
+// stepped vermilion block the word is cut out of; the two pixel cats walk the
+// ridge in front of the sun, a step a key; 3 s after the last key a bird lands
+// on the selected word. Expanded (↓) it grows down, the sun's path running to
+// the chosen word. Safe drawing: the sky stays, the words are on plain paper
+// and the selection is an ink block. MP_GLYPH_STRIP_GAME: one line on paper,
+// nothing moves, only the cats' eyes.
+//
+// The words are the platform's: measure each candidate's number, its text and
+// (for a Japanese word) the paw's room (MP_GLYPH_STRIP_PAW_W) in Cubic 11 at
+// 12 px, in points, and pass them to mp_glyph_strip_set_cells; read back each
+// cell (pens, baseline, colours, halo) with mp_glyph_strip_cell and set the
+// words at 12 px × k over the pixels this draws (Rust draws the paw and the ⇧
+// marks). The halo: the text again in halo_color at every offset (a, b) × k
+// device pixels with 0 < a² + b² ≤ 10. Positions are whole points; k is
+// argmin |12k − 14.5 × scale| (mp_glyph_strip_k_for: 100 % → 1, 125–200 % → 2,
+// 250 % → 3), the same k for land, cats and frame.
+//
+// Three layers, bottom to top, then the platform's text: LAND (the picture,
+// opaque), OVER (reflection block, light, arrow, frame), CATS (cats, bird).
+// mp_glyph_strip_dirty says which changed; draw only those. A letter key
+// changes CATS only (the cats' step, in the same frame); call
+// mp_glyph_strip_land 0.6 of the time since the key before (60–160 ms) later
+// and the LAND follows. For ← → Tab the land with the sun behind each word can
+// be drawn ahead (render with frame = i, LAND only) into one long strip, one
+// frame a word side by side: the key then only moves contentsRect (Mac) or
+// slices that strip into the layered window's bitmap (Windows) and draws the
+// small OVER and CATS layers. Measured (examples/render_strip.rs, release,
+// 356 × 72 pt): LAND 0.4 ms at k 1 and k 2; OVER < 0.01 ms; CATS 0.02 ms.
+//
+// Clock: ticks are the caller's, twelve a second while mp_glyph_strip_busy
+// (mp_glyph_strip_step); none at rest. The wall clock is handed in. A handle is
+// used on one thread; every function tolerates NULL; no input crashes.
+// Pixels: MP_GLYPH_STRIP_BGRA_PREMUL (bytes B G R A, premultiplied: a CGImage
+// with premultipliedFirst | byteOrder32Little, a 32-bit DIB for
+// UpdateLayeredWindow) or MP_GLYPH_STRIP_RGBA (straight). Colours are ARGB.
+typedef struct MPGlyphStrip MPGlyphStrip;
+
+#define MP_GLYPH_STRIP_OK 0
+#define MP_GLYPH_STRIP_E_NULL (-1)
+#define MP_GLYPH_STRIP_E_ARG (-2)
+#define MP_GLYPH_STRIP_E_SIZE (-3)
+#define MP_GLYPH_STRIP_E_PANIC (-5)
+
+#define MP_GLYPH_STRIP_LAND 1u
+#define MP_GLYPH_STRIP_OVER 2u
+#define MP_GLYPH_STRIP_CATS 4u
+#define MP_GLYPH_STRIP_ALL 7u
+
+#define MP_GLYPH_STRIP_BGRA_PREMUL 0u
+#define MP_GLYPH_STRIP_RGBA 1u
+
+#define MP_GLYPH_STRIP_KEY_LETTER 0u
+#define MP_GLYPH_STRIP_KEY_DELETE 1u
+#define MP_GLYPH_STRIP_KEY_SPACE 2u
+#define MP_GLYPH_STRIP_KEY_RETURN 3u
+#define MP_GLYPH_STRIP_KEY_OTHER 4u
+
+#define MP_GLYPH_STRIP_ZHUYIN 1u
+#define MP_GLYPH_STRIP_GAME 2u
+
+#define MP_GLYPH_STRIP_CELL_SELECTED 1u
+#define MP_GLYPH_STRIP_CELL_PAW 2u
+
+#define MP_GLYPH_STRIP_PAW_W 13
+
+// One candidate as measured at 12 px, in points (fractions are rounded up).
+typedef struct MPGlyphStripCellIn {
+    double number_w;
+    double text_w;
+    double paw_w;  // MP_GLYPH_STRIP_PAW_W after a Japanese word, else 0
+} MPGlyphStripCellIn;
+
+// Where a candidate goes, in points from the strip's top-left (104 bytes).
+typedef struct MPGlyphStripCell {
+    double x, y, w;            // the cell; y is the middle of its line
+    double number_x, text_x;   // pens
+    double paw_x;              // the paw Rust draws, or -1
+    double baseline;           // × k is a whole device pixel
+    double hit_x, hit_y, hit_w, hit_h;  // where a click selects it
+    uint32_t number_color, text_color, halo_color;  // ARGB; halo 0 = none
+    uint32_t flags;            // MP_GLYPH_STRIP_CELL_*
+} MPGlyphStripCell;
+
+typedef struct MPGlyphStripSize {
+    double width, height;      // points
+    uint32_t k;
+    uint32_t pixel_width, pixel_height;
+    uint32_t dirty;            // MP_GLYPH_STRIP_LAND | _OVER | _CATS
+} MPGlyphStripSize;
+
+uint32_t mp_glyph_strip_k_for(double scale);
+MPGlyphStrip *mp_glyph_strip_create(void);
+void mp_glyph_strip_free(MPGlyphStrip *strip);
+// dark, still (reduced motion), safe (more contrast / less transparency): 0 or 1;
+// level 0 輕量 … 3 極致.
+int mp_glyph_strip_set_theme(MPGlyphStrip *strip, int dark, int level, int still, int safe);
+// The display's scale: sets k and returns it (≥ 1), or an error.
+int mp_glyph_strip_set_scale(MPGlyphStrip *strip, double scale);
+// A place index (0..11), or -1 to follow the distance (the app's place).
+int mp_glyph_strip_set_place(MPGlyphStrip *strip, int32_t place);
+// Distance units (8 per committed character). Platforms holding a character count use
+// mp_glyph_strip_set_characters, which converts the same way the app and the phones do.
+int mp_glyph_strip_set_distance(MPGlyphStrip *strip, int64_t distance);
+int mp_glyph_strip_set_characters(MPGlyphStrip *strip, int64_t characters);
+// hm = hh * 100 + mm (or -1); now_ms the wall clock.
+int mp_glyph_strip_set_clock(MPGlyphStrip *strip, int32_t hm, int64_t now_ms);
+// At most 64 are laid out; cells may be NULL only with count 0.
+int mp_glyph_strip_set_cells(MPGlyphStrip *strip, const MPGlyphStripCellIn *cells, size_t count);
+// flags: MP_GLYPH_STRIP_ZHUYIN | MP_GLYPH_STRIP_GAME; min_width ≤ 0: 240 pt.
+int mp_glyph_strip_set_options(MPGlyphStrip *strip, uint32_t flags, double min_width);
+int mp_glyph_strip_select(MPGlyphStrip *strip, size_t index);
+int mp_glyph_strip_expand(MPGlyphStrip *strip, int expanded);
+int mp_glyph_strip_key(MPGlyphStrip *strip, uint32_t key);
+// The foot comes down: 1 when the land moved, 0 when not, or an error.
+int mp_glyph_strip_land(MPGlyphStrip *strip);
+// One tick: the dirty layers (0 for NULL).
+uint32_t mp_glyph_strip_step(MPGlyphStrip *strip);
+uint32_t mp_glyph_strip_dirty(MPGlyphStrip *strip);
+int mp_glyph_strip_busy(const MPGlyphStrip *strip);
+int mp_glyph_strip_size(MPGlyphStrip *strip, MPGlyphStripSize *out);
+size_t mp_glyph_strip_cell_count(const MPGlyphStrip *strip);
+int mp_glyph_strip_cell(const MPGlyphStrip *strip, size_t index, MPGlyphStripCell *out);
+// Draws layers (frame -1: as selected; frame i ≥ 0: the land with the sun
+// behind word i) over transparent pixels into the caller's buffer; writes the
+// strip's pixel_width × pixel_height at its top-left. _E_SIZE if it is smaller.
+// Marks the layers drawn (a frame ≥ 0 is not the land).
+int mp_glyph_strip_render(MPGlyphStrip *strip, uint32_t layers, int32_t frame, uint32_t format,
+                          uint8_t *pixels, size_t stride, uint32_t width, uint32_t height);
+// As render, into a buffer the strip keeps (pixel_width × 4 bytes a row),
+// valid until the next call on the strip; NULL and *len 0 on error.
+const uint8_t *mp_glyph_strip_pixels(MPGlyphStrip *strip, uint32_t layers, int32_t frame,
+                                     uint32_t format, size_t *len);
+
+// The journey's place for a count of committed characters (8 distance units a
+// character; negative counts as 0): a place index 0-11, as
+// mp_glyph_strip_set_place takes; 255 if it cannot be worked out. For the
+// ledger's batched flush (mp_pets_reach_place), never per key: it works the
+// road out from its start.
+uint32_t mp_glyph_place_of_characters(int64_t characters);
+#endif // MEOWPUUT_GLYPH
 
 #ifdef MEOWPUUT_SKIN
 // ---------------------------------------------------------------------------

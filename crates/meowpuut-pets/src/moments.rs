@@ -21,7 +21,7 @@
 //! - The monotonic clock is clamped (never runs backwards); a local day index
 //!   that goes backwards counts as the same day.
 
-use crate::book::{size_band, WHO_MIMIMO, WHO_MOMO};
+use crate::book::{further, size_band, PLACE_CODE_MAX, WHO_MIMIMO, WHO_MOMO};
 use crate::codec::{pet_index, Delta, PetState};
 use crate::{Event, Pet};
 
@@ -380,6 +380,27 @@ impl Director {
         self.mem.touched = [None; 2];
     }
 
+    /// The journey had got to place `index` (the 字景 journey's place index,
+    /// 0–14, which the writer works out from the committed characters) on the
+    /// clock's local day. Recorded in the book and in the pending delta, joined
+    /// with what that day already has ([`further`]). Writers call it on their
+    /// batched flush, never per key. False, with nothing recorded, for an index
+    /// past 14 or an unknown day (a day that goes backwards is today, as in
+    /// [`Self::decide`]).
+    pub fn reach(&mut self, index: u8, clock: Clock) -> bool {
+        if index >= PLACE_CODE_MAX {
+            return false;
+        }
+        let now = self.now(clock);
+        if now.day == 0 {
+            return false;
+        }
+        let code = index + 1;
+        self.state.book.reach(now.day, code);
+        self.pending.place = further(self.pending.place, code);
+        true
+    }
+
     /// Import counters from the old per-platform storage (max with what is here).
     pub fn import_legacy(&mut self, snapshot: crate::Snapshot) {
         let other = PetState { epoch: self.state.epoch, snapshot, daily: self.state.daily, book: self.state.book.clone() };
@@ -435,6 +456,7 @@ impl Director {
                 duets: 0,
                 who: 0,
                 part: 0,
+                place: 0,
                 ..self.pending
             };
         }
@@ -1018,6 +1040,46 @@ mod tests {
         disk.apply_delta(&delta);
         disk.merge(d.state());
         assert_eq!(&disk, d.state());
+    }
+
+    #[test]
+    fn reach_records_the_place_in_the_book_and_the_delta() {
+        let mut d = greeted();
+        let a = Ambience::default();
+        d.decide(Trigger::Commit(450), &a, at(3_000), 0);
+        assert!(d.reach(1, at(3_100)), "the sea");
+        assert!(d.reach(2, at(3_200)), "the street, further");
+        assert!(d.reach(1, at(3_300)), "the sea again is not further");
+        let mark = d.state().book.get(DAY).unwrap();
+        assert_eq!((mark.size, mark.place_index()), (1, Some(2)));
+        let delta = d.take_delta();
+        assert_eq!((delta.day, delta.place, delta.day_graphemes), (DAY, 3, 450));
+        // Replaying the delta on an empty file reproduces the state, place included.
+        let mut disk = PetState::default();
+        disk.apply_delta(&delta);
+        assert_eq!(disk.book.get(DAY).map(|m| m.place), Some(3));
+        disk.merge(d.state());
+        assert_eq!(&disk, d.state());
+        assert!(d.take_delta().is_empty());
+        // Out of range, or a day nobody knows: nothing.
+        let before = d.state().clone();
+        assert!(!d.reach(PLACE_CODE_MAX, at(3_400)));
+        assert!(!d.reach(u8::MAX, at(3_400)));
+        assert_eq!(d.state(), &before);
+        let mut unknown = Director::default();
+        assert!(!unknown.reach(0, Clock { day: 0, ..at(1) }));
+        assert!(unknown.state().book.is_empty() && unknown.take_delta().is_empty());
+        // The next day starts with no place in the delta; an earlier day index is today.
+        let tomorrow = Clock { day: DAY + 1, ..at(5_000) };
+        assert!(d.reach(0, tomorrow));
+        assert!(d.reach(11, Clock { day: DAY - 3, ..at(5_100) }));
+        let delta = d.take_delta();
+        assert_eq!((delta.day, delta.place), (DAY + 1, 12));
+        assert_eq!(d.state().book.get(DAY + 1).and_then(|m| m.place_index()), Some(11));
+        assert_eq!(d.state().book.get(DAY).and_then(|m| m.place_index()), Some(2));
+        // Clearing forgets the places too.
+        d.clear();
+        assert!(d.state().book.is_empty() && d.take_delta().is_empty());
     }
 
     /// Typical calls stay far below the 5 µs budget (decide never allocates).

@@ -32,7 +32,7 @@ use meowpuut_pets::{Contacts, Pet, Snapshot};
 
 /// Opaque handle (`MPPets` in C).
 pub struct MPPets {
-    director: Director,
+    pub(crate) director: Director,
 }
 
 /// Serialized state length (`MP_PETS_STATE_BYTES`).
@@ -146,6 +146,10 @@ pub const MP_PETS_UNKNOWN_VERSION: i32 = 3;
 /// `mp_pets_idle_delay_ms`: do not arm the timer.
 pub const MP_PETS_NEVER: u32 = u32::MAX;
 
+/// `mp_pets_mark_places`: a day whose place is not known (recorded before
+/// places were kept, by a phone, or with none).
+pub const MP_PETS_PLACE_UNKNOWN: u8 = u8::MAX;
+
 /// Mirrors `MPPetsClock` (16 bytes).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -228,7 +232,7 @@ pub struct MPPetsProgress {
     pub plays: u64,
 }
 
-fn clock(c: &MPPetsClock) -> Clock {
+pub(crate) fn clock(c: &MPPetsClock) -> Clock {
     Clock { mono_ms: c.mono_ms, day: c.day, minute: u16::try_from(c.minute).unwrap_or(u16::MAX) }
 }
 
@@ -283,7 +287,7 @@ fn trigger(kind: u32, arg: u32) -> Option<Trigger> {
 /// # Safety
 /// `data` must be NULL or valid for reads of `size` bytes for `'a`.
 #[allow(unsafe_code)]
-unsafe fn bytes<'a>(data: *const u8, size: usize) -> &'a [u8] {
+pub(crate) unsafe fn bytes<'a>(data: *const u8, size: usize) -> &'a [u8] {
     if data.is_null() || size == 0 {
         return &[];
     }
@@ -296,7 +300,7 @@ unsafe fn bytes<'a>(data: *const u8, size: usize) -> &'a [u8] {
 /// # Safety
 /// `out` must be NULL or valid for writes of `capacity` bytes.
 #[allow(unsafe_code)]
-unsafe fn write_out(src: &[u8], out: *mut u8, capacity: usize) -> bool {
+pub(crate) unsafe fn write_out(src: &[u8], out: *mut u8, capacity: usize) -> bool {
     if out.is_null() || capacity < src.len() {
         return false;
     }
@@ -601,6 +605,54 @@ pub unsafe extern "C" fn mp_pets_marks(pets: *const MPPets, out: *mut MPPetsMark
             let slot = unsafe { out.add(i) };
             // SAFETY: `slot` is writable per the contract.
             unsafe { slot.write(mark) };
+        }
+        count = i + 1;
+    }
+    count
+}
+
+/// Records that the journey had got to place `place` on the clock's local
+/// day: a place index, 0–14, which a PC input method works out from the
+/// ledger's committed characters (`mp_glyph_place_of_characters`). Call it on
+/// the batched flush, before `mp_pets_take_delta`, never per key. The day
+/// keeps the place furthest along the road (`meowpuut_pets::book::further`),
+/// and the state is written as format version 2 from then on. Returns 1, or 0
+/// with nothing recorded for NULL, a place past 14 or an unknown day.
+///
+/// # Safety
+/// `pets` NULL or live and not aliased; `clock_in` NULL or valid.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mp_pets_reach_place(pets: *mut MPPets, clock_in: *const MPPetsClock, place: u32) -> i32 {
+    // SAFETY: NULL or a unique live handle per the contract.
+    let Some(pets) = (unsafe { pets.as_mut() }) else { return 0 };
+    // SAFETY: NULL or valid per the contract.
+    let Some(c) = (unsafe { clock_in.as_ref() }) else { return 0 };
+    let Ok(index) = u8::try_from(place) else { return 0 };
+    let c = clock(c);
+    catch_unwind(AssertUnwindSafe(|| i32::from(pets.director.reach(index, c)))).unwrap_or(0)
+}
+
+/// Copies the place of up to `capacity` paw-book marks, in the order of
+/// `mp_pets_marks` (oldest day first): a place index (0–14), or
+/// `MP_PETS_PLACE_UNKNOWN` for a day recorded before places were kept.
+/// Returns how many marks there are (call with `capacity` 0 to size the
+/// buffer; at most 400).
+///
+/// # Safety
+/// `pets` NULL or live; `out` NULL or writable for `capacity` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mp_pets_mark_places(pets: *const MPPets, out: *mut u8, capacity: usize) -> usize {
+    // SAFETY: NULL or live per the contract.
+    let Some(pets) = (unsafe { pets.as_ref() }) else { return 0 };
+    let mut count = 0;
+    for (i, m) in pets.director.state().book.marks().enumerate() {
+        if !out.is_null() && i < capacity {
+            // SAFETY: `i` < `capacity`, so the offset stays inside the caller's buffer.
+            let slot = unsafe { out.add(i) };
+            // SAFETY: `slot` is writable per the contract.
+            unsafe { slot.write(m.place_index().unwrap_or(MP_PETS_PLACE_UNKNOWN)) };
         }
         count = i + 1;
     }

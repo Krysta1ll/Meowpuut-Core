@@ -1,10 +1,12 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/meowpuut-activity",
     "crates/meowpuut-core",
     "crates/meowpuut-lexicon",
     "crates/meowpuut-client",
     "crates/meowpuut-ffi",
+    "crates/meowpuut-glyph",
     "crates/meowpuut-pets",
     "crates/meowpuut-skin",
     "crates/meowpuut-skin-abi",
