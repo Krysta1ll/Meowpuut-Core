@@ -1,0 +1,14 @@
+{
+  "name": "unicode-emoji",
+  "version": "1",
+  "source_version": "Emoji 15.0 (emoji-test.txt, dated 2022-08-12)",
+  "source_files": {
+    "https://www.unicode.org/Public/emoji/15.0/emoji-test.txt": "8445f23ac8388e096be19d0262e14fceff856ff52093f2356dc89485f1a853db"
+  },
+  "license": "Unicode-3.0",
+  "license_sha256": {
+    "LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+  },
+  "derived_file": "Resources/Lexicon/emoji-picker.tsv",
+  "notes": "Input of scripts/build-emoji-picker.py, which writes the emoji lists of the keyboards' picker panels: fully-qualified entries of Emoji 15.0, without skin-tone sequences, the Component group and every flag of a country or region."
+}

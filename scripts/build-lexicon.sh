@@ -6,6 +6,8 @@ converter="$(mktemp -d "$PWD/.build/converter.XXXXXX")"
 trap 'rm -rf "$converter"' EXIT
 swiftc scripts/ConvertScript.swift -o "$converter/convert-script"
 python3 scripts/compile-native-lexicon.py "${1:-.build/lexicon}" "$converter/convert-script"
+# The syllables the lexicon is read with, for the dynamic Zhuyin layout of the keyboards.
+python3 -I scripts/zhuyin_syllables.py "${1:-.build/lexicon}/native-zhuyin.tsv" "${1:-.build/lexicon}/zhuyin-syllables.tsv"
 python3 -I scripts/mimo_en_binary.py "${1:-.build/lexicon}/mimo_en.bin"
 # What may follow a committed Japanese word (DataSources/mimo-jp-next; crates/meowpuut-core/src/japanese_next.rs).
 python3 -I scripts/mimo_jp_next.py pack "${1:-.build/lexicon}/mimo_jp_next.bin"

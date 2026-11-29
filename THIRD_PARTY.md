@@ -50,6 +50,7 @@
 - CLDR 快照：`DataSources/cldr-emoji/cldr-emoji.tsv`（中文）與 `cldr-emoji-ja.tsv`（日語），由 `scripts/build-emoji-associations.py --cldr` 產生；來源與檢查碼記在 `DataSources/cldr-emoji/SOURCE.json`。上游：**CLDR** 49（`unicode-org/cldr`，標籤 `release-49`，`common/annotations/zh.xml`、`zh_Hant.xml`、`ja.xml`，**Unicode-3.0**）。
 - 本專案自行編寫：`Resources/Lexicon/emoji.tsv`（日常用詞對應的表情符號）與 `Resources/Lexicon/kaomoji.tsv`（顏文字與觸發詞）。鍵盤隨附的 `associations.json` 由這兩份和 CLDR 快照建成。
 - 隨附授權聲明：`Licenses/CLDR-Unicode-3.0.txt` 與 `Licenses/cldr-emoji-SOURCE.json`。
+- 表情符號挑選面板：`DataSources/unicode-emoji/emoji-test.txt`（**Emoji 15.0**，`https://www.unicode.org/Public/emoji/15.0/emoji-test.txt`，**Unicode License v3**；授權全文與檢查碼見同目錄 `LICENSE.txt`、`SOURCE.json`）。`scripts/build-emoji-picker.py` 從它挑出完整限定、不含膚色組合、不含各國與各地區旗幟的表情符號，寫成 `Resources/Lexicon/emoji-picker.tsv`（`--check` 檢查該檔是否為最新）。
 
 ## 5. mimo-pairs 詞對與詞頻計數（計數為本專案所有；來源只需註明出處）
 
