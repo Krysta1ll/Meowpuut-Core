@@ -1,0 +1,28 @@
+{
+  "name": "mimo-nlm",
+  "description": "Stage-2B INT8 Self-Normalizing Residual GRU neural reranker (format MIMO-NLM-1) unpacked to mimo_nlm.bin at build time.",
+  "license": "Model weights trained exclusively on project-owned MIT corpora (DataSources/mimo-everyday/*.txt.xz); MIT. All Tests/eval/*.tsv 5-grams are strictly excluded (4,424 overlapping lines removed before training).",
+  "built_at": "2026-11-29",
+  "architecture": {
+    "type": "SelfNormGRU",
+    "vocab_size": 6400,
+    "hidden_dim": 448,
+    "num_layers": 2,
+    "quantization": "symmetric_per_row_int8",
+    "nlm_weight": 0.85,
+    "calibration": "Horvitz-Thompson importance-weighted internal Stage-1 N-Best validation split (zero eval leakage)"
+  },
+  "metrics": {
+    "train_sentences": 2153156,
+    "dev_sentences": 5000,
+    "excluded_eval_5gram_overlap": 4424,
+    "dev_ce": 3.324,
+    "dev_ppl": 27.76,
+    "dev_rms_logZ": 0.4581,
+    "raw_bytes": 5400896,
+    "raw_sha256": "31daf82ac95d4ea1c37c17fb7b7597ec3305be982372880961996c088322dbf0"
+  },
+  "files": {
+    "mimo_nlm.bin.xz": "c389446cbb3d993d902e21c4ac1b84fa616f703e7f742b215bb21e336885cf45"
+  }
+}

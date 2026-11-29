@@ -28,3 +28,7 @@ if [ -f scripts/mimo_assoc.py ] && [ -d DataSources/mimo-everyday ]; then
     --corpus-dirs DataSources/mimo-everyday \
     --out "${1:-.build/lexicon}/mimo_assoc.bin"
 fi
+if [ -f DataSources/mimo-nlm/mimo_nlm.bin.xz ]; then
+  python3 -c "import lzma, pathlib, sys; pathlib.Path(sys.argv[2]).write_bytes(lzma.decompress(pathlib.Path(sys.argv[1]).read_bytes()))" \
+    DataSources/mimo-nlm/mimo_nlm.bin.xz "${1:-.build/lexicon}/mimo_nlm.bin"
+fi

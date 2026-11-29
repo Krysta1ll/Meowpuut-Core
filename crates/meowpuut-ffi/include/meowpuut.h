@@ -53,6 +53,10 @@ int mpn_lexicon_attach_pairs(MPNLexicon *lexicon, const char *data, size_t size,
 // Ownership and attachment preconditions as for mpn_lexicon_attach_pairs.
 int mpn_lexicon_attach_trigrams(MPNLexicon *lexicon, const char *data, size_t size,
                                 MPNReleaseFn release, void *context);
+// Stage-2B INT8 self-normalizing neural reranker (mimo_nlm.bin, format MIMO-NLM-1).
+// Ownership and attachment preconditions as for mpn_lexicon_attach_pairs.
+int mpn_lexicon_attach_nlm(MPNLexicon *lexicon, const char *data, size_t size,
+                           MPNReleaseFn release, void *context);
 // Script-aware cross-word association table (mimo_assoc.bin, format MIMO-ASC-1).
 // Ownership and attachment preconditions as for mpn_lexicon_attach_pairs.
 int mpn_lexicon_attach_assoc(MPNLexicon *lexicon, const char *data, size_t size,

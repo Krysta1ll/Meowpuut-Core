@@ -6,12 +6,12 @@
   "sources": {
     "tatoeba": {
       "url": "https://downloads.tatoeba.org/exports/per_language/cmn/cmn_sentences_detailed.tsv.bz2",
-      "sha256": "d7dc7791eba00014a742fe0aff0d790affd54d49d9786fdfeabf0e8b98755a34",
+      "sha256": "a947161d29540c1fc4e0aa06f8444fbdbf28b4899a09217159fadec3a9c2f264",
       "cache": "tatoeba-cmn_sentences_detailed.tsv.bz2",
       "kind": "tatoeba",
       "group": "spoken",
       "weight_scale": 0.35,
-      "version": "weekly export downloaded 2026-11-19; the file at the URL changes every week",
+      "version": "weekly export downloaded 2026-11-29; the file at the URL changes every week",
       "license": "CC-BY-2.0-FR",
       "license_file": "CC-BY-2.0-FR.html"
     },
@@ -354,12 +354,28 @@
       "weight_scale": 1.5,
       "version": "written 2026-11-23 for this project (DataSources/mimo-everyday/SOURCE.json)",
       "license": "written for this project"
+    },
+    "luna-chat-10": {
+      "path": "DataSources/mimo-everyday/luna-chat-10.txt.xz",
+      "group": "spoken",
+      "kind": "lines",
+      "weight_scale": 1.5,
+      "version": "written 2026-11-29 for this project (GPT-6 Luna batch 10)",
+      "license": "written for this project"
+    },
+    "luna-written-10": {
+      "path": "DataSources/mimo-everyday/luna-written-10.txt.xz",
+      "group": "written",
+      "kind": "lines",
+      "weight_scale": 2.0,
+      "version": "written 2026-11-29 for this project (GPT-6 Luna batch 10)",
+      "license": "written for this project"
     }
   },
   "not_used": "Wikipedia and its sister projects (CC BY-SA), any share-alike, non-commercial or no-derivatives text, news and government text, and web crawls whose publishers do not own the text.",
   "files": {
-    "counts.txt.xz": "689c500de762d7452433f7c0e81edfa49c9dd6c0a14dacda363f1b234e7710d5",
-    "counts.json": "a959c560ee02d8bf357c5e224c8d0edfcadb244f8db359698686f42f0e7ebea0"
+    "counts.txt.xz": "417e4f6bcdcd0e0a1cf2a466b1918d8c40b60fe0a4eca514cf86a4b7f08da84e",
+    "counts.json": "6c3957cec7d1f831aea6b2d91f63ef391441b93100f7ec42b1b9f91aabc60cc5"
   },
   "license_files": {
     "CC-BY-2.0-FR.html": "597d4c64f6606c64da65ba6c079e5cc87e4cce2b5187eda908c939b538e7ab9b",

@@ -208,19 +208,19 @@ fn decoder_trigrams_rerank_and_zero_hot_heap_alloc() {
         let idx = (0..lex.words.len()).find(|&i| lex.words.text(&lex.storage, i, true) == w).unwrap();
         lex.index().word_ids.ids.get(idx)
     };
-    let (wo, zai, che) = (id_of("我"), id_of("在"), id_of("撤"));
+    let (wo, he, che) = (id_of("我"), id_of("和"), id_of("撤"));
 
     let mut base_lex = Lexicon::from_base_in_place(base, true, None).unwrap();
     base_lex.set_pairs(Pairs::in_place(pairs_bytes, &base_lex.index().word_ids, None).unwrap());
     let mut base_session = Session::new(Arc::new(base_lex));
-    for &k in b"wozaiche" {
+    for &k in b"woheche" {
         base_session.key(i32::from(k));
     }
     let baseline_top = base_session.candidate(0);
-    assert_ne!(baseline_top, "我在撤");
+    assert_ne!(baseline_top, "我和撤");
 
     let tri_bytes: &'static [u8] = Box::leak(
-        pack_image(&lex.index().word_ids, &[zai], &[(wo, 0, che, 2047)], &[], 4096, 256)
+        pack_image(&lex.index().word_ids, &[he], &[(wo, 0, che, 2047)], &[], 4096, 256)
             .unwrap()
             .into_boxed_slice(),
     );
@@ -230,7 +230,7 @@ fn decoder_trigrams_rerank_and_zero_hot_heap_alloc() {
     no_pairs_lex.set_trigrams(tri.clone());
     assert!(no_pairs_lex.trigrams().is_some());
     let mut guard_session = Session::new(Arc::new(no_pairs_lex));
-    for &k in b"wozaiche" {
+    for &k in b"woheche" {
         guard_session.key(i32::from(k));
     }
     assert!(guard_session.candidate_count() > 0);
@@ -246,11 +246,11 @@ fn decoder_trigrams_rerank_and_zero_hot_heap_alloc() {
             s.key(i32::from(k));
         }
     };
-    type_keys(&mut session, b"wozaiche");
-    assert_eq!(session.candidate(0), "我在撤");
+    type_keys(&mut session, b"woheche");
+    assert_eq!(session.candidate(0), "我和撤");
     let warm_sig = session.capacity_signature();
     for i in 0..200 {
-        let keys: &[u8] = if i % 2 == 0 { b"wodeqiangou" } else { b"wozaiche" };
+        let keys: &[u8] = if i % 2 == 0 { b"wodeqiangou" } else { b"woheche" };
         type_keys(&mut session, keys);
         assert_eq!(session.capacity_signature(), warm_sig, "hot loop grew heap on iter {i}");
     }

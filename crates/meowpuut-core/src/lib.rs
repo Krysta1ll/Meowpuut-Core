@@ -46,6 +46,8 @@ pub mod merge;
 pub mod mixed;
 pub mod mixed_prefix;
 pub mod nine_key;
+pub mod nlm;
+pub mod nlm_kernels;
 pub mod pairs;
 pub mod predict;
 pub mod reading;

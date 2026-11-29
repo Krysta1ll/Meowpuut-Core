@@ -70,7 +70,7 @@ impl NasalVariantsStack {
 }
 
 /// Most paths kept per input position (the decoder keeps fewer without a pair table).
-pub const LATTICE_STATES: usize = 16;
+pub const LATTICE_STATES: usize = 24;
 /// Slot number meaning "no further path" (the end of the input).
 pub const NO_SLOT: u32 = u32::MAX;
 const HASH_BASE: u64 = 0x0000_0100_0000_01B3;
@@ -110,6 +110,8 @@ pub struct PathLatticeSoA {
     /// Word id before the input: `pairs::START`, or the last word the person picked.
     pub left: u32,
     pub pair_cache: PairCache,
+    /// Preallocated zero-alloc scratch workspace for Stage-2B neural reranking.
+    pub nlm: crate::nlm::NlmScratch,
     /// Set while decoding letters that are not the typed ones (a correction):
     /// `FLAG_NO_SUGGEST` words are left out of the paths.
     pub skip_no_suggest: bool,
@@ -134,6 +136,7 @@ impl PathLatticeSoA {
             text: String::with_capacity(MAX_INPUT * 4),
             left: crate::pairs::START,
             pair_cache: PairCache::new(),
+            nlm: crate::nlm::NlmScratch::new(),
             skip_no_suggest: false,
         }
     }
@@ -156,6 +159,7 @@ impl PathLatticeSoA {
             text: String::new(),
             left: crate::pairs::START,
             pair_cache: PairCache::empty(),
+            nlm: crate::nlm::NlmScratch::new(),
             skip_no_suggest: false,
         }
     }

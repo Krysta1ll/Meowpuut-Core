@@ -45,7 +45,7 @@ pub const PAIR_STATES_PER_WORD: usize = 4;
 /// Steps kept per word and span past the first position (see `word_floor`).
 const PAIR_WORD_STEPS: usize = PAIR_STATES_PER_WORD * 2;
 /// Distinct texts taken per span, heaviest first, with a pair table.
-pub const PAIR_SPAN_WORDS: usize = 10;
+pub const PAIR_SPAN_WORDS: usize = 20;
 /// Word id of the end of a decoded prefix that more keys follow: no clause-end term there.
 const OPEN_END: u32 = u32::MAX;
 
@@ -433,6 +433,11 @@ pub fn decode_with_buffers(
     }
     if let Some(from) = sort_from {
         merge::sort_from(out, from);
+        if !open_end {
+            if let Some(nlm) = lexicon.nlm() {
+                nlm.rerank_candidates(out, from, &mut lattice.nlm);
+            }
+        }
     } else if !guesses.is_empty() {
         // Without a pair table a spelled path that reads better than the best
         // guess, scored as the pair table would score it, comes before the

@@ -441,7 +441,12 @@ def pinyin_weights(words, native, reviewed, fixed, tc_raw, offset, count_weight,
     and its other readings move by the same amount, so their order stays.
     Taiwan and Hong Kong words from OpenCC (regional_tw_hk): at least mimo-tc weight + offset - 350.
     Reviewed overlay rows and the names (`fixed`) keep their weight; `upward_only` terms only shift up."""
-    sc_keys = {(hans, code) for hans, code, _ in load_mimo_sc_dataset()["entries"]}
+    sc_entries = load_mimo_sc_dataset()["entries"]
+    sc_keys = {(hans, code) for hans, code, _ in sc_entries}
+    sc_single_primary = {}
+    for hans, code, w in sc_entries:
+        if len(hans) == 1 and (hans not in sc_single_primary or w > sc_single_primary[hans][1]):
+            sc_single_primary[hans] = (toneless(code).replace(" ", ""), w)
     regional = tc_dataset().get("regional_tw_hk", {})
     def listed(key):
         """Mean of the word lists' weights for a reading, and how many there are."""
@@ -460,13 +465,29 @@ def pinyin_weights(words, native, reviewed, fixed, tc_raw, offset, count_weight,
             delta = (mean * n + counted) / (n + 1) - mean
             shift[text] = max(0.0, delta) if key in upward_only else delta
     result = {}
+    demoted_tied_polyphones = 0
     for key, weight in words.items():
         hant, hans, code = key
         if key not in reviewed:
             mean, _, tc_weight = listed(key)
-            weight = clamp_i16_weight(mean + shift.get(hans, 0))
+            delta = shift.get(hans, 0)
+            # Chewing assigns 0.72x to secondary polyphone readings, except ~11 high-frequency
+            # single characters (e.g. liao3->了, chong2->重, ye->意) whose readings were tied at 1.0x.
+            if (
+                len(hans) == 1
+                and hans in sc_single_primary
+                and hans in top
+                and words[key] >= 5000
+                and words[key] >= 0.95 * words[top[hans]]
+                and toneless(code).replace(" ", "") != sc_single_primary[hans][0]
+            ):
+                mean *= 0.72
+                delta *= 0.5
+                demoted_tied_polyphones += 1
+            weight = clamp_i16_weight(mean + delta)
             if len(hans) > 1 and hant in regional and tc_weight is not None: weight = max(weight, clamp_i16_weight(tc_weight - 350))
         result[key] = weight
+    report["demoted_tied_polyphone_readings"] = demoted_tied_polyphones
     # Reviewed rows were weighted against the merged weights, so each stays below the indexed words
     # with the same letters that it was below before the blend.
     above = collections.defaultdict(list)

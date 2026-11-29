@@ -11,11 +11,13 @@
     "hydrogen-v5-terms.tsv": "d53e5bdc86f4e2a46caf8bba049139fff1fbf3ef0b150ad2188c38fe1a143c09",
     "hydrogen-v6-terms.tsv": "e556645023a6ffa43c5f460a06d29134aeaa4fa7e9b3b30b08ba4726b340917f",
     "hydrogen-v7-terms.tsv": "f65db931ff044d010f9e150ac46c14815ccb426f04f8dba638a600997a969c76",
-    "hydrogen-v8-terms.tsv": "0029e4c5b6c2ff3ce9eac4a5fc9150ae4a1a86780e3578134640aed394bc89ea"
+    "hydrogen-v8-terms.tsv": "0029e4c5b6c2ff3ce9eac4a5fc9150ae4a1a86780e3578134640aed394bc89ea",
+    "luna-v10-terms.tsv": "c7ceecd405f25a70ed782a72acd91a15bc2a7bcc5994f3f1cdf862e0a9f60477"
   },
   "modern_seed_count": 208,
   "hydrogen_v5_term_count": 15515,
   "hydrogen_v6_term_count": 8770,
   "hydrogen_v7_term_count": 8495,
-  "hydrogen_v8_term_count": 9605
+  "hydrogen_v8_term_count": 9605,
+  "luna_v10_term_count": 14788
 }
