@@ -350,9 +350,9 @@ impl Session {
             self.picked_context.push_str(&self.segment_context);
             self.scratch.lattice.left = picked;
         }
-        self.refresh();
         self.committed.clear();
         self.committed.push_str(&self.tmp_text);
+        self.refresh();
         true
     }
 }
