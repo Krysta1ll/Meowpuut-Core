@@ -5,14 +5,21 @@
 //! - [`Snapshot`]: lifetime counters and the level rule (unchanged since 0.8).
 //! - [`moments::Director`]: decides the small moments (greeting, purr,
 //!   peekaboo, doze, duet, flow) from a clock and a seed passed in.
-//! - [`book::PawBook`]: one mark per local day, the last 400 days.
+//! - [`book::PawBook`]: one mark per local day, the last 400 days, with where the journey had got to.
 //! - [`codec`]: the persisted state, its versioned binary form, `Delta` and `merge`.
+//! - [`desk::Desk`]: the desktop pets' world and behaviour (PC desk-pet process).
+//! - [`pulse::Pulse`]: the fixed-size IME → desk-pet pulse (counts and a quantized origin, no text).
 //!
 //! Nothing here reads a clock, a random source or a file.
 
+pub mod achievements;
 pub mod book;
 pub mod codec;
+pub mod desk;
 pub mod moments;
+pub mod pulse;
+pub mod sync;
+pub mod sync_v2;
 
 const GRAPHEMES_PER_LEVEL: u64 = 200;
 const CONTACTS_PER_LEVEL: u64 = 3;

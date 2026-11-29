@@ -1,0 +1,6734 @@
+{
+ "format": "meowpuut-pets-desk-1",
+ "about": [
+  "Golden vectors for the desk-pet core (crates/meowpuut-pets/src/desk.rs), recorded from design-preview/pc/pets/pets-core.js by crates/meowpuut-pets/tests/desk_vectors.mjs.",
+  "Replay: Desk::new(settings, seed); set_world(worlds[0]) at 0 ms; then for t = 0, 16, 32 ... until: update(t), then the steps with that t in order, then compare.",
+  "clock = [mono_ms t, local day, local minute]. Positions are hundredths of a point, floor(v * 100 + 0.5).",
+  "changes: [t, cat (0 Mimimo, 1 Momo), body, x, y, facing, pose (drawn), face, seat, act, react, asleep, sink]; a row is written when any field of that cat changed.",
+  "events: [t, pet | play | drop | moment | step | home, mimi | momo | both | \"\"].",
+  "pulse steps carry running counters and the quantized origin (8 pt quanta); owner is the window holding the origin.",
+  "source: prototype = recorded as is; adjusted = FINAL.md §4 edits listed under adjustments."
+ ],
+ "reference": {
+  "file": "design-preview/pc/pets/pets-core.js",
+  "sha256": "cca1dec1704fb4574bb86275419411ee2e117dfa30c50ba0229efba42a710882"
+ },
+ "harness": ["H1 pace 1", "H2 hypot = sqrt(a*a + b*b)", "H3 update repeated at the same t until nothing changes (no 1 ms wake)", "H4 FINAL pulse: quantized origin and fixed keep-out box as the prototype's rectangles"],
+ "cases": [
+  {
+   "name": "life",
+   "about": "Both cats come out of the menu-bar door, the first lands and greets, then they live on their own; you stop at 0.2 s and both doze off (Mimimo at 120 s, Momo 20 s later).",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 150000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 208,
+     "do": "pointer",
+     "x": 720,
+     "y": 450,
+     "down": 0
+    },
+    {
+     "t": 304,
+     "do": "out",
+     "cat": "mimi",
+     "on": 1
+    },
+    {
+     "t": 912,
+     "do": "out",
+     "cat": "momo",
+     "on": 1
+    }
+   ],
+   "changes": [
+    [0, 0, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [304, 0, "air", 116600, 8400, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [320, 0, "air", 116282, 8450, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [336, 0, "air", 115966, 8566, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [352, 0, "air", 115653, 8749, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [368, 0, "air", 115343, 8999, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [384, 0, "air", 115035, 9315, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [400, 0, "ground", 114729, 9600, 1, "press", "neutral", "top", "enter", "hello", 0, 0],
+    [400, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "hello", 0, 0],
+    [912, 1, "air", 119400, 8400, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [928, 1, "air", 119591, 8450, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [944, 1, "air", 119780, 8566, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [960, 1, "air", 119968, 8749, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [976, 1, "air", 120154, 8999, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [992, 1, "air", 120339, 9315, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [1008, 1, "ground", 120522, 9600, 1, "wave", "neutral", "top", "land", "hello", 0, 0],
+    [1312, 0, "ground", 114729, 9600, 1, "peek", "neutral", "behind", "peek", "", 0, 0],
+    [1312, 1, "ground", 120522, 9600, 1, "sit", "neutral", "top", "land", "", 0, 0],
+    [38720, 0, "ground", 114729, 9600, 1, "sit", "neutral", "top", "peek", "", 0, 0],
+    [74240, 0, "ground", 114729, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [113072, 1, "ground", 120522, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [118784, 0, "ground", 114029, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [118896, 0, "ground", 113329, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119008, 0, "ground", 112629, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119120, 0, "ground", 111929, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119232, 0, "ground", 111229, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119344, 0, "ground", 110529, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119456, 0, "ground", 109829, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119568, 0, "ground", 109129, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119680, 0, "ground", 108429, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119792, 0, "ground", 107729, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [119904, 0, "ground", 107029, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [120016, 0, "ground", 106329, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [120128, 0, "ground", 105629, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [120224, 0, "ground", 105629, 9600, -1, "sleep", "neutral", "top", "sleep", "", 1, 0],
+    [140224, 1, "ground", 120522, 9600, 1, "sleep", "neutral", "top", "sleep", "", 1, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "life_dawn",
+   "about": "Ten minutes at dawn (roaming ×1.5) with the clay cats and two window sides to hold; you are here but not pointing near them.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 99,
+    "day": 20416,
+    "minute": 400,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 600000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [
+      {
+       "dir": -1,
+       "ground": 5,
+       "stand_x": 520
+      },
+      {
+       "dir": 1,
+       "ground": 5,
+       "stand_x": 900
+      }
+     ],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 60,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 304,
+     "do": "out",
+     "cat": "mimi",
+     "on": 1
+    },
+    {
+     "t": 608,
+     "do": "out",
+     "cat": "momo",
+     "on": 1
+    },
+    {
+     "t": 90000,
+     "do": "pointer",
+     "x": 61,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 180000,
+     "do": "pointer",
+     "x": 62,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 270000,
+     "do": "pointer",
+     "x": 63,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 360000,
+     "do": "pointer",
+     "x": 64,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 450000,
+     "do": "pointer",
+     "x": 65,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 540000,
+     "do": "pointer",
+     "x": 66,
+     "y": 400,
+     "down": 0
+    }
+   ],
+   "changes": [
+    [0, 0, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [304, 0, "air", 116600, 8400, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [320, 0, "air", 116282, 8450, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [336, 0, "air", 115966, 8566, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [352, 0, "air", 115653, 8749, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [368, 0, "air", 115343, 8999, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [384, 0, "air", 115035, 9315, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [400, 0, "ground", 114729, 9600, 1, "press", "neutral", "top", "enter", "hello", 0, 0],
+    [400, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "hello", 0, 0],
+    [608, 1, "air", 119400, 8400, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [624, 1, "air", 119591, 8450, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [640, 1, "air", 119780, 8566, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [656, 1, "air", 119968, 8749, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [672, 1, "air", 120154, 8999, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [688, 1, "air", 120339, 9315, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [704, 1, "ground", 120522, 9600, 1, "wave", "neutral", "top", "land", "hello", 0, 0],
+    [1312, 0, "ground", 114729, 9600, 1, "peek", "neutral", "behind", "peek", "", 0, 0],
+    [1312, 1, "ground", 120522, 9600, 1, "sit", "neutral", "top", "land", "", 0, 0],
+    [48928, 0, "ground", 114729, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [61552, 1, "ground", 120522, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [101632, 0, "ground", 114729, 9600, 1, "prep", "neutral", "top", "hop", "", 0, 0],
+    [101760, 0, "air", 114729, 9600, -1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [101776, 0, "air", 114594, 9512, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101792, 0, "air", 114458, 9491, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101808, 0, "air", 114323, 9537, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101824, 0, "air", 114188, 9649, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101840, 0, "air", 114052, 9827, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101856, 0, "air", 113917, 10072, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101872, 0, "air", 113782, 10384, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101888, 0, "air", 113646, 10762, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101904, 0, "air", 113511, 11207, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101920, 0, "air", 113376, 11718, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101936, 0, "air", 113240, 12296, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101952, 0, "air", 113105, 12941, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101968, 0, "air", 112970, 13652, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [101984, 0, "air", 112834, 14429, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102000, 0, "air", 112699, 15273, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102016, 0, "air", 112564, 16184, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102032, 0, "air", 112428, 17161, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102048, 0, "air", 112293, 18205, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102064, 0, "air", 112158, 19316, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102080, 0, "air", 112022, 20493, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102096, 0, "air", 111887, 21736, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102112, 0, "air", 111751, 23046, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102128, 0, "air", 111616, 24423, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102144, 0, "air", 111481, 25866, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102160, 0, "air", 111345, 27376, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102176, 0, "air", 111210, 28952, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102192, 0, "air", 111075, 30595, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102208, 0, "air", 110939, 32304, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102224, 0, "air", 110804, 34080, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102240, 0, "air", 110669, 35923, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102256, 0, "air", 110533, 37832, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102272, 0, "air", 110398, 39808, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102288, 0, "air", 110263, 41850, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102304, 0, "air", 110127, 43959, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102320, 0, "air", 109992, 46134, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102336, 0, "air", 109857, 48376, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102352, 0, "air", 109721, 50684, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102368, 0, "air", 109586, 53059, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102384, 0, "air", 109451, 55501, -1, "air", "neutral", "top", "hop", "", 0, 0],
+    [102400, 0, "ground", 109383, 56200, -1, "peek", "neutral", "behind", "hop", "", 0, 0],
+    [110000, 1, "ground", 120022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110144, 1, "ground", 119522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110288, 1, "ground", 119022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110432, 1, "ground", 118522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110576, 1, "ground", 118022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110720, 1, "ground", 117522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [110864, 1, "ground", 117022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111008, 1, "ground", 116522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111152, 1, "ground", 116022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111296, 1, "ground", 115522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111440, 1, "ground", 115022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111584, 1, "ground", 114522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111728, 1, "ground", 114022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [111872, 1, "ground", 113522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112016, 1, "ground", 113022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112160, 1, "ground", 112522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112304, 1, "ground", 112022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112448, 1, "ground", 111522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112592, 1, "ground", 111022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112736, 1, "ground", 110522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [112880, 1, "ground", 110022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113024, 1, "ground", 109522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113168, 1, "ground", 109022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113312, 1, "ground", 108522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113456, 1, "ground", 108022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113600, 1, "ground", 107522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113744, 1, "ground", 107022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [113888, 1, "ground", 106522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114032, 1, "ground", 106022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114176, 1, "ground", 105522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114320, 1, "ground", 105022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114464, 1, "ground", 104522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114608, 1, "ground", 104022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114752, 1, "ground", 103522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [114896, 1, "ground", 103022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115040, 1, "ground", 102522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115184, 1, "ground", 102022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115328, 1, "ground", 101522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115472, 1, "ground", 101022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115616, 1, "ground", 100522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115760, 1, "ground", 100022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [115904, 1, "ground", 99522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [116048, 1, "ground", 99022, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [116192, 1, "ground", 98522, 9600, -1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [116336, 1, "ground", 98025, 9600, -1, "sit", "neutral", "top", "stroll", "", 0, 0],
+    [192992, 1, "ground", 98025, 9600, -1, "rest", "neutral", "behind", "peek", "", 0, 0],
+    [241648, 0, "ground", 109383, 56200, -1, "peek", "neutral", "behind", "peek", "", 0, 0],
+    [300144, 0, "ground", 109383, 56200, -1, "sit", "neutral", "top", "peek", "", 0, 0],
+    [310704, 1, "ground", 98025, 9600, -1, "prep", "neutral", "top", "visit", "", 0, 0],
+    [310832, 1, "air", 98025, 9600, 1, "jump", "neutral", "top", "visit", "", 0, 0],
+    [310848, 1, "air", 98295, 9488, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310864, 1, "air", 98564, 9443, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310880, 1, "air", 98834, 9464, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310896, 1, "air", 99104, 9552, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310912, 1, "air", 99374, 9706, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310928, 1, "air", 99644, 9927, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310944, 1, "air", 99914, 10215, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310960, 1, "air", 100184, 10569, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310976, 1, "air", 100454, 10990, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [310992, 1, "air", 100723, 11477, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311008, 1, "air", 100993, 12031, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311024, 1, "air", 101263, 12651, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311040, 1, "air", 101533, 13338, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311056, 1, "air", 101803, 14091, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311072, 1, "air", 102073, 14911, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311088, 1, "air", 102343, 15798, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311104, 1, "air", 102612, 16751, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311120, 1, "air", 102882, 17770, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311136, 1, "air", 103152, 18857, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311152, 1, "air", 103422, 20010, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311168, 1, "air", 103692, 21229, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311184, 1, "air", 103962, 22515, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311200, 1, "air", 104232, 23867, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311216, 1, "air", 104501, 25286, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311232, 1, "air", 104771, 26772, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311248, 1, "air", 105041, 28324, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311264, 1, "air", 105311, 29943, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311280, 1, "air", 105581, 31628, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311296, 1, "air", 105851, 33380, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311312, 1, "air", 106121, 35198, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311328, 1, "air", 106390, 37083, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311344, 1, "air", 106660, 39035, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311360, 1, "air", 106930, 41053, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311376, 1, "air", 107200, 43137, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311392, 1, "air", 107470, 45289, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311408, 1, "air", 107740, 47506, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311424, 1, "air", 108010, 49791, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311440, 1, "air", 108279, 52142, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311456, 1, "air", 108549, 54559, 1, "air", "neutral", "top", "visit", "", 0, 0],
+    [311472, 1, "ground", 108819, 56200, 1, "land", "neutral", "top", "visit", "", 0, 0],
+    [311584, 1, "ground", 108819, 56200, 1, "sit", "neutral", "top", "visit", "", 0, 0],
+    [347680, 0, "ground", 110083, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [347792, 0, "ground", 110783, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [347904, 0, "ground", 111483, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348016, 0, "ground", 112183, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348128, 0, "ground", 112883, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348240, 0, "ground", 113583, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348352, 0, "ground", 114283, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348464, 0, "ground", 114983, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348576, 0, "ground", 115683, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348688, 0, "ground", 116383, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348800, 0, "ground", 117083, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [348912, 0, "ground", 117783, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349024, 0, "ground", 118483, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349136, 0, "ground", 119183, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349248, 0, "ground", 119883, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349360, 0, "ground", 120583, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349472, 0, "ground", 121283, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349584, 0, "ground", 121983, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349696, 0, "ground", 122683, 56200, 1, "walk", "neutral", "top", "stroll", "", 0, 0],
+    [349808, 0, "ground", 123116, 56200, 1, "sit", "neutral", "top", "stroll", "", 0, 0],
+    [375296, 0, "ground", 122416, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375296, 1, "ground", 109319, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375408, 0, "ground", 121716, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375440, 1, "ground", 109819, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375520, 0, "ground", 121016, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375584, 1, "ground", 110319, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375632, 0, "ground", 120316, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375728, 1, "ground", 110819, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375744, 0, "ground", 119616, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375856, 0, "ground", 118916, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375872, 1, "ground", 111319, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [375968, 0, "ground", 118216, 56200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376016, 1, "ground", 111819, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376080, 0, "ground", 117830, 56200, -1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [376160, 1, "ground", 112319, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376304, 1, "ground", 112819, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376448, 1, "ground", 113319, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376592, 0, "ground", 117830, 56200, -1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [376592, 1, "ground", 113819, 56200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [376736, 1, "ground", 114104, 56200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [377248, 1, "ground", 114104, 56200, 1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [377792, 0, "ground", 117830, 56200, -1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [378448, 1, "ground", 114104, 56200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [480048, 0, "ground", 117830, 56200, -1, "peek", "neutral", "behind", "peek", "", 0, 0],
+    [482576, 1, "ground", 114104, 56200, 1, "prep", "neutral", "top", "home", "", 0, 0],
+    [482704, 1, "air", 114104, 56200, 1, "jump", "neutral", "top", "home", "", 0, 0],
+    [482720, 1, "air", 114173, 55968, 1, "jump", "neutral", "top", "home", "", 0, 0],
+    [482736, 1, "air", 114241, 55803, 1, "jump", "neutral", "top", "home", "", 0, 0],
+    [482752, 1, "air", 114310, 55705, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482768, 1, "air", 114379, 55673, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482784, 1, "air", 114447, 55708, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482800, 1, "air", 114516, 55809, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482816, 1, "air", 114584, 55977, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482832, 1, "air", 114653, 56211, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482848, 1, "air", 114721, 56512, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482864, 1, "air", 114790, 56880, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482880, 1, "air", 114858, 57314, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482896, 1, "air", 114927, 57814, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482912, 1, "air", 114995, 58382, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482928, 1, "air", 115064, 59015, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482944, 1, "air", 115133, 59716, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482960, 1, "air", 115201, 60482, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482976, 1, "air", 115270, 61316, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [482992, 1, "air", 115338, 62216, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483008, 1, "air", 115407, 63182, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483024, 1, "air", 115475, 64215, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483040, 1, "air", 115544, 65315, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483056, 1, "air", 115612, 66481, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483072, 1, "air", 115681, 67714, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483088, 1, "air", 115749, 69013, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483104, 1, "air", 115818, 70379, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483120, 1, "air", 115887, 71812, 1, "air", "neutral", "top", "home", "", 0, 0],
+    [483136, 1, "ground", 115955, 72800, 1, "land", "neutral", "top", "home", "", 0, 0],
+    [483248, 1, "ground", 115955, 72800, 1, "sit", "neutral", "top", "home", "", 0, 0],
+    [523760, 0, "ground", 117830, 56200, -1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [569616, 0, "ground", 117830, 56200, -1, "prep", "neutral", "top", "home", "", 0, 0],
+    [569744, 0, "air", 117830, 56200, -1, "jump", "neutral", "top", "home", "", 0, 0],
+    [569760, 0, "air", 117602, 55944, -1, "jump", "neutral", "top", "home", "", 0, 0],
+    [569776, 0, "air", 117374, 55755, -1, "jump", "neutral", "top", "home", "", 0, 0],
+    [569792, 0, "air", 117146, 55633, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569808, 0, "air", 116918, 55577, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569824, 0, "air", 116690, 55588, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569840, 0, "air", 116462, 55665, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569856, 0, "air", 116234, 55809, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569872, 0, "air", 116006, 56019, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569888, 0, "air", 115778, 56296, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569904, 0, "air", 115550, 56640, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569920, 0, "air", 115322, 57050, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569936, 0, "air", 115094, 57526, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569952, 0, "air", 114866, 58069, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569968, 0, "air", 114638, 58679, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [569984, 0, "air", 114410, 59355, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570000, 0, "air", 114181, 60098, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570016, 0, "air", 113953, 60908, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570032, 0, "air", 113725, 61783, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570048, 0, "air", 113497, 62726, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570064, 0, "air", 113269, 63735, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570080, 0, "air", 113041, 64811, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570096, 0, "air", 112813, 65953, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570112, 0, "air", 112585, 67162, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570128, 0, "air", 112357, 68437, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570144, 0, "air", 112129, 69779, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570160, 0, "air", 111901, 71187, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570176, 0, "air", 111673, 72662, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [570192, 0, "ground", 111559, 72800, -1, "land", "neutral", "top", "home", "", 0, 0],
+    [570304, 0, "ground", 111559, 72800, -1, "sit", "neutral", "top", "home", "", 0, 0],
+    [588464, 1, "ground", 115955, 72800, 1, "prep", "neutral", "top", "hop", "", 0, 0],
+    [588592, 1, "air", 115955, 72800, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588608, 1, "air", 116244, 71329, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588624, 1, "air", 116532, 69925, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588640, 1, "air", 116820, 68587, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588656, 1, "air", 117109, 67316, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588672, 1, "air", 117397, 66111, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588688, 1, "air", 117686, 64973, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588704, 1, "air", 117974, 63901, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588720, 1, "air", 118263, 62896, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588736, 1, "air", 118551, 61958, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588752, 1, "air", 118840, 61086, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588768, 1, "air", 119128, 60281, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588784, 1, "air", 119416, 59542, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588800, 1, "air", 119705, 58870, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588816, 1, "air", 119993, 58264, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588832, 1, "air", 120282, 57725, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588848, 1, "air", 120570, 57252, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588864, 1, "air", 120859, 56846, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588880, 1, "air", 121147, 56507, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588896, 1, "air", 121436, 56234, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588912, 1, "air", 121724, 56028, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [588928, 1, "air", 122012, 55888, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [588944, 1, "air", 122301, 55815, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [588960, 1, "air", 122589, 55808, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [588976, 1, "air", 122878, 55868, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [588992, 1, "air", 123166, 55995, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [589008, 1, "air", 123455, 56188, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [589024, 1, "ground", 123599, 56200, 1, "land", "neutral", "top", "hop", "", 0, 0],
+    [589136, 1, "ground", 123599, 56200, 1, "sit", "neutral", "top", "hop", "", 0, 0]
+   ],
+   "events": [
+    [375296, "moment", ""]
+   ]
+  },
+  {
+   "name": "life_pixel",
+   "about": "Ten minutes in the evening with the pixel cats (loaf, back, ★peek; no groom, no side), 3 pt pixels.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 7,
+    "day": 20416,
+    "minute": 1100,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["loaf", "sleep", "back", "walk", "peek"],
+     ["loaf", "sleep", "back", "walk", "peek"]
+    ],
+    "size": [
+     [66, 48],
+     [60, 45]
+    ]
+   },
+   "until": 600000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [
+      {
+       "dir": -1,
+       "ground": 5,
+       "stand_x": 520
+      },
+      {
+       "dir": 1,
+       "ground": 5,
+       "stand_x": 900
+      }
+     ],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 60,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 304,
+     "do": "out",
+     "cat": "mimi",
+     "on": 1
+    },
+    {
+     "t": 608,
+     "do": "out",
+     "cat": "momo",
+     "on": 1
+    },
+    {
+     "t": 90000,
+     "do": "pointer",
+     "x": 61,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 180000,
+     "do": "pointer",
+     "x": 62,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 270000,
+     "do": "pointer",
+     "x": 63,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 360000,
+     "do": "pointer",
+     "x": 64,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 450000,
+     "do": "pointer",
+     "x": 65,
+     "y": 400,
+     "down": 0
+    },
+    {
+     "t": 540000,
+     "do": "pointer",
+     "x": 66,
+     "y": 400,
+     "down": 0
+    }
+   ],
+   "changes": [
+    [0, 0, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [304, 0, "air", 116600, 8400, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [320, 0, "air", 116282, 8450, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [336, 0, "air", 115966, 8566, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [352, 0, "air", 115653, 8749, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [368, 0, "air", 115343, 8999, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [384, 0, "air", 115035, 9315, 1, "air", "neutral", "top", "enter", "", 0, 0],
+    [400, 0, "ground", 114729, 9600, 1, "press", "neutral", "top", "enter", "hello", 0, 0],
+    [400, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "hello", 0, 0],
+    [608, 1, "air", 119400, 8400, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [624, 1, "air", 119591, 8450, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [640, 1, "air", 119780, 8566, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [656, 1, "air", 119968, 8749, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [672, 1, "air", 120154, 8999, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [688, 1, "air", 120339, 9315, 1, "wave", "neutral", "top", "enter", "hello", 0, 0],
+    [704, 1, "ground", 120522, 9600, 1, "wave", "neutral", "top", "land", "hello", 0, 0],
+    [1312, 0, "ground", 114729, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [1312, 1, "ground", 120522, 9600, 1, "sit", "neutral", "top", "land", "", 0, 0],
+    [41648, 1, "ground", 120522, 9600, 1, "prep", "neutral", "top", "home", "", 0, 0],
+    [41776, 1, "air", 120522, 9600, -1, "jump", "neutral", "top", "home", "", 0, 0],
+    [41792, 1, "air", 120464, 9470, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41808, 1, "air", 120405, 9407, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41824, 1, "air", 120346, 9411, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41840, 1, "air", 120287, 9481, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41856, 1, "air", 120228, 9618, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41872, 1, "air", 120169, 9821, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41888, 1, "air", 120110, 10091, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41904, 1, "air", 120051, 10427, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41920, 1, "air", 119992, 10830, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41936, 1, "air", 119933, 11300, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41952, 1, "air", 119875, 11836, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41968, 1, "air", 119816, 12438, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [41984, 1, "air", 119757, 13107, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42000, 1, "air", 119698, 13843, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42016, 1, "air", 119639, 14645, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42032, 1, "air", 119580, 15514, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42048, 1, "air", 119521, 16450, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42064, 1, "air", 119462, 17452, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42080, 1, "air", 119403, 18520, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42096, 1, "air", 119344, 19655, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42112, 1, "air", 119286, 20857, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42128, 1, "air", 119227, 22125, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42144, 1, "air", 119168, 23460, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42160, 1, "air", 119109, 24861, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42176, 1, "air", 119050, 26329, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42192, 1, "air", 118991, 27863, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42208, 1, "air", 118932, 29464, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42224, 1, "air", 118873, 31132, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42240, 1, "air", 118814, 32866, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42256, 1, "air", 118755, 34667, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42272, 1, "air", 118697, 36534, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42288, 1, "air", 118638, 38468, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42304, 1, "air", 118579, 40468, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42320, 1, "air", 118520, 42535, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42336, 1, "air", 118461, 44668, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42352, 1, "air", 118402, 46868, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42368, 1, "air", 118343, 49135, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42384, 1, "air", 118284, 51468, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42400, 1, "air", 118225, 53868, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42416, 1, "air", 118166, 56334, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42432, 1, "air", 118107, 58867, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42448, 1, "air", 118049, 61466, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42464, 1, "air", 117990, 64132, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42480, 1, "air", 117931, 66865, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42496, 1, "air", 117872, 69664, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42512, 1, "air", 117813, 72530, -1, "air", "neutral", "top", "home", "", 0, 0],
+    [42528, 1, "ground", 117784, 72800, -1, "land", "neutral", "top", "home", "", 0, 0],
+    [42640, 1, "ground", 117784, 72800, -1, "sit", "neutral", "top", "home", "", 0, 0],
+    [60400, 0, "ground", 114729, 9600, 1, "prep", "neutral", "top", "hop", "", 0, 0],
+    [60528, 0, "air", 114729, 9600, 1, "jump", "neutral", "top", "hop", "", 0, 0],
+    [60544, 0, "air", 114783, 9519, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60560, 0, "air", 114837, 9505, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60576, 0, "air", 114891, 9557, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60592, 0, "air", 114946, 9676, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60608, 0, "air", 115000, 9861, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60624, 0, "air", 115054, 10113, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60640, 0, "air", 115108, 10431, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60656, 0, "air", 115162, 10816, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60672, 0, "air", 115216, 11268, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60688, 0, "air", 115270, 11786, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60704, 0, "air", 115324, 12371, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60720, 0, "air", 115378, 13022, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60736, 0, "air", 115432, 13740, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60752, 0, "air", 115486, 14524, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60768, 0, "air", 115540, 15375, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60784, 0, "air", 115595, 16293, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60800, 0, "air", 115649, 17277, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60816, 0, "air", 115703, 18327, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60832, 0, "air", 115757, 19444, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60848, 0, "air", 115811, 20628, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60864, 0, "air", 115865, 21878, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60880, 0, "air", 115919, 23195, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60896, 0, "air", 115973, 24579, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60912, 0, "air", 116027, 26029, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60928, 0, "air", 116081, 27545, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60944, 0, "air", 116135, 29128, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60960, 0, "air", 116190, 30778, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60976, 0, "air", 116244, 32494, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [60992, 0, "air", 116298, 34277, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61008, 0, "air", 116352, 36126, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61024, 0, "air", 116406, 38042, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61040, 0, "air", 116460, 40025, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61056, 0, "air", 116514, 42074, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61072, 0, "air", 116568, 44189, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61088, 0, "air", 116622, 46371, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61104, 0, "air", 116676, 48620, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61120, 0, "air", 116730, 50935, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61136, 0, "air", 116784, 53317, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61152, 0, "air", 116839, 55765, 1, "air", "neutral", "top", "hop", "", 0, 0],
+    [61168, 0, "ground", 116866, 56200, 1, "land", "neutral", "top", "hop", "", 0, 0],
+    [61280, 0, "ground", 116866, 56200, 1, "sit", "neutral", "top", "hop", "", 0, 0],
+    [91488, 0, "ground", 116866, 56200, 1, "sleep", "neutral", "top", "nap", "", 1, 0],
+    [187424, 1, "ground", 117784, 72800, -1, "sleep", "neutral", "top", "nap", "", 1, 0],
+    [592416, 0, "ground", 116866, 56200, 1, "stretch", "neutral", "top", "nap", "stretch", 0, 0],
+    [592720, 0, "ground", 116866, 56200, 1, "sit", "neutral", "top", "nap", "", 0, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "typing",
+   "about": "Mimimo walks along the memo's top edge with your typing, one key one step, trotting above 7 keys a second, a happy hop on each commit; the caret column moves only on commits (quantized origin). Momo sits on the browser's edge. Ends 4.5 s after the last key, still composing.",
+   "source": "adjusted",
+   "adjustments": [
+    {
+     "final": "§4.2",
+     "what": "Momo: body glass, pose none, act glass from the first key (t 800)",
+     "why": "Typing seat 乙: Momo stays on the candidate glass while you type; the prototype (丙) left her on the desk."
+    },
+    {
+     "final": "§4.3",
+     "what": "Mimimo: seat behind, pose rest from 1.2 s after the last key, lounge from 4 s",
+     "why": "May walk with you, never sit down in your way: on the edge of the window you type in she waits behind the edge (prototype: sit, then look)."
+    }
+   ],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 10272,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 500,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 4,
+     "x": 334
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 1,
+     "x": 934
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 800,
+     "do": "pulse",
+     "seq": 1,
+     "keys": 1,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 912,
+     "do": "pulse",
+     "seq": 2,
+     "keys": 2,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1040,
+     "do": "pulse",
+     "seq": 3,
+     "keys": 3,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1152,
+     "do": "pulse",
+     "seq": 4,
+     "keys": 4,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1312,
+     "do": "pulse",
+     "seq": 5,
+     "keys": 5,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1440,
+     "do": "pulse",
+     "seq": 6,
+     "keys": 6,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1536,
+     "do": "pulse",
+     "seq": 7,
+     "keys": 7,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 21,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1680,
+     "do": "pulse",
+     "seq": 8,
+     "keys": 8,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 0,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 1984,
+     "do": "pulse",
+     "seq": 9,
+     "keys": 9,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 1,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2096,
+     "do": "pulse",
+     "seq": 10,
+     "keys": 10,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 1,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2256,
+     "do": "pulse",
+     "seq": 11,
+     "keys": 11,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 1,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2400,
+     "do": "pulse",
+     "seq": 12,
+     "keys": 12,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 1,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2496,
+     "do": "pulse",
+     "seq": 13,
+     "keys": 13,
+     "commits": 1,
+     "graphemes": 2,
+     "composing": 1,
+     "has": 1,
+     "ox": 25,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2656,
+     "do": "pulse",
+     "seq": 14,
+     "keys": 14,
+     "commits": 2,
+     "graphemes": 4,
+     "composing": 0,
+     "has": 1,
+     "ox": 29,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 2944,
+     "do": "pulse",
+     "seq": 15,
+     "keys": 15,
+     "commits": 2,
+     "graphemes": 4,
+     "composing": 1,
+     "has": 1,
+     "ox": 29,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3072,
+     "do": "pulse",
+     "seq": 16,
+     "keys": 16,
+     "commits": 2,
+     "graphemes": 4,
+     "composing": 1,
+     "has": 1,
+     "ox": 29,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3168,
+     "do": "pulse",
+     "seq": 17,
+     "keys": 17,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 0,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3472,
+     "do": "pulse",
+     "seq": 18,
+     "keys": 18,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3616,
+     "do": "pulse",
+     "seq": 19,
+     "keys": 19,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3728,
+     "do": "pulse",
+     "seq": 20,
+     "keys": 20,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 3872,
+     "do": "pulse",
+     "seq": 21,
+     "keys": 21,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4016,
+     "do": "pulse",
+     "seq": 22,
+     "keys": 22,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4112,
+     "do": "pulse",
+     "seq": 23,
+     "keys": 23,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4256,
+     "do": "pulse",
+     "seq": 24,
+     "keys": 24,
+     "commits": 3,
+     "graphemes": 5,
+     "composing": 1,
+     "has": 1,
+     "ox": 31,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4384,
+     "do": "pulse",
+     "seq": 25,
+     "keys": 25,
+     "commits": 4,
+     "graphemes": 7,
+     "composing": 0,
+     "has": 1,
+     "ox": 35,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4672,
+     "do": "pulse",
+     "seq": 26,
+     "keys": 26,
+     "commits": 4,
+     "graphemes": 7,
+     "composing": 1,
+     "has": 1,
+     "ox": 35,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4832,
+     "do": "pulse",
+     "seq": 27,
+     "keys": 27,
+     "commits": 4,
+     "graphemes": 7,
+     "composing": 1,
+     "has": 1,
+     "ox": 35,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 4976,
+     "do": "pulse",
+     "seq": 28,
+     "keys": 28,
+     "commits": 4,
+     "graphemes": 7,
+     "composing": 1,
+     "has": 1,
+     "ox": 35,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 5072,
+     "do": "pulse",
+     "seq": 29,
+     "keys": 29,
+     "commits": 5,
+     "graphemes": 8,
+     "composing": 0,
+     "has": 1,
+     "ox": 37,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 5376,
+     "do": "pulse",
+     "seq": 30,
+     "keys": 30,
+     "commits": 5,
+     "graphemes": 8,
+     "composing": 1,
+     "has": 1,
+     "ox": 37,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 5520,
+     "do": "pulse",
+     "seq": 31,
+     "keys": 31,
+     "commits": 5,
+     "graphemes": 8,
+     "composing": 1,
+     "has": 1,
+     "ox": 37,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 5648,
+     "do": "pulse",
+     "seq": 32,
+     "keys": 32,
+     "commits": 5,
+     "graphemes": 8,
+     "composing": 1,
+     "has": 1,
+     "ox": 37,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    },
+    {
+     "t": 5760,
+     "do": "pulse",
+     "seq": 33,
+     "keys": 33,
+     "commits": 5,
+     "graphemes": 8,
+     "composing": 1,
+     "has": 1,
+     "ox": 37,
+     "oy": 39,
+     "line": 3,
+     "expanded": 0,
+     "above": 0,
+     "owner": 3
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 33400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 93400, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [800, 0, "ground", 32700, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [800, 1, "glass", 93400, 9600, 1, "none", "neutral", "top", "glass", "", 0, 0],
+    [912, 0, "ground", 32000, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1040, 0, "ground", 31300, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1152, 0, "ground", 30600, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1312, 0, "ground", 29900, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1440, 0, "ground", 29200, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1536, 0, "ground", 28500, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [1680, 0, "ground", 27500, 25800, -1, "happy", "wide", "top", "typing", "commit", 0, 0],
+    [1984, 0, "ground", 26800, 25800, -1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [2000, 0, "ground", 26800, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [2096, 0, "ground", 26100, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [2256, 0, "ground", 25400, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [2400, 0, "ground", 24700, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [2496, 0, "ground", 24000, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [2656, 0, "ground", 23300, 25800, -1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [2944, 0, "ground", 22600, 25800, -1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [2976, 0, "ground", 22600, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [3072, 0, "ground", 21900, 25800, -1, "walk", "focus", "top", "typing", "", 0, 0],
+    [3168, 0, "ground", 22200, 25800, 1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [3488, 0, "ground", 22200, 25800, 1, "sit", "focus", "top", "typing", "", 0, 0],
+    [4384, 0, "ground", 23200, 25800, 1, "happy", "wide", "top", "typing", "commit", 0, 0],
+    [4672, 0, "ground", 23900, 25800, 1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [4704, 0, "ground", 23900, 25800, 1, "walk", "focus", "top", "typing", "", 0, 0],
+    [4832, 0, "ground", 24600, 25800, 1, "walk", "focus", "top", "typing", "", 0, 0],
+    [4976, 0, "ground", 25300, 25800, 1, "walk", "focus", "top", "typing", "", 0, 0],
+    [5072, 0, "ground", 26000, 25800, 1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [5376, 0, "ground", 26700, 25800, 1, "happy", "focus", "top", "typing", "commit", 0, 0],
+    [5392, 0, "ground", 26700, 25800, 1, "walk", "focus", "top", "typing", "", 0, 0],
+    [5520, 0, "ground", 27000, 25800, 1, "walk", "focus", "top", "typing", "", 0, 0],
+    [5648, 0, "ground", 27000, 25800, 1, "sit", "focus", "top", "typing", "", 0, 0],
+    [6960, 0, "ground", 27000, 25800, 1, "rest", "focus", "behind", "typing", "", 0, 0],
+    [9760, 0, "ground", 27000, 25800, 1, "lounge", "neutral", "behind", "typing", "", 0, 0]
+   ],
+   "events": [
+    [800, "step", ""],
+    [912, "step", ""],
+    [1040, "step", ""],
+    [1152, "step", ""],
+    [1312, "step", ""],
+    [1440, "step", ""],
+    [1536, "step", ""],
+    [1680, "step", ""],
+    [1984, "step", ""],
+    [2096, "step", ""],
+    [2256, "step", ""],
+    [2400, "step", ""],
+    [2496, "step", ""],
+    [2656, "step", ""],
+    [2944, "step", ""],
+    [3072, "step", ""],
+    [3168, "step", ""],
+    [4384, "step", ""],
+    [4672, "step", ""],
+    [4832, "step", ""],
+    [4976, "step", ""],
+    [5072, "step", ""],
+    [5376, "step", ""],
+    [5520, "step", ""]
+   ]
+  },
+  {
+   "name": "drag",
+   "about": "Momo is lifted off the memo's edge by the scruff, swung up and left, and thrown: she bounces off the screen's left side and lands hard on the floor (a drop).",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 4000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 500,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 4,
+     "x": 514
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 5,
+     "x": 560
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 608,
+     "do": "press",
+     "cat": "momo",
+     "x": 514,
+     "y": 216
+    },
+    {
+     "t": 640,
+     "do": "drag",
+     "cat": "momo",
+     "x": 508,
+     "y": 207
+    },
+    {
+     "t": 640,
+     "do": "pointer",
+     "x": 508,
+     "y": 207,
+     "down": 1
+    },
+    {
+     "t": 672,
+     "do": "drag",
+     "cat": "momo",
+     "x": 501,
+     "y": 198
+    },
+    {
+     "t": 672,
+     "do": "pointer",
+     "x": 501,
+     "y": 198,
+     "down": 1
+    },
+    {
+     "t": 704,
+     "do": "drag",
+     "cat": "momo",
+     "x": 495,
+     "y": 190
+    },
+    {
+     "t": 704,
+     "do": "pointer",
+     "x": 495,
+     "y": 190,
+     "down": 1
+    },
+    {
+     "t": 736,
+     "do": "drag",
+     "cat": "momo",
+     "x": 488,
+     "y": 181
+    },
+    {
+     "t": 736,
+     "do": "pointer",
+     "x": 488,
+     "y": 181,
+     "down": 1
+    },
+    {
+     "t": 768,
+     "do": "drag",
+     "cat": "momo",
+     "x": 480,
+     "y": 173
+    },
+    {
+     "t": 768,
+     "do": "pointer",
+     "x": 480,
+     "y": 173,
+     "down": 1
+    },
+    {
+     "t": 800,
+     "do": "drag",
+     "cat": "momo",
+     "x": 472,
+     "y": 165
+    },
+    {
+     "t": 800,
+     "do": "pointer",
+     "x": 472,
+     "y": 165,
+     "down": 1
+    },
+    {
+     "t": 832,
+     "do": "drag",
+     "cat": "momo",
+     "x": 463,
+     "y": 157
+    },
+    {
+     "t": 832,
+     "do": "pointer",
+     "x": 463,
+     "y": 157,
+     "down": 1
+    },
+    {
+     "t": 864,
+     "do": "drag",
+     "cat": "momo",
+     "x": 453,
+     "y": 150
+    },
+    {
+     "t": 864,
+     "do": "pointer",
+     "x": 453,
+     "y": 150,
+     "down": 1
+    },
+    {
+     "t": 896,
+     "do": "drag",
+     "cat": "momo",
+     "x": 442,
+     "y": 143
+    },
+    {
+     "t": 896,
+     "do": "pointer",
+     "x": 442,
+     "y": 143,
+     "down": 1
+    },
+    {
+     "t": 928,
+     "do": "drag",
+     "cat": "momo",
+     "x": 430,
+     "y": 137
+    },
+    {
+     "t": 928,
+     "do": "pointer",
+     "x": 430,
+     "y": 137,
+     "down": 1
+    },
+    {
+     "t": 960,
+     "do": "drag",
+     "cat": "momo",
+     "x": 416,
+     "y": 131
+    },
+    {
+     "t": 960,
+     "do": "pointer",
+     "x": 416,
+     "y": 131,
+     "down": 1
+    },
+    {
+     "t": 992,
+     "do": "drag",
+     "cat": "momo",
+     "x": 402,
+     "y": 126
+    },
+    {
+     "t": 992,
+     "do": "pointer",
+     "x": 402,
+     "y": 126,
+     "down": 1
+    },
+    {
+     "t": 1024,
+     "do": "drag",
+     "cat": "momo",
+     "x": 385,
+     "y": 121
+    },
+    {
+     "t": 1024,
+     "do": "pointer",
+     "x": 385,
+     "y": 121,
+     "down": 1
+    },
+    {
+     "t": 1056,
+     "do": "drag",
+     "cat": "momo",
+     "x": 367,
+     "y": 117
+    },
+    {
+     "t": 1056,
+     "do": "pointer",
+     "x": 367,
+     "y": 117,
+     "down": 1
+    },
+    {
+     "t": 1088,
+     "do": "drag",
+     "cat": "momo",
+     "x": 347,
+     "y": 113
+    },
+    {
+     "t": 1088,
+     "do": "pointer",
+     "x": 347,
+     "y": 113,
+     "down": 1
+    },
+    {
+     "t": 1120,
+     "do": "drag",
+     "cat": "momo",
+     "x": 325,
+     "y": 110
+    },
+    {
+     "t": 1120,
+     "do": "pointer",
+     "x": 325,
+     "y": 110,
+     "down": 1
+    },
+    {
+     "t": 1152,
+     "do": "drag",
+     "cat": "momo",
+     "x": 301,
+     "y": 107
+    },
+    {
+     "t": 1152,
+     "do": "pointer",
+     "x": 301,
+     "y": 107,
+     "down": 1
+    },
+    {
+     "t": 1184,
+     "do": "drag",
+     "cat": "momo",
+     "x": 275,
+     "y": 105
+    },
+    {
+     "t": 1184,
+     "do": "pointer",
+     "x": 275,
+     "y": 105,
+     "down": 1
+    },
+    {
+     "t": 1216,
+     "do": "drag",
+     "cat": "momo",
+     "x": 246,
+     "y": 103
+    },
+    {
+     "t": 1216,
+     "do": "pointer",
+     "x": 246,
+     "y": 103,
+     "down": 1
+    },
+    {
+     "t": 1248,
+     "do": "drag",
+     "cat": "momo",
+     "x": 215,
+     "y": 101
+    },
+    {
+     "t": 1248,
+     "do": "pointer",
+     "x": 215,
+     "y": 101,
+     "down": 1
+    },
+    {
+     "t": 1280,
+     "do": "drag",
+     "cat": "momo",
+     "x": 182,
+     "y": 100
+    },
+    {
+     "t": 1280,
+     "do": "pointer",
+     "x": 182,
+     "y": 100,
+     "down": 1
+    },
+    {
+     "t": 1312,
+     "do": "drag",
+     "cat": "momo",
+     "x": 145,
+     "y": 98
+    },
+    {
+     "t": 1312,
+     "do": "pointer",
+     "x": 145,
+     "y": 98,
+     "down": 1
+    },
+    {
+     "t": 1344,
+     "do": "drag",
+     "cat": "momo",
+     "x": 106,
+     "y": 97
+    },
+    {
+     "t": 1344,
+     "do": "pointer",
+     "x": 106,
+     "y": 97,
+     "down": 1
+    },
+    {
+     "t": 1376,
+     "do": "drag",
+     "cat": "momo",
+     "x": 64,
+     "y": 96
+    },
+    {
+     "t": 1376,
+     "do": "pointer",
+     "x": 64,
+     "y": 96,
+     "down": 1
+    },
+    {
+     "t": 1408,
+     "do": "release",
+     "cat": "momo"
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 56000, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 51400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [640, 1, "held", 50800, 24900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [672, 1, "held", 50100, 24000, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [704, 1, "held", 49500, 23200, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [736, 1, "held", 48800, 22300, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [768, 1, "held", 48000, 21500, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [800, 1, "held", 47200, 20700, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [832, 1, "held", 46300, 19900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [864, 1, "held", 45300, 19200, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [896, 1, "held", 44200, 18500, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [928, 1, "held", 43000, 17900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [960, 1, "held", 41600, 17300, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [992, 1, "held", 40200, 16800, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1024, 1, "held", 38500, 16300, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1056, 1, "held", 36700, 15900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1088, 1, "held", 34700, 15500, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1120, 1, "held", 32500, 15200, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1152, 1, "held", 30100, 14900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1184, 1, "held", 27500, 14700, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1216, 1, "held", 24600, 14500, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1248, 1, "held", 21500, 14300, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1280, 1, "held", 18200, 14200, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1312, 1, "held", 14500, 14000, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1344, 1, "held", 10600, 13900, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1376, 1, "held", 6400, 13800, -1, "held", "neutral", "top", "held", "", 0, 0],
+    [1408, 1, "air", 6400, 13800, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1424, 1, "air", 4591, 13780, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1440, 1, "air", 2796, 13826, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1456, 1, "air", 1750, 13939, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1472, 1, "air", 2368, 14119, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1488, 1, "air", 2981, 14365, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1504, 1, "air", 3590, 14678, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1520, 1, "air", 4193, 15057, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1536, 1, "air", 4792, 15503, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1552, 1, "air", 5386, 16015, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1568, 1, "air", 5975, 16594, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1584, 1, "air", 6559, 17240, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1600, 1, "air", 7139, 17952, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1616, 1, "air", 7714, 18731, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1632, 1, "air", 8284, 19576, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1648, 1, "air", 8850, 20488, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1664, 1, "air", 9412, 21466, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1680, 1, "air", 9969, 22511, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1696, 1, "air", 10521, 23622, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1712, 1, "air", 11069, 24800, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1728, 1, "air", 11613, 26045, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1744, 1, "air", 12153, 27356, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1760, 1, "air", 12688, 28734, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1776, 1, "air", 13218, 30178, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1792, 1, "air", 13745, 31689, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1808, 1, "air", 14267, 33266, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1824, 1, "air", 14786, 34910, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1840, 1, "air", 15300, 36620, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1856, 1, "air", 15810, 38397, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1872, 1, "air", 16316, 40241, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1888, 1, "air", 16817, 42151, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1904, 1, "air", 17315, 44128, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1920, 1, "air", 17809, 46171, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1936, 1, "air", 18299, 48281, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1952, 1, "air", 18785, 50457, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1968, 1, "air", 19267, 52700, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [1984, 1, "air", 19745, 55010, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2000, 1, "air", 20220, 57386, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2016, 1, "air", 20691, 59829, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2032, 1, "air", 21157, 62338, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2048, 1, "air", 21621, 64914, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2064, 1, "air", 22080, 67556, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2080, 1, "air", 22536, 70265, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2096, 1, "air", 22988, 73040, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2112, 1, "air", 23437, 75882, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2128, 1, "air", 23882, 78791, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2144, 1, "air", 24323, 81766, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2160, 1, "air", 24761, 84808, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2176, 1, "air", 25196, 87916, -1, "air", "neutral", "top", "thrown", "", 0, 0],
+    [2192, 1, "ground", 25626, 90000, -1, "land", "neutral", "top", "land", "", 0, 0],
+    [2304, 1, "ground", 25626, 90000, -1, "sit", "neutral", "top", "land", "", 0, 0]
+   ],
+   "events": [
+    [2192, "drop", "momo"]
+   ]
+  },
+  {
+   "name": "sleep",
+   "about": "Nobody touches anything after 0 s: Mimimo dozes off at 120 s on the browser's edge, Momo 20 s later on the sill.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 150000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 500,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 1,
+     "x": 984
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 3,
+     "x": 1124
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 98400, 9600, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 112400, 72800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [120016, 0, "ground", 98400, 9600, 1, "sleep", "neutral", "top", "sleep", "", 1, 0],
+    [140016, 1, "ground", 112400, 72800, 1, "sleep", "neutral", "top", "sleep", "", 1, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "duet",
+   "about": "Mimimo proposes a boop on the Dock: both walk to the middle, face each other, wait 0.5 s and are happy for 1.2 s, then sit (walk frames: pixel cats, or clay once walk_1–4 arrive).",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 5008,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 200,
+     "y": 300,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 5,
+     "x": 646
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 5,
+     "x": 826
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 512,
+     "do": "force",
+     "cat": "mimi",
+     "act": "boop"
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 64600, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 82600, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [512, 0, "ground", 64600, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [512, 1, "ground", 82600, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [528, 0, "ground", 65300, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [528, 1, "ground", 82100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [640, 0, "ground", 66000, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [672, 1, "ground", 81600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [752, 0, "ground", 66700, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [816, 1, "ground", 81100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [864, 0, "ground", 67400, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [960, 1, "ground", 80600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [976, 0, "ground", 68100, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1088, 0, "ground", 68800, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1104, 1, "ground", 80100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1200, 0, "ground", 69500, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1248, 1, "ground", 79600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1312, 0, "ground", 70200, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1392, 1, "ground", 79100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1424, 0, "ground", 70900, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1536, 0, "ground", 71600, 83200, 1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1536, 1, "ground", 78600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1648, 0, "ground", 71737, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [1680, 1, "ground", 78100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1824, 1, "ground", 77600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [1968, 1, "ground", 77100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [2112, 1, "ground", 76600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [2160, 0, "ground", 71737, 83200, 1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [2256, 1, "ground", 76100, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [2400, 1, "ground", 75600, 83200, -1, "walk", "neutral", "top", "boop", "", 0, 0],
+    [2544, 1, "ground", 75463, 83200, -1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [3056, 1, "ground", 75463, 83200, -1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [3360, 0, "ground", 71737, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [4256, 1, "ground", 75463, 83200, -1, "sit", "neutral", "top", "boop", "", 0, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "duet_hop",
+   "about": "The same boop with the clay cats as they ship (no walk frames): each hops to its place instead of walking.",
+   "source": "adjusted",
+   "adjustments": [
+    {
+     "final": "§4.4",
+     "what": "The approach walks (71 pt each) are hops: crouch 120 ms, fly, land, then the rest of the plan",
+     "why": "Clay cats only hop until walk_1–4 exist; the stand-in walk (idle sway and bounce) does not ship. Recorded by giving the prototype the jump plan this implies."
+    }
+   ],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "peek", "side"],
+     ["sleep", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 5008,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 200,
+     "y": 300,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 5,
+     "x": 646
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 5,
+     "x": 826
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 512,
+     "do": "force",
+     "cat": "mimi",
+     "act": "boop"
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 64600, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 82600, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [512, 0, "ground", 64600, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [512, 1, "ground", 82600, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [528, 0, "ground", 64600, 83200, 1, "prep", "neutral", "top", "boop", "", 0, 0],
+    [528, 1, "ground", 82600, 83200, 1, "prep", "neutral", "top", "boop", "", 0, 0],
+    [656, 0, "air", 64600, 83200, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [656, 1, "air", 82600, 83200, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [672, 0, "air", 64911, 82485, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [672, 1, "air", 82289, 82485, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [688, 0, "air", 65221, 81837, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [688, 1, "air", 81979, 81837, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [704, 0, "air", 65532, 81256, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [704, 1, "air", 81668, 81256, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [720, 0, "air", 65843, 80741, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [720, 1, "air", 81357, 80741, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [736, 0, "air", 66153, 80292, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [736, 1, "air", 81047, 80292, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [752, 0, "air", 66464, 79911, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [752, 1, "air", 80736, 79911, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [768, 0, "air", 66775, 79595, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [768, 1, "air", 80425, 79595, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [784, 0, "air", 67085, 79347, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [784, 1, "air", 80115, 79347, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [800, 0, "air", 67396, 79164, 1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [800, 1, "air", 79804, 79164, -1, "jump", "neutral", "top", "boop", "", 0, 0],
+    [816, 0, "air", 67707, 79049, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [816, 1, "air", 79493, 79049, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [832, 0, "air", 68017, 79000, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [832, 1, "air", 79183, 79000, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [848, 0, "air", 68328, 79017, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [848, 1, "air", 78872, 79017, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [864, 0, "air", 68639, 79101, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [864, 1, "air", 78561, 79101, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [880, 0, "air", 68949, 79252, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [880, 1, "air", 78251, 79252, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [896, 0, "air", 69260, 79469, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [896, 1, "air", 77940, 79469, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [912, 0, "air", 69571, 79753, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [912, 1, "air", 77629, 79753, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [928, 0, "air", 69881, 80103, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [928, 1, "air", 77319, 80103, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [944, 0, "air", 70192, 80520, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [944, 1, "air", 77008, 80520, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [960, 0, "air", 70503, 81003, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [960, 1, "air", 76697, 81003, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [976, 0, "air", 70813, 81553, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [976, 1, "air", 76387, 81553, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [992, 0, "air", 71124, 82170, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [992, 1, "air", 76076, 82170, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [1008, 0, "air", 71434, 82853, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [1008, 1, "air", 75766, 82853, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [1024, 0, "ground", 71590, 83200, 1, "land", "neutral", "top", "boop", "", 0, 0],
+    [1024, 1, "ground", 75610, 83200, -1, "land", "neutral", "top", "boop", "", 0, 0],
+    [1136, 0, "ground", 71590, 83200, 1, "air", "neutral", "top", "boop", "", 0, 0],
+    [1136, 1, "ground", 75610, 83200, -1, "air", "neutral", "top", "boop", "", 0, 0],
+    [1536, 0, "ground", 71590, 83200, 1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [1536, 1, "ground", 75610, 83200, -1, "happy", "love", "top", "boop", "boop", 0, 0],
+    [2736, 0, "ground", 71590, 83200, 1, "sit", "neutral", "top", "boop", "", 0, 0],
+    [2736, 1, "ground", 75610, 83200, -1, "sit", "neutral", "top", "boop", "", 0, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "yield",
+   "about": "Composition starts in window 2 while Mimimo sits on window 1's edge inside the caret line's keep-out: she trots out along the edge to the near side, then sits.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 3008,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 200,
+       "x1": 800,
+       "y": 400,
+       "ox": 150,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 900,
+       "x1": 1300,
+       "y": 200,
+       "ox": 850,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 100,
+       "x1": 1300,
+       "y": 860,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 700,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 700
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 600,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 1,
+     "x": 500
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 304,
+     "do": "pulse",
+     "seq": 1,
+     "keys": 0,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 1,
+     "has": 1,
+     "ox": 50,
+     "oy": 48,
+     "line": 2,
+     "expanded": 0,
+     "above": 0,
+     "owner": 2
+    },
+    {
+     "t": 2512,
+     "do": "pulse",
+     "seq": 2,
+     "keys": 0,
+     "commits": 0,
+     "graphemes": 0,
+     "composing": 0,
+     "has": 1,
+     "ox": 50,
+     "oy": 48,
+     "line": 2,
+     "expanded": 0,
+     "above": 0,
+     "owner": 2
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 50000, 40000, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "home", 0, 0, 1, "none", "neutral", "top", "sit", "", 0, 0],
+    [304, 0, "ground", 50000, 40000, 1, "sit", "neutral", "top", "yield", "", 0, 0],
+    [320, 0, "ground", 49000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [400, 0, "ground", 48000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [480, 0, "ground", 47000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [560, 0, "ground", 46000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [640, 0, "ground", 45000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [720, 0, "ground", 44000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [800, 0, "ground", 43000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [880, 0, "ground", 42000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [960, 0, "ground", 41000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1040, 0, "ground", 40000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1120, 0, "ground", 39000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1200, 0, "ground", 38000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1280, 0, "ground", 37000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1360, 0, "ground", 36000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1440, 0, "ground", 35000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1520, 0, "ground", 34000, 40000, -1, "trot", "neutral", "top", "yield", "", 0, 0],
+    [1600, 0, "ground", 33000, 40000, -1, "sit", "neutral", "top", "yield", "", 0, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "ride",
+   "about": "You drag the memo right with Momo on it: she rides along, loses her grip on a 2,500 pt/s jerk (and, as in the prototype, lands right back on the same edge), then falls to the Dock when the memo closes.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 4000,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 220,
+       "x1": 724,
+       "y": 258,
+       "ox": 136,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 226,
+       "x1": 730,
+       "y": 258,
+       "ox": 142,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 232,
+       "x1": 736,
+       "y": 258,
+       "ox": 148,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 238,
+       "x1": 742,
+       "y": 258,
+       "ox": 154,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 244,
+       "x1": 748,
+       "y": 258,
+       "ox": 160,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 250,
+       "x1": 754,
+       "y": 258,
+       "ox": 166,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 256,
+       "x1": 760,
+       "y": 258,
+       "ox": 172,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 262,
+       "x1": 766,
+       "y": 258,
+       "ox": 178,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 268,
+       "x1": 772,
+       "y": 258,
+       "ox": 184,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 274,
+       "x1": 778,
+       "y": 258,
+       "ox": 190,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 280,
+       "x1": 784,
+       "y": 258,
+       "ox": 196,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 286,
+       "x1": 790,
+       "y": 258,
+       "ox": 202,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 292,
+       "x1": 796,
+       "y": 258,
+       "ox": 208,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 298,
+       "x1": 802,
+       "y": 258,
+       "ox": 214,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 304,
+       "x1": 808,
+       "y": 258,
+       "ox": 220,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 310,
+       "x1": 814,
+       "y": 258,
+       "ox": 226,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 316,
+       "x1": 820,
+       "y": 258,
+       "ox": 232,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 322,
+       "x1": 826,
+       "y": 258,
+       "ox": 238,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 328,
+       "x1": 832,
+       "y": 258,
+       "ox": 244,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 334,
+       "x1": 838,
+       "y": 258,
+       "ox": 250,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 340,
+       "x1": 844,
+       "y": 258,
+       "ox": 256,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 346,
+       "x1": 850,
+       "y": 258,
+       "ox": 262,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 352,
+       "x1": 856,
+       "y": 258,
+       "ox": 268,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 358,
+       "x1": 862,
+       "y": 258,
+       "ox": 274,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 364,
+       "x1": 868,
+       "y": 258,
+       "ox": 280,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 370,
+       "x1": 874,
+       "y": 258,
+       "ox": 286,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 376,
+       "x1": 880,
+       "y": 258,
+       "ox": 292,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 382,
+       "x1": 886,
+       "y": 258,
+       "ox": 298,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 388,
+       "x1": 892,
+       "y": 258,
+       "ox": 304,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 394,
+       "x1": 898,
+       "y": 258,
+       "ox": 310,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 434,
+       "x1": 938,
+       "y": 258,
+       "ox": 350,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 500,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 4,
+     "x": 400
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 5,
+     "x": 600
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 512,
+     "do": "world",
+     "i": 1
+    },
+    {
+     "t": 528,
+     "do": "world",
+     "i": 2
+    },
+    {
+     "t": 544,
+     "do": "world",
+     "i": 3
+    },
+    {
+     "t": 560,
+     "do": "world",
+     "i": 4
+    },
+    {
+     "t": 576,
+     "do": "world",
+     "i": 5
+    },
+    {
+     "t": 592,
+     "do": "world",
+     "i": 6
+    },
+    {
+     "t": 608,
+     "do": "world",
+     "i": 7
+    },
+    {
+     "t": 624,
+     "do": "world",
+     "i": 8
+    },
+    {
+     "t": 640,
+     "do": "world",
+     "i": 9
+    },
+    {
+     "t": 656,
+     "do": "world",
+     "i": 10
+    },
+    {
+     "t": 672,
+     "do": "world",
+     "i": 11
+    },
+    {
+     "t": 688,
+     "do": "world",
+     "i": 12
+    },
+    {
+     "t": 704,
+     "do": "world",
+     "i": 13
+    },
+    {
+     "t": 720,
+     "do": "world",
+     "i": 14
+    },
+    {
+     "t": 736,
+     "do": "world",
+     "i": 15
+    },
+    {
+     "t": 752,
+     "do": "world",
+     "i": 16
+    },
+    {
+     "t": 768,
+     "do": "world",
+     "i": 17
+    },
+    {
+     "t": 784,
+     "do": "world",
+     "i": 18
+    },
+    {
+     "t": 800,
+     "do": "world",
+     "i": 19
+    },
+    {
+     "t": 816,
+     "do": "world",
+     "i": 20
+    },
+    {
+     "t": 832,
+     "do": "world",
+     "i": 21
+    },
+    {
+     "t": 848,
+     "do": "world",
+     "i": 22
+    },
+    {
+     "t": 864,
+     "do": "world",
+     "i": 23
+    },
+    {
+     "t": 880,
+     "do": "world",
+     "i": 24
+    },
+    {
+     "t": 896,
+     "do": "world",
+     "i": 25
+    },
+    {
+     "t": 912,
+     "do": "world",
+     "i": 26
+    },
+    {
+     "t": 928,
+     "do": "world",
+     "i": 27
+    },
+    {
+     "t": 944,
+     "do": "world",
+     "i": 28
+    },
+    {
+     "t": 960,
+     "do": "world",
+     "i": 29
+    },
+    {
+     "t": 976,
+     "do": "world",
+     "i": 30
+    },
+    {
+     "t": 1008,
+     "do": "world",
+     "i": 31
+    },
+    {
+     "t": 1504,
+     "do": "world",
+     "i": 32
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 60000, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 40000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [512, 1, "ground", 40600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [528, 1, "ground", 41200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [544, 1, "ground", 41800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [560, 1, "ground", 42400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [576, 1, "ground", 43000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [592, 1, "ground", 43600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [608, 1, "ground", 44200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [624, 1, "ground", 44800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [640, 1, "ground", 45400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [656, 1, "ground", 46000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [672, 1, "ground", 46600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [688, 1, "ground", 47200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [704, 1, "ground", 47800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [720, 1, "ground", 48400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [736, 1, "ground", 49000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [752, 1, "ground", 49600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [768, 1, "ground", 50200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [784, 1, "ground", 50800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [800, 1, "ground", 51400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [816, 1, "ground", 52000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [832, 1, "ground", 52600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [848, 1, "ground", 53200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [864, 1, "ground", 53800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [880, 1, "ground", 54400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [896, 1, "ground", 55000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [912, 1, "ground", 55600, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [928, 1, "ground", 56200, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [944, 1, "ground", 56800, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [960, 1, "ground", 57400, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [976, 1, "ground", 58000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [1008, 1, "ground", 62000, 25800, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [1504, 1, "air", 62000, 25800, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1520, 1, "air", 62000, 25850, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1536, 1, "air", 62000, 25966, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1552, 1, "air", 62000, 26149, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1568, 1, "air", 62000, 26399, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1584, 1, "air", 62000, 26715, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1600, 1, "air", 62000, 27098, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1616, 1, "air", 62000, 27547, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1632, 1, "air", 62000, 28063, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1648, 1, "air", 62000, 28645, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1664, 1, "air", 62000, 29294, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1680, 1, "air", 62000, 30010, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1696, 1, "air", 62000, 30792, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1712, 1, "air", 62000, 31641, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1728, 1, "air", 62000, 32556, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1744, 1, "air", 62000, 33538, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1760, 1, "air", 62000, 34586, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1776, 1, "air", 62000, 35701, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1792, 1, "air", 62000, 36882, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1808, 1, "air", 62000, 38130, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1824, 1, "air", 62000, 39445, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1840, 1, "air", 62000, 40826, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1856, 1, "air", 62000, 42274, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1872, 1, "air", 62000, 43788, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1888, 1, "air", 62000, 45369, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1904, 1, "air", 62000, 47016, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1920, 1, "air", 62000, 48730, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1936, 1, "air", 62000, 50510, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1952, 1, "air", 62000, 52357, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1968, 1, "air", 62000, 54271, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1984, 1, "air", 62000, 56251, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2000, 1, "air", 62000, 58298, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2016, 1, "air", 62000, 60411, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2032, 1, "air", 62000, 62591, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2048, 1, "air", 62000, 64837, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2064, 1, "air", 62000, 67150, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2080, 1, "air", 62000, 69530, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2096, 1, "air", 62000, 71976, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2112, 1, "air", 62000, 74489, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2128, 1, "air", 62000, 77068, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2144, 1, "air", 62000, 79714, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2160, 1, "air", 62000, 82426, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [2176, 1, "ground", 62000, 83200, 1, "land", "neutral", "top", "land", "", 0, 0],
+    [2288, 1, "ground", 62000, 83200, 1, "sit", "neutral", "top", "land", "", 0, 0]
+   ],
+   "events": []
+  },
+  {
+   "name": "game",
+   "about": "A full-screen game hides the cats; meanwhile the Dock goes away; when the game ends they fall to the new floor.",
+   "source": "prototype",
+   "adjustments": [],
+   "settings": {
+    "seed": 20261123,
+    "day": 20416,
+    "minute": 942,
+    "mode": "full",
+    "reduce": 0,
+    "typing": "split",
+    "art": [
+     ["sleep", "walk", "peek", "side"],
+     ["sleep", "walk", "peek", "side"]
+    ],
+    "size": [
+     [34, 52],
+     [35, 52]
+    ]
+   },
+   "until": 2512,
+   "worlds": [
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 5,
+       "kind": "shelf",
+       "owner": 0,
+       "x0": 466,
+       "x1": 974,
+       "y": 832,
+       "ox": 0,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 6,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 444,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 7,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 996,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    },
+    {
+     "grounds": [
+      {
+       "id": 1,
+       "kind": "edge",
+       "owner": 1,
+       "x0": 784,
+       "x1": 1328,
+       "y": 96,
+       "ox": 700,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 2,
+       "kind": "edge",
+       "owner": 2,
+       "x0": 1088,
+       "x1": 1328,
+       "y": 562,
+       "ox": 1004,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 3,
+       "kind": "home",
+       "owner": 2,
+       "x0": 1034,
+       "x1": 1310,
+       "y": 728,
+       "ox": 1004,
+       "behind": false,
+       "peekOnly": false
+      },
+      {
+       "id": 4,
+       "kind": "edge",
+       "owner": 3,
+       "x0": 214,
+       "x1": 718,
+       "y": 258,
+       "ox": 130,
+       "behind": true,
+       "peekOnly": false
+      },
+      {
+       "id": 8,
+       "kind": "floor",
+       "owner": 0,
+       "x0": 14,
+       "x1": 1426,
+       "y": 900,
+       "ox": 0,
+       "behind": false,
+       "peekOnly": false
+      }
+     ],
+     "sides": [],
+     "doors": {
+      "out_x": 1180,
+      "out_y": 84,
+      "out_vy": 0,
+      "home_x": 1180
+     },
+     "walls": {
+      "x0": 0,
+      "x1": 1440,
+      "top": 24,
+      "bottom": 940
+     }
+    }
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "do": "pointer",
+     "x": 600,
+     "y": 500,
+     "down": 0
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "mimi",
+     "ground": 5,
+     "x": 600
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "mimi"
+    },
+    {
+     "t": 0,
+     "do": "place",
+     "cat": "momo",
+     "ground": 5,
+     "x": 800
+    },
+    {
+     "t": 0,
+     "do": "stay",
+     "cat": "momo"
+    },
+    {
+     "t": 304,
+     "do": "hidden",
+     "on": 1
+    },
+    {
+     "t": 608,
+     "do": "world",
+     "i": 1
+    },
+    {
+     "t": 912,
+     "do": "hidden",
+     "on": 0
+    }
+   ],
+   "changes": [
+    [0, 0, "ground", 60000, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [0, 1, "ground", 80000, 83200, 1, "sit", "neutral", "top", "sit", "", 0, 0],
+    [608, 0, "air", 60000, 83200, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [608, 1, "air", 80000, 83200, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [928, 0, "air", 60000, 83250, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [928, 1, "air", 80000, 83250, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [944, 0, "air", 60000, 83366, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [944, 1, "air", 80000, 83366, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [960, 0, "air", 60000, 83549, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [960, 1, "air", 80000, 83549, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [976, 0, "air", 60000, 83799, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [976, 1, "air", 80000, 83799, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [992, 0, "air", 60000, 84115, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [992, 1, "air", 80000, 84115, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1008, 0, "air", 60000, 84498, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1008, 1, "air", 80000, 84498, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1024, 0, "air", 60000, 84947, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1024, 1, "air", 80000, 84947, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1040, 0, "air", 60000, 85463, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1040, 1, "air", 80000, 85463, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1056, 0, "air", 60000, 86045, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1056, 1, "air", 80000, 86045, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1072, 0, "air", 60000, 86694, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1072, 1, "air", 80000, 86694, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1088, 0, "air", 60000, 87410, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1088, 1, "air", 80000, 87410, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1104, 0, "air", 60000, 88192, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1104, 1, "air", 80000, 88192, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1120, 0, "air", 60000, 89041, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1120, 1, "air", 80000, 89041, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1136, 0, "air", 60000, 89956, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1136, 1, "air", 80000, 89956, 1, "air", "neutral", "top", "fall", "", 0, 0],
+    [1152, 0, "ground", 60000, 90000, 1, "land", "neutral", "top", "land", "", 0, 0],
+    [1152, 1, "ground", 80000, 90000, 1, "land", "neutral", "top", "land", "", 0, 0],
+    [1264, 0, "ground", 60000, 90000, 1, "sit", "neutral", "top", "land", "", 0, 0],
+    [1264, 1, "ground", 80000, 90000, 1, "sit", "neutral", "top", "land", "", 0, 0]
+   ],
+   "events": []
+  }
+ ]
+}

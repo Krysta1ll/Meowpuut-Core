@@ -1,0 +1,13 @@
+[package]
+name = "meowpuut-activity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Steam version: time by app category and the Steam friends status line for Meowpuut"
+
+[dependencies]
+# Clock and DayPart are shared with the pet ledger, so both ledgers agree on days and day parts.
+meowpuut-pets = { path = "../meowpuut-pets" }
+
+[lints]
+workspace = true

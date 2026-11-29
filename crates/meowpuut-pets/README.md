@@ -20,8 +20,8 @@ monotonic clock in milliseconds, the local day index and minute, and a seed.
 | --- | --- |
 | `src/lib.rs` | `Snapshot`, `Event`, the level rule. `Contacts.plays` counts rewarded moments and is not part of the level, so old snapshots keep their level exactly. |
 | `src/moments.rs` | `Director::decide(trigger, &ambience, clock, seed) -> Option<Plan>`, `resolve(token, outcome, clock) -> Reward`, `idle_delay_ms`, `rest_pose`, `DayPart`. |
-| `src/book.rs` | `PawBook`: a ring of 400 `Mark { day, size, who, part }`, one per local day. |
-| `src/codec.rs` | `PetState` (snapshot, today's limits, book, epoch), its 2,884-byte versioned little-endian form, `Delta` and `merge`. |
+| `src/book.rs` | `PawBook`: a ring of 400 `Mark { day, size, who, part, place }`, one per local day; `further`, the order of places along the journey. |
+| `src/codec.rs` | `PetState` (snapshot, today's limits, book, epoch), its 2,884-byte versioned little-endian form (version 1, or 2 once a day has a place), `Delta` and `merge`. |
 
 Rules the director enforces:
 
@@ -50,6 +50,16 @@ epoch wins; then max of counters, the later day's limits, slot-wise join of the
 book). Deltas add, so two processes flushing one file keep both increments; the
 flush order is in the module documentation of `codec.rs` and in the C header.
 
+The day's place (version 2): each mark keeps 4 bits, the place the 字景 journey
+had got to that day, which the PC input methods pass in on their batched flush
+(`mp_pets_reach_place`, with `mp_glyph_place_of_characters`; this crate needs
+no journey). Copies that disagree keep the place furthest along the road:
+unknown, the sea, the common places by index, 月, 月球 (`book.rs` explains why).
+Version 2 only uses the four spare bits of each mark's `who` byte, so the length
+and every offset stay; a state without places is written as version 1 byte for
+byte, which is what the phones (they record no place) keep writing and reading.
+Version 1 reads losslessly with every place unknown.
+
 ## C ABI and golden vectors
 
 `meowpuut-ffi` exports the director as `mp_pets_*` (`crates/meowpuut-ffi/src/pets.rs`,
@@ -66,6 +76,8 @@ Kotlin tests should load the same file and drive `mp_pets_*`; the file's
 imports leave levels unchanged), the token bucket and the daily and session
 caps, every suppression rule, clocks running backwards, the purr limits, the
 golden vectors, merge properties on generated states (a SplitMix64 generator,
-no extra crates), concurrent deltas, truncated, random and bit-flipped bytes,
+no extra crates; places included), concurrent deltas, truncated, random and bit-flipped bytes,
+version 1 → 2 from real version-1 bytes (`tests/ledger-v1.json`, written by the
+version-1 encoder; `tests/migration_v1.rs`),
 privacy (fixed length, no text) and that `decide` stays under 5 µs per call
 (measured: tens of nanoseconds).

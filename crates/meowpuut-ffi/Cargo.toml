@@ -16,9 +16,15 @@ skin = ["dep:meowpuut-skin"]
 # A release build must not enable it (it fails to compile when the
 # environment variable MEOWPUUT_RELEASE_BUILD is set).
 skin-test-keys = ["skin", "meowpuut-skin/test-keys"]
+# The 字景 candidate strip of the PC (`mp_glyph_strip_*`, include/meowpuut.h under
+# MEOWPUUT_GLYPH). For the macOS input method and the Windows TSF DLL only; the
+# phone libraries leave it out (a cdylib keeps every exported symbol).
+glyph = ["dep:meowpuut-glyph"]
 
 [dependencies]
+meowpuut-activity = { path = "../meowpuut-activity" }
 meowpuut-core = { path = "../meowpuut-core" }
+meowpuut-glyph = { path = "../meowpuut-glyph", optional = true }
 meowpuut-pets = { path = "../meowpuut-pets" }
 meowpuut-skin = { path = "../meowpuut-skin", optional = true }
 

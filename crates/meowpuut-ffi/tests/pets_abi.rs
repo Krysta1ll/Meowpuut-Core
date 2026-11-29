@@ -165,6 +165,8 @@ fn null_handles_and_bad_arguments_are_harmless() {
         assert_eq!(mp_pets_import_legacy(null_mut(), 1, 1, 1, 1, 1), 0);
         assert_eq!(mp_pets_progress(null(), MP_PETS_MOMO, null_mut(), 0), 0);
         assert_eq!(mp_pets_marks(null(), null_mut(), 0), 0);
+        assert_eq!(mp_pets_reach_place(null_mut(), &at(0), 1), 0);
+        assert_eq!(mp_pets_mark_places(null(), null_mut(), 0), 0);
         assert_eq!(mp_pets_rest_pose(MP_PETS_MOMO, null(), 720), MP_PETS_REST_KEEP);
         mp_pets_clear(null_mut());
         mp_pets_free(null_mut());
@@ -191,7 +193,7 @@ fn from_bytes_reports_status_and_survives_any_bytes() {
     assert_eq!(status, MP_PETS_OK);
     assert_eq!(bytes(copy.0), good);
     let mut newer = good.clone();
-    newer[2] = 2;
+    newer[2] = 3; // version 2 (the day's place) is read since this build
     assert_eq!(open(&newer).1, MP_PETS_UNKNOWN_VERSION);
     assert_eq!(bytes(open(&newer).0 .0), bytes(fresh().0));
     assert_eq!(open(&good[..100]).1, MP_PETS_CORRUPT);
@@ -325,8 +327,11 @@ fn header_declares_every_function_and_constant() {
         "void mp_pets_clear(MPPets *pets);",
         "int mp_pets_progress(const MPPets *pets, uint32_t pet, MPPetsProgress *info, size_t info_size);",
         "size_t mp_pets_marks(const MPPets *pets, MPPetsMark *out, size_t capacity);",
+        "int mp_pets_reach_place(MPPets *pets, const MPPetsClock *clock, uint32_t place);",
+        "size_t mp_pets_mark_places(const MPPets *pets, uint8_t *out, size_t capacity);",
         "#define MP_PETS_STATE_BYTES 2884",
         "#define MP_PETS_DELTA_BYTES 84",
+        "#define MP_PETS_PLACE_UNKNOWN 255",
     ] {
         assert!(block.contains(decl), "missing in the header: {decl}");
     }
@@ -387,4 +392,116 @@ fn header_declares_every_function_and_constant() {
     assert_eq!(Style::Fade as u32, MP_PETS_STYLE_FADE);
     assert_eq!(Ripple::Line as u32, MP_PETS_RIPPLE_LINE);
     assert_eq!(meowpuut_pets::moments::RestPose::Sleep as u32, MP_PETS_REST_SLEEP);
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+}
+
+fn places(h: *const MPPets) -> Vec<u8> {
+    let n = unsafe { mp_pets_mark_places(h, null_mut(), 0) };
+    let mut out = vec![0xAB; n];
+    assert_eq!(unsafe { mp_pets_mark_places(h, out.as_mut_ptr(), out.len()) }, n);
+    out
+}
+
+/// The phones' calls on their own (version-1) files, with this build: every file the version-1 encoder wrote
+/// (`meowpuut-pets/tests/ledger-v1.json`) opens as MP_PETS_OK and comes back from mp_pets_to_bytes byte for
+/// byte, through a flush too, so a phone linking this core keeps writing version 1 (its header checks read
+/// version 1). Every day's place is unknown.
+#[test]
+fn version_1_files_round_trip_through_the_c_abi_unchanged() {
+    let root = golden::parse(include_str!("../../meowpuut-pets/tests/ledger-v1.json"));
+    let states = root.get("states").unwrap().arr();
+    assert!(states.len() >= 16);
+    for s in states {
+        let name = s.get("name").unwrap().str();
+        let v1 = unhex(s.get("hex").unwrap().str());
+        let (h, status) = open(&v1);
+        assert_eq!(status, MP_PETS_OK, "{name}");
+        assert_eq!(bytes(h.0), v1, "{name}");
+        let n = unsafe { mp_pets_marks(h.0, null_mut(), 0) };
+        assert_eq!(places(h.0), vec![MP_PETS_PLACE_UNKNOWN; n], "{name}");
+        // A phone's flush on its own file: an empty delta, its live state; still the same bytes.
+        let live = open(&v1).0;
+        let mut delta = vec![0u8; MP_PETS_DELTA_BYTES];
+        unsafe {
+            assert_eq!(mp_pets_take_delta(live.0, delta.as_mut_ptr(), delta.len()), MP_PETS_DELTA_BYTES);
+            assert_eq!(delta[2], 1, "{name}: a delta without a place is version 1");
+            assert_eq!(mp_pets_apply_delta(h.0, delta.as_ptr(), delta.len()), 1);
+            let mine = bytes(live.0);
+            assert_eq!(mp_pets_merge(h.0, mine.as_ptr(), mine.len()), 1);
+        }
+        assert_eq!(bytes(h.0), v1, "{name}");
+        // A PC writer's first place makes it version 2; the days before keep an unknown place.
+        let today = MPPetsClock { mono_ms: 1, day: 20_900, minute: 600 };
+        assert_eq!(unsafe { mp_pets_reach_place(h.0, &today, 4) }, 1, "{name}");
+        let v2 = bytes(h.0);
+        assert_eq!((v2.len(), v2[2]), (MP_PETS_STATE_BYTES, 2), "{name}");
+        let after = places(h.0);
+        assert_eq!(after.last(), Some(&4), "{name}");
+        assert!(after[..after.len() - 1].iter().all(|&p| p == MP_PETS_PLACE_UNKNOWN), "{name}");
+        let (reopened, status) = open(&v2);
+        assert_eq!((status, places(reopened.0)), (MP_PETS_OK, after), "{name}");
+    }
+    for d in root.get("deltas").unwrap().arr() {
+        let delta = unhex(d.get("hex").unwrap().str());
+        let h = fresh();
+        assert_eq!(unsafe { mp_pets_apply_delta(h.0, delta.as_ptr(), delta.len()) }, 1);
+    }
+}
+
+/// Two input method processes (or two PCs) reach different places on one day; through the flush protocol the
+/// file keeps the one further along the road, and the places survive the delta and the merge.
+#[test]
+fn places_go_through_the_flush_and_keep_the_further_one() {
+    let mut file = bytes(fresh().0);
+    let (a, b) = (fresh(), fresh());
+    let flush = |live: &Abi, file: &mut Vec<u8>| unsafe {
+        let (disk, status) = open(file);
+        assert_eq!(status, MP_PETS_OK);
+        let mut delta = vec![0u8; MP_PETS_DELTA_BYTES];
+        assert_eq!(mp_pets_take_delta(live.0, delta.as_mut_ptr(), delta.len()), MP_PETS_DELTA_BYTES);
+        assert_eq!(mp_pets_apply_delta(disk.0, delta.as_ptr(), delta.len()), 1);
+        let mine = bytes(live.0);
+        assert_eq!(mp_pets_merge(disk.0, mine.as_ptr(), mine.len()), 1);
+        *file = bytes(disk.0);
+        assert_eq!(mp_pets_merge(live.0, file.as_ptr(), file.len()), 1);
+    };
+    let day = |d: u32| MPPetsClock { mono_ms: u64::from(d) * 10, day: d, minute: 600 };
+    unsafe {
+        // Day 1: a leaves the sea (index 1) for 竹林 (3); b is still at the sea.
+        mp_pets_decide(a.0, MP_PETS_COMMIT, 400, &AMB, &day(20_000), 0, null_mut());
+        assert_eq!(mp_pets_reach_place(a.0, &day(20_000), 3), 1);
+        mp_pets_decide(b.0, MP_PETS_COMMIT, 50, &AMB, &day(20_000), 0, null_mut());
+        assert_eq!(mp_pets_reach_place(b.0, &day(20_000), 1), 1);
+        // Day 2: b reaches 月 (5), a 紅葉 (10): the rare one is further.
+        mp_pets_decide(a.0, MP_PETS_COMMIT, 10, &AMB, &day(20_001), 0, null_mut());
+        assert_eq!(mp_pets_reach_place(a.0, &day(20_001), 10), 1);
+        mp_pets_decide(b.0, MP_PETS_COMMIT, 10, &AMB, &day(20_001), 0, null_mut());
+        assert_eq!(mp_pets_reach_place(b.0, &day(20_001), 5), 1);
+        // Out of range, a NULL clock and an unknown day on a fresh handle record nothing.
+        assert_eq!(mp_pets_reach_place(a.0, &day(20_001), 15), 0);
+        assert_eq!(mp_pets_reach_place(a.0, &day(20_001), u32::MAX), 0);
+        assert_eq!(mp_pets_reach_place(a.0, null(), 2), 0);
+        assert_eq!(mp_pets_reach_place(fresh().0, &MPPetsClock { day: 0, ..day(1) }, 2), 0);
+    }
+    flush(&b, &mut file);
+    flush(&a, &mut file);
+    flush(&b, &mut file);
+    let (disk, _) = open(&file);
+    assert_eq!(places(disk.0), vec![3, 5]);
+    assert_eq!(places(a.0), vec![3, 5]);
+    assert_eq!(places(b.0), vec![3, 5]);
+    assert_eq!(file[2], 2);
+    let state = PetState::from_bytes(&file).unwrap();
+    assert_eq!(state.snapshot.committed_graphemes, 470);
+    // A short buffer gets the first places only.
+    let mut one = [0xAB_u8; 1];
+    assert_eq!(unsafe { mp_pets_mark_places(disk.0, one.as_mut_ptr(), 1) }, 2);
+    assert_eq!(one, [3]);
+    // Clearing forgets them, and the cleared file is version 1 again.
+    unsafe { mp_pets_clear(disk.0) };
+    assert_eq!(places(disk.0), Vec::<u8>::new());
+    assert_eq!(bytes(disk.0)[2], 1);
 }

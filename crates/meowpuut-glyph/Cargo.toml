@@ -1,0 +1,22 @@
+[package]
+name = "meowpuut-glyph"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The 字景 (glyph) skin's deterministic world model: places, journey, samplers, arrival and seam, drawn into a flat list of instructions"
+
+# No runtime dependencies: the model is pure arithmetic over hashes.
+[dependencies]
+
+# The parity vectors are JSON written by the browser prototype. serde_json is
+# already pinned in Cargo.lock by meowpuut-skin; the same exact version here.
+[dev-dependencies]
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+# The bake tool (examples/bake_glyphs.rs) reads the pixel fonts' outlines; the table it writes is
+# committed (assets/), so nothing at run time reads a font.
+ttf-parser = { version = "=0.25.1", default-features = false, features = ["std"] }
+# examples/render_scene.rs writes PNGs to compare with the prototype (the same pin as meowpuut-skin).
+png = { version = "=0.18.1", default-features = false }
+
+[lints]
+workspace = true
