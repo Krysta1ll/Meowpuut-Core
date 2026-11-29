@@ -147,6 +147,12 @@ const char *mpn_mixed_pinyin_prefix(MPNSession *session, const char *reading, in
 // mpn_predict on this session.
 size_t mpn_predict(MPNSession *session, const char *context, size_t limit);
 const char *mpn_prediction(const MPNSession *session, size_t index);
+// Exact full-spelling dictionary lookup against the session's mapped lexicon
+// (mimo_base.bin). Strings stay valid until the next mpn_lookup_exact call.
+size_t mpn_lookup_exact(MPNSession *session, const char *input, int simplified, size_t limit);
+const char *mpn_exact_text(const MPNSession *session, size_t index);
+int32_t mpn_exact_weight(const MPNSession *session, size_t index);
+
 // 1 when text is or holds a word the keyboard never volunteers (FLAG_NO_SUGGEST,
 // either script; not inside an everyday word that holds it): such a word is offered
 // only for its full spelling. Filter learned next words with it.

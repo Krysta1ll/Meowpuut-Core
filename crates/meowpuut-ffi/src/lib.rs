@@ -31,6 +31,7 @@
 
 pub mod api;
 pub mod english;
+pub mod exact;
 pub mod japanese;
 pub mod japanese_next;
 pub mod pets;
@@ -40,6 +41,7 @@ pub mod text;
 
 pub use api::*;
 pub use english::*;
+pub use exact::*;
 pub use japanese::*;
 pub use japanese_next::*;
 pub use pets::*;
@@ -48,6 +50,7 @@ use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+use meowpuut_core::exact_lookup::ExactLookupScratch;
 use meowpuut_core::predict::Predictor;
 use meowpuut_core::{Lexicon, Session};
 
@@ -73,6 +76,9 @@ pub struct MPNSession {
     pub(crate) mixed: CBuf,
     pub(crate) candidates: CArena,
     pub(crate) predictions: CArena,
+    pub(crate) exact_texts: CArena,
+    pub(crate) exact_weights: Vec<i32>,
+    pub(crate) exact_scratch: ExactLookupScratch,
     pub(crate) simplified: bool,
 }
 
@@ -95,6 +101,9 @@ impl MPNSession {
             mixed: CBuf::with_capacity(512),
             candidates: CArena::with_capacity(320, 16 * 1024),
             predictions: CArena::with_capacity(0, 0),
+            exact_texts: CArena::with_capacity(0, 0),
+            exact_weights: Vec::new(),
+            exact_scratch: ExactLookupScratch::default(),
             simplified: false,
         };
         session.sync();

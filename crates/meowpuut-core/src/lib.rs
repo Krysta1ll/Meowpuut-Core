@@ -36,6 +36,7 @@ pub mod assoc;
 pub mod context_index;
 pub mod decoder;
 pub mod english;
+pub mod exact_lookup;
 pub mod fallback;
 pub mod image;
 pub mod japanese;
