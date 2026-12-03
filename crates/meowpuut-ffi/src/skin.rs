@@ -15,7 +15,11 @@
 //!
 //! # Examples
 //!
-//! ```
+//! Not compiled here: this crate's `staticlib`/`cdylib`/`rlib` outputs carry no
+//! hash, so in a `cargo test --workspace` run the doctest can link the build
+//! without `skin`. The same calls run in `meowpuut-skin-abi/tests/skin_abi.rs`.
+//!
+//! ```ignore
 //! use meowpuut_ffi::skin::*;
 //! # #[allow(unsafe_code)]
 //! // SAFETY: valid pointers to live buffers of the stated sizes.
