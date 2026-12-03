@@ -36,6 +36,8 @@ use std::path::Path;
 use meowpuut_skin::install::{self, publics_from_bytes, secrets_from_bytes};
 use meowpuut_skin::request;
 use meowpuut_skin::trust::Policy;
+use meowpuut_skin::ugc_package;
+use meowpuut_skin::ugc_schema;
 use meowpuut_skin::{limits, Code, Error, Zeroizing};
 
 use crate::arg_str;
@@ -423,4 +425,418 @@ pub extern "C" fn mps_skin_error(code: i32) -> *const c_char {
         Code::ALL.iter().map(|c| (c.number(), std::ffi::CString::new(c.message()).unwrap_or_default())).collect()
     });
     texts.iter().find(|(n, _)| *n == code).map(|(_, t)| t.as_ptr()).unwrap_or(c"unknown error".as_ptr())
+}
+
+// ---------------------------------------------------------------------------
+// Open UGC Theme Studio (Schema 2: .mptheme packages & MPT2-... share codes)
+// ---------------------------------------------------------------------------
+
+/// Largest `.mptheme` byte length the platform layer may read.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub extern "C" fn mps_theme_max_package_len() -> usize {
+    ugc_package::MAX_THEME_PACKAGE
+}
+
+/// Builds a canonical starter Schema 2 `theme.json` for the given `id` and display `name`.
+///
+/// # Safety
+/// `id` and `name` must be NUL-terminated UTF-8 strings; `out_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_default_json(
+    id: *const c_char,
+    name: *const c_char,
+    out_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let id = unsafe { arg_str(id) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let name = unsafe { arg_str(name) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(id), Some(name)) = (id, name) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_schema::default_theme_json(id, name)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_json, cap) }
+}
+
+/// Validates a parameter-only Schema 2 `theme.json` and writes `{"theme":{…},"warnings":[…]}`.
+///
+/// # Safety
+/// `theme_json` must be NUL-terminated UTF-8; `out_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_validate_json(
+    theme_json: *const c_char,
+    out_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let json = unsafe { arg_str(theme_json) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let json = json.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::validate_json_summary(json.as_bytes())
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_json, cap) }
+}
+
+/// Encodes a parameter-only `theme.json` (zero binary assets) into an `MPT2-...` share code.
+///
+/// # Safety
+/// `theme_json` must be NUL-terminated UTF-8; `out_code` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_encode_code(
+    theme_json: *const c_char,
+    out_code: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let json = unsafe { arg_str(theme_json) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let json = json.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::encode_share_code(json.as_bytes())
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_code, cap) }
+}
+
+/// Decodes and validates an `MPT2-...` share code into `{"theme":{…},"warnings":[…]}`.
+///
+/// # Safety
+/// `code` must be NUL-terminated UTF-8; `out_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_decode_code(
+    code: *const c_char,
+    out_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let code = unsafe { arg_str(code) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let code = code.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::decode_code_summary(code)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_json, cap) }
+}
+
+/// Unpacks, sanitizes, and atomically installs an `.mptheme` package into `<themes_dir>/<id>/`.
+///
+/// # Safety
+/// `package` valid for `package_len` bytes; `themes_dir` NUL-terminated UTF-8;
+/// `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_install_package(
+    package: *const u8,
+    package_len: usize,
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    if package_len > ugc_package::MAX_THEME_PACKAGE {
+        // SAFETY: forwarded contract.
+        return unsafe { finish(Ok(Err(Error::new(Code::TooLarge, ".mptheme package"))), result_json, cap) };
+    }
+    // SAFETY: valid for `package_len` bytes per the contract.
+    let package = unsafe { bytes(package, package_len) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(package), Some(dir)) = (package, dir) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::install_package_capped(package, Path::new(dir), cap)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Decodes and atomically installs an `MPT2-...` share code into `<themes_dir>/<id>/`.
+///
+/// # Safety
+/// `code` and `themes_dir` must be NUL-terminated UTF-8; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_install_code(
+    code: *const c_char,
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let code = unsafe { arg_str(code) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(code), Some(dir)) = (code, dir) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::install_code_capped(code, Path::new(dir), cap)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Sanitizes and atomically installs a staged theme directory (`theme.json` + optional PNG/WAV)
+/// into `<themes_dir>/<id>/`.
+///
+/// # Safety
+/// `stage_dir` and `themes_dir` must be NUL-terminated UTF-8; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_install_dir(
+    stage_dir: *const c_char,
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let stage = unsafe { arg_str(stage_dir) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(stage), Some(dir)) = (stage, dir) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::install_dir_capped(Path::new(stage), Path::new(dir), cap)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Exports a verified installed UGC theme as a shareable `.mptheme` package.
+/// Sets `*out_len_out` to the package byte length. If `out` is NULL or `cap` is too small,
+/// returns `Code::Buffer` while still setting `*out_len_out` to the required length.
+///
+/// # Safety
+/// `themes_dir` and `theme_id` must be NUL-terminated UTF-8; `out_len_out` must be a valid
+/// non-null pointer; `out` must be NULL or valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_export_installed(
+    themes_dir: *const c_char,
+    theme_id: *const c_char,
+    out: *mut u8,
+    cap: usize,
+    out_len_out: *mut usize,
+) -> i32 {
+    if out_len_out.is_null() {
+        return Code::Argument.number();
+    }
+    // SAFETY: `out_len_out` is non-null and valid for writes per the contract.
+    unsafe { *out_len_out = 0 };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let id = unsafe { arg_str(theme_id) };
+    let (Some(dir), Some(id)) = (dir, id) else {
+        return Code::Argument.number();
+    };
+    let exported = match catch_unwind(AssertUnwindSafe(|| ugc_package::export_installed(Path::new(dir), id))) {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(e)) => return e.code.number(),
+        Err(_) => return Code::Internal.number(),
+    };
+    // SAFETY: `out_len_out` is valid for writes per the contract.
+    unsafe { *out_len_out = exported.len() };
+    if out.is_null() || exported.len() > cap {
+        return Code::Buffer.number();
+    }
+    // SAFETY: `out` is non-null, valid for `cap >= exported.len()` bytes, and does not overlap `exported`.
+    unsafe { std::ptr::copy_nonoverlapping(exported.as_ptr(), out, exported.len()) };
+    MPS_OK
+}
+
+/// Verifies an installed UGC theme against its `integrity.json` and writes its JSON metadata + manifest.
+///
+/// # Safety
+/// `themes_dir` and `theme_id` must be NUL-terminated UTF-8; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_verify_installed(
+    themes_dir: *const c_char,
+    theme_id: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let id = unsafe { arg_str(theme_id) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(dir), Some(id)) = (dir, id) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::verify_installed_json(Path::new(dir), id)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Lists all installed UGC themes under `themes_dir` as `{"themes":[...]}`.
+///
+/// # Safety
+/// `themes_dir` must be NUL-terminated UTF-8; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_list_installed(
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let dir = dir.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::list_installed_json(Path::new(dir))
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Removes an installed UGC theme folder `<themes_dir>/<theme_id>/`.
+///
+/// # Safety
+/// `themes_dir` and `theme_id` must be NUL-terminated UTF-8.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_remove(themes_dir: *const c_char, theme_id: *const c_char) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let id = unsafe { arg_str(theme_id) };
+    let (Some(dir), Some(id)) = (dir, id) else {
+        return Code::Argument.number();
+    };
+    match catch_unwind(|| ugc_package::remove_installed(Path::new(dir), id)) {
+        Ok(Ok(())) => MPS_OK,
+        Ok(Err(e)) => e.code.number(),
+        Err(_) => Code::Internal.number(),
+    }
+}
+
+/// Encodes a parameter-only `theme.json` into a zero-text, zero-media `@meow 2.1` declarative script.
+///
+/// # Safety
+/// `theme_json` must be NUL-terminated UTF-8; `out_script` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_export_script(
+    theme_json: *const c_char,
+    out_script: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let raw = unsafe { arg_str(theme_json) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let raw = raw.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::encode_meow_script(raw.as_bytes())
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_script, cap) }
+}
+
+/// Writes the official external-AI Theme Schema v2.1 design prompt template into `out_text`.
+///
+/// # Safety
+/// `out_text` must be valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_ai_prompt(out_text: *mut c_char, cap: usize) -> i32 {
+    let result = Ok(Ok(meowpuut_skin::ugc_safety::AI_THEME_PROMPT_TEMPLATE.to_string()));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, out_text, cap) }
+}
+
+/// Extracts, safety-checks, and atomically installs an external-AI-generated theme JSON
+/// (tolerating Markdown ```json fences and surrounding explanation text).
+///
+/// # Safety
+/// `raw_text` and `themes_dir` must be NUL-terminated UTF-8; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_import_ai_text(
+    raw_text: *const c_char,
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let raw = unsafe { arg_str(raw_text) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(raw), Some(dir)) = (raw, dir) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::import_ai_text_capped(raw, Path::new(dir), cap)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Validates and inspects an `.mptheme` package WITHOUT installing it (for photo-safety preview).
+///
+/// # Safety
+/// `package` valid for `package_len` bytes; `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_inspect_package(
+    package: *const u8,
+    package_len: usize,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    if package_len > ugc_package::MAX_THEME_PACKAGE {
+        // SAFETY: forwarded contract.
+        return unsafe { finish(Ok(Err(Error::new(Code::TooLarge, ".mptheme package"))), result_json, cap) };
+    }
+    // SAFETY: valid for `package_len` bytes per the contract.
+    let pkg = unsafe { bytes(package, package_len) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let pkg = pkg.ok_or_else(|| Error::from(Code::Argument))?;
+        ugc_package::inspect_package_summary(pkg)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
+}
+
+/// Installs an `.mptheme` package while stripping any external `surface.background` photo.
+///
+/// # Safety
+/// `package` valid for `package_len` bytes; `themes_dir` NUL-terminated UTF-8;
+/// `result_json` valid for writes of `cap` bytes.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mps_theme_install_package_no_bg(
+    package: *const u8,
+    package_len: usize,
+    themes_dir: *const c_char,
+    result_json: *mut c_char,
+    cap: usize,
+) -> i32 {
+    if package_len > ugc_package::MAX_THEME_PACKAGE {
+        // SAFETY: forwarded contract.
+        return unsafe { finish(Ok(Err(Error::new(Code::TooLarge, ".mptheme package"))), result_json, cap) };
+    }
+    // SAFETY: valid for `package_len` bytes per the contract.
+    let pkg = unsafe { bytes(package, package_len) };
+    // SAFETY: NULL or NUL-terminated per the contract.
+    let dir = unsafe { arg_str(themes_dir) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let (Some(pkg), Some(dir)) = (pkg, dir) else {
+            return Err(Error::from(Code::Argument));
+        };
+        ugc_package::install_package_strip_background_capped(pkg, Path::new(dir), cap)
+    }));
+    // SAFETY: forwarded contract.
+    unsafe { finish(result, result_json, cap) }
 }

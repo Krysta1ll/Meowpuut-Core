@@ -89,6 +89,7 @@ pub struct MPNSession {
     pub(crate) context: CBuf,
     pub(crate) mixed: CBuf,
     pub(crate) candidates: CArena,
+    pub(crate) nine_key_syllables: CArena,
     pub(crate) predictions: CArena,
     pub(crate) exact_texts: CArena,
     pub(crate) exact_weights: Vec<i32>,
@@ -114,6 +115,7 @@ impl MPNSession {
             context: CBuf::with_capacity(128),
             mixed: CBuf::with_capacity(512),
             candidates: CArena::with_capacity(320, 16 * 1024),
+            nine_key_syllables: CArena::with_capacity(32, 256),
             predictions: CArena::with_capacity(0, 0),
             exact_texts: CArena::with_capacity(0, 0),
             exact_weights: Vec::new(),
@@ -135,6 +137,12 @@ impl MPNSession {
         self.candidates.clear();
         for i in 0..self.core.candidate_count() {
             self.candidates.push(self.core.candidate(i));
+        }
+        self.nine_key_syllables.clear();
+        let mut sylls = [""; 32];
+        let syll_count = self.core.nine_key_syllables(&mut sylls);
+        for &syllable in &sylls[..syll_count] {
+            self.nine_key_syllables.push(syllable);
         }
     }
 

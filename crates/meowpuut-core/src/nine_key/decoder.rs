@@ -95,6 +95,7 @@ impl NineKeyState {
             &mut self.scratch.lattice,
             &mut self.scratch.words,
             &mut self.scratch.choices,
+            &mut self.scratch.nlm,
             out,
             preedit,
         );
@@ -110,11 +111,13 @@ pub(crate) struct DecodeCtx<'a> {
 }
 
 impl<'a> DecodeCtx<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn run(
         &self,
         lattice: &mut NineKeyLatticeSoA,
         words: &mut SpanWordsSoA,
         choices: &mut ChoicesSoA,
+        nlm_scratch: &mut crate::nlm::NlmScratch,
         out: &mut CandidatePoolSoA,
         preedit: &mut String,
     ) {
@@ -132,7 +135,7 @@ impl<'a> DecodeCtx<'a> {
         self.whole_initials(words, choices);
         self.whole_latin(choices);
         self.two_initials(lattice, words, choices);
-        choices.write_into(lattice, self.keys, self.lexicon, out, preedit, |t, c| {
+        choices.write_into(lattice, self.keys, self.lexicon, nlm_scratch, out, preedit, |t, c| {
             self.volunteers(t, c)
         });
     }

@@ -129,6 +129,9 @@ typedef struct {
 // The info and string describe the same candidate until the next mutation.
 int mpn_candidate_info(const MPNSession *session, size_t index, MPNCandidateInfo *info, size_t info_size);
 size_t mpn_page(const MPNSession *session);
+// Lexicon-ranked leading Pinyin syllables for the first unlocked digit span of a nine-key session.
+size_t mpn_nine_key_syllable_count(const MPNSession *session);
+const char *mpn_nine_key_syllable(const MPNSession *session, size_t index);
 
 // Optional Japanese words for mixed pinyin/romaji. Registration and decoding
 // are local to the session; a returned string remains valid until the next call.
@@ -1308,6 +1311,59 @@ int32_t mps_revocation_merge(const uint8_t *file, size_t len, const char *state_
                              char *out_json, size_t cap);
 // Static English text of a code ("" for MPS_OK).
 const char *mps_skin_error(int32_t code);
+
+// ---------------------------------------------------------------------------
+// Open UGC Theme Studio (Schema 2: .mptheme packages & MPT2-... share codes).
+// Strictly isolated from signed developer skins (.mpskin / .mpskinb): any user
+// can author, export, share, and import themes without a signing key. Every
+// theme passes schema/range/layout-safety validation and PNG/WAV sanitization.
+// ---------------------------------------------------------------------------
+
+// Largest .mptheme package byte length the platform layer may read.
+size_t  mps_theme_max_package_len(void);
+// Generates a canonical starter Schema 2 theme.json for `id` and display `name`.
+int32_t mps_theme_default_json(const char *id, const char *name, char *out_json, size_t cap);
+// Validates a parameter-only theme.json: {"theme":{…},"warnings":[…]}.
+int32_t mps_theme_validate_json(const char *theme_json, char *out_json, size_t cap);
+// Encodes a parameter-only theme.json (zero binary assets) into an MPT2-... share code.
+int32_t mps_theme_encode_code(const char *theme_json, char *out_code, size_t cap);
+// Encodes a parameter-only theme.json into a zero-text, zero-media @meow 2.1 declarative script.
+int32_t mps_theme_export_script(const char *theme_json, char *out_script, size_t cap);
+// Decodes and validates an MPT2-... share code or @meow 2.1 script: {"theme":{…},"warnings":[…]}.
+int32_t mps_theme_decode_code(const char *code, char *out_json, size_t cap);
+// Unpacks, sanitizes, and atomically installs an .mptheme package into <themes_dir>/<id>/.
+int32_t mps_theme_install_package(const uint8_t *package, size_t package_len,
+                                  const char *themes_dir, char *result_json, size_t cap);
+// Decodes and atomically installs an MPT2-... share code into <themes_dir>/<id>/.
+int32_t mps_theme_install_code(const char *code, const char *themes_dir,
+                               char *result_json, size_t cap);
+// Sanitizes and atomically installs a staged folder (theme.json + optional PNG/WAV)
+// into <themes_dir>/<id>/.
+int32_t mps_theme_install_dir(const char *stage_dir, const char *themes_dir,
+                              char *result_json, size_t cap);
+// Exports a verified installed UGC theme as a shareable .mptheme package.
+// Always writes the package length to *out_len_out; returns MPS_E_BUFFER if out is NULL
+// or cap < *out_len_out.
+int32_t mps_theme_export_installed(const char *themes_dir, const char *theme_id,
+                                   uint8_t *out, size_t cap, size_t *out_len_out);
+// Verifies <themes_dir>/<theme_id>/ against integrity.json and returns canonical metadata + theme.
+int32_t mps_theme_verify_installed(const char *themes_dir, const char *theme_id,
+                                   char *result_json, size_t cap);
+// Lists all installed UGC themes under themes_dir: {"themes":[...]}.
+int32_t mps_theme_list_installed(const char *themes_dir, char *result_json, size_t cap);
+// Removes <themes_dir>/<theme_id>/.
+int32_t mps_theme_remove(const char *themes_dir, const char *theme_id);
+// Writes the official external-AI Theme Schema v2.1 design prompt template into out_text.
+int32_t mps_theme_ai_prompt(char *out_text, size_t cap);
+// Extracts, safety-checks, and installs an external-AI-generated JSON theme (handles ```json fences).
+int32_t mps_theme_import_ai_text(const char *raw_text, const char *themes_dir,
+                                 char *result_json, size_t cap);
+// Validates and inspects an .mptheme package WITHOUT installing (for photo-safety confirmation).
+int32_t mps_theme_inspect_package(const uint8_t *package, size_t package_len,
+                                  char *result_json, size_t cap);
+// Installs an .mptheme package while stripping any external surface.background photo.
+int32_t mps_theme_install_package_no_bg(const uint8_t *package, size_t package_len,
+                                        const char *themes_dir, char *result_json, size_t cap);
 #endif // MEOWPUUT_SKIN
 
 #ifdef __cplusplus

@@ -95,6 +95,73 @@ pub fn b64_array<const N: usize>(text: &str) -> Option<[u8; N]> {
     b64_decode(text)?.try_into().ok()
 }
 
+const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/// Unpadded URL-safe Base64 (RFC 4648 §5) used by `MPT2-...` theme share codes.
+pub fn b64url_encode(data: &[u8]) -> String {
+    let mut out = String::with_capacity((data.len() * 4).div_ceil(3));
+    for chunk in data.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
+        let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(char::from(B64URL[((n >> 18) & 63) as usize]));
+        out.push(char::from(B64URL[((n >> 12) & 63) as usize]));
+        if chunk.len() > 1 {
+            out.push(char::from(B64URL[((n >> 6) & 63) as usize]));
+        }
+        if chunk.len() > 2 {
+            out.push(char::from(B64URL[(n & 63) as usize]));
+        }
+    }
+    out
+}
+
+/// Strict unpadded URL-safe Base64 decoder: accepts only canonical [`b64url_encode`] spellings.
+pub fn b64url_decode(text: &str) -> Option<Vec<u8>> {
+    let bytes = text.as_bytes();
+    if bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        let mut n = 0u32;
+        for &c in chunk {
+            let v = match c {
+                b'A'..=b'Z' => c - b'A',
+                b'a'..=b'z' => c - b'a' + 26,
+                b'0'..=b'9' => c - b'0' + 52,
+                b'-' => 62,
+                b'_' => 63,
+                _ => return None,
+            };
+            n = (n << 6) | u32::from(v);
+        }
+        match chunk.len() {
+            4 => {
+                out.push((n >> 16) as u8);
+                out.push((n >> 8) as u8);
+                out.push(n as u8);
+            }
+            3 => {
+                if (n & 3) != 0 {
+                    return None;
+                }
+                out.push((n >> 10) as u8);
+                out.push((n >> 2) as u8);
+            }
+            2 => {
+                if (n & 15) != 0 {
+                    return None;
+                }
+                out.push((n >> 4) as u8);
+            }
+            _ => return None,
+        }
+    }
+    (b64url_encode(&out) == text).then_some(out)
+}
+
 /// Lowercase hex.
 pub fn hex_encode(data: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";

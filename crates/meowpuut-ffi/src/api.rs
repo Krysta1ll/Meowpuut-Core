@@ -560,6 +560,10 @@ getter_fn!(/// Raw bytes consumed by selecting candidate `index` (0 when invalid
     fn mpn_candidate_consumed(s, index: usize) -> usize, 0, s.core.candidate_consumed(index));
 getter_fn!(/// Current candidate page.
     fn mpn_page(s) -> usize, 0, s.core.page());
+getter_fn!(/// Number of leading Pinyin syllables for the current nine-key unlocked span.
+    fn mpn_nine_key_syllable_count(s) -> usize, 0, s.nine_key_syllables.len());
+getter_fn!(/// Leading Pinyin syllable `index` for the current nine-key unlocked span ("" when out of range).
+    fn mpn_nine_key_syllable(s, index: usize) -> *const c_char, EMPTY.as_ptr(), s.nine_key_syllables.get(index).as_ptr());
 getter_fn!(/// Association `index` from the last `mpn_predict` ("" when out of range).
     fn mpn_prediction(s, index: usize) -> *const c_char, EMPTY.as_ptr(), s.predictions.get(index).as_ptr());
 getter_fn!(/// 1 when `text` is or holds a word of the never-volunteer list (a word

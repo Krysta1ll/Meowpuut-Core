@@ -140,6 +140,20 @@ pub fn decode(bytes: &[u8], width: u32, height: u32) -> Result<Rgba> {
     Ok(Rgba { width, height, pixels })
 }
 
+/// Decodes an 8-bit RGBA non-interlaced PNG whose dimensions stay within `1..=max_width` × `1..=max_height`.
+/// Used for user-authored background images where aspect ratio varies while enforcing strict memory caps.
+pub fn decode_bounded(bytes: &[u8], max_width: u32, max_height: u32) -> Result<Rgba> {
+    let (w, h) = check_chunks(bytes)?;
+    if w == 0 || h == 0 || w > max_width || h > max_height {
+        return Err(bad(format!("{w}×{h} pixels outside 1..={max_width}×1..={max_height}")));
+    }
+    let need = (w as usize).checked_mul(h as usize).and_then(|p| p.checked_mul(4)).ok_or_else(|| bad("size"))?;
+    if need > limits::PNG_DECODER / 2 {
+        return fail(Code::TooLarge, "image");
+    }
+    decode(bytes, w, h)
+}
+
 /// Re-encodes an image as IHDR, IDAT and IEND only (see the module documentation).
 pub fn encode(image: &Rgba) -> Result<Vec<u8>> {
     if image.pixels.len() != image.width as usize * image.height as usize * 4 || image.width == 0 || image.height == 0 {

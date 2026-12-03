@@ -44,6 +44,11 @@ pub mod request;
 pub mod revoke;
 pub mod sound;
 pub mod trust;
+pub mod ugc_dsl;
+pub mod ugc_normalize;
+pub mod ugc_package;
+pub mod ugc_safety;
+pub mod ugc_schema;
 
 use std::fmt;
 

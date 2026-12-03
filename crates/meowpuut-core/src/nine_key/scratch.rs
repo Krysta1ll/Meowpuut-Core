@@ -363,17 +363,25 @@ pub struct NineKeyScratchSoA {
     pub words: SpanWordsSoA,
     pub lattice: NineKeyLatticeSoA,
     pub choices: super::rank::ChoicesSoA,
+    pub nlm: crate::nlm::NlmScratch,
 }
 
 impl NineKeyScratchSoA {
     pub fn new() -> Self {
-        Self { words: SpanWordsSoA::new(), lattice: NineKeyLatticeSoA::new(), choices: super::rank::ChoicesSoA::new() }
+        Self {
+            words: SpanWordsSoA::new(),
+            lattice: NineKeyLatticeSoA::new(),
+            choices: super::rank::ChoicesSoA::new(),
+            nlm: crate::nlm::NlmScratch::new(),
+        }
     }
     pub fn reset(&mut self, length: usize) {
         self.words.clear(); self.lattice.reset(length, START); self.choices.clear();
     }
     pub fn capacity_signature(&self) -> usize {
+        let (n0, n1, n2) = self.nlm.capacity_signature();
         self.words.arena.capacity() + self.words.score.capacity() + self.lattice.arena.capacity()
             + self.lattice.read_arena.capacity() + self.lattice.score.capacity() + self.choices.capacity_signature()
+            + n0 + n1 + n2
     }
 }

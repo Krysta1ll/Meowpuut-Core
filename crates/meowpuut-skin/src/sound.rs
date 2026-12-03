@@ -82,6 +82,125 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<i16>> {
     Ok(samples)
 }
 
+/// Flexible WAV normalizer for Open UGC local sound import (`ugc_schema::take_wav`).
+/// Accepts 8/16/24/32-bit PCM or 32/64-bit IEEE float WAVs, 1..=8 channels, 4..=192 kHz,
+/// downmixing to mono, resampling to 44.1 kHz, and trimming >460 ms with a smooth fade-out.
+pub fn parse_flexible_for_ugc(bytes: &[u8]) -> Result<Vec<i16>> {
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err(bad("not RIFF/WAVE"));
+    }
+    let declared_end = (u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize)
+        .saturating_add(8)
+        .min(bytes.len());
+    let body = &bytes[..declared_end];
+    let mut at = 12usize;
+    let mut fmt_info: Option<(u16, u16, u32, u16)> = None;
+    let mut raw_data: Option<&[u8]> = None;
+    let mut chunks = 0;
+    while at + 8 <= body.len() {
+        chunks += 1;
+        if chunks > 128 {
+            return Err(bad("too many chunks"));
+        }
+        let tag = &body[at..at + 4];
+        let len = u32::from_le_bytes([body[at + 4], body[at + 5], body[at + 6], body[at + 7]]) as usize;
+        let data_at = at + 8;
+        let end = data_at.saturating_add(len).min(body.len());
+        let data = &body[data_at..end];
+        match tag {
+            b"fmt " => {
+                if data.len() < 16 {
+                    return Err(bad("fmt chunk too short"));
+                }
+                let mut fmt_tag = u16::from_le_bytes([data[0], data[1]]);
+                let channels = u16::from_le_bytes([data[2], data[3]]);
+                let sr = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
+                let bits = u16::from_le_bytes([data[14], data[15]]);
+                if fmt_tag == 0xFFFE && data.len() >= 26 {
+                    fmt_tag = u16::from_le_bytes([data[24], data[25]]);
+                }
+                if !(1..=8).contains(&channels) || !(4_000..=192_000).contains(&sr) {
+                    return Err(bad("unsupported WAV channels or sample rate"));
+                }
+                fmt_info = Some((fmt_tag, channels, sr, bits));
+            }
+            b"data" => {
+                if raw_data.is_none() {
+                    raw_data = Some(data);
+                }
+            }
+            _ => {}
+        }
+        at = end + (len & 1);
+    }
+    let (fmt_tag, channels, sr, bits) = fmt_info.ok_or_else(|| bad("missing fmt chunk"))?;
+    let pcm = raw_data.ok_or_else(|| bad("missing data chunk"))?;
+    let bytes_per_sample = (bits as usize) / 8;
+    if bytes_per_sample == 0 {
+        return Err(bad("unsupported bit depth"));
+    }
+    let ch = channels as usize;
+    let frame_bytes = bytes_per_sample * ch;
+    let total_frames = (pcm.len() / frame_bytes).min((sr as usize).saturating_mul(2)); // read at most first 2s
+    if total_frames == 0 {
+        return Err(bad("no audio frames"));
+    }
+    let mut mono = Vec::with_capacity(total_frames);
+    for f in 0..total_frames {
+        let base = f * frame_bytes;
+        let mut sum = 0.0f64;
+        for c in 0..ch {
+            let s = &pcm[base + c * bytes_per_sample..base + (c + 1) * bytes_per_sample];
+            let v = match (fmt_tag, bits) {
+                (1, 8) => (f64::from(s[0]) - 128.0) / 128.0,
+                (1, 16) => f64::from(i16::from_le_bytes([s[0], s[1]])) / 32768.0,
+                (1, 24) => {
+                    let raw24 = i32::from(s[0]) | (i32::from(s[1]) << 8) | (i32::from(s[2] as i8) << 16);
+                    f64::from(raw24) / 8_388_608.0
+                }
+                (1, 32) => f64::from(i32::from_le_bytes([s[0], s[1], s[2], s[3]])) / 2_147_483_648.0,
+                (3, 32) => f64::from(f32::from_le_bytes([s[0], s[1], s[2], s[3]])),
+                (3, 64) => f64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]),
+                _ => return Err(bad("unsupported WAV encoding")),
+            };
+            sum += if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+        }
+        mono.push(sum / (ch as f64));
+    }
+
+    let resampled: Vec<f64> = if sr == RATE {
+        mono
+    } else {
+        let out_len = (((mono.len() as f64) * f64::from(RATE) / f64::from(sr)).round() as usize).max(1);
+        let ratio = f64::from(sr) / f64::from(RATE);
+        (0..out_len)
+            .map(|i| {
+                let src_pos = (i as f64) * ratio;
+                let idx = (src_pos.floor() as usize).min(mono.len() - 1);
+                let next = (idx + 1).min(mono.len() - 1);
+                let frac = src_pos - (idx as f64);
+                mono[idx] * (1.0 - frac) + mono[next] * frac
+            })
+            .collect()
+    };
+
+    // Trim cleanly to <= 460 ms (20,286 samples at 44.1 kHz) with a 25 ms cosine fade-out.
+    let max_samples = 20_286usize;
+    let keep = resampled.len().min(max_samples);
+    let fade_len = 1_102usize.min(keep / 3);
+    let mut out = Vec::with_capacity(keep);
+    for (i, &val) in resampled[..keep].iter().enumerate() {
+        let mut s = val;
+        if resampled.len() > max_samples && fade_len > 0 && i + fade_len >= keep {
+            let rem = (keep - 1 - i) as f64 / (fade_len as f64);
+            let env = 0.5 - 0.5 * (std::f64::consts::PI * rem.clamp(0.0, 1.0)).cos();
+            s *= env;
+        }
+        out.push((s.clamp(-0.999, 0.999) * 32767.0).round() as i16);
+    }
+    Ok(out)
+}
+
 /// The canonical WAV: 44-byte header and the samples.
 pub fn encode(samples: &[i16]) -> Vec<u8> {
     let data_len = (samples.len() * 2) as u32;

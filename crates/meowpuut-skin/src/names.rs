@@ -50,21 +50,39 @@ pub fn is_name(text: &str) -> bool {
 /// The kind of a file in a skin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FileKind {
-    /// `manifest.json`.
+    /// `manifest.json` or `theme.json`.
     Json,
     /// An image.
     Png,
     /// A sound.
     Wav,
+    /// A local custom TrueType / OpenType font (UGC local-only).
+    Font,
+    /// A local animated background GIF / WebP (UGC local-only).
+    Motion,
 }
 
-/// Splits an archive file name into its stem and kind; `None` when not allowed.
+/// Splits a signed `.mpskin` archive file name into its stem and kind; `None` when not allowed.
 pub fn file_name(name: &str) -> Option<(&str, FileKind)> {
     let (stem, ext) = name.rsplit_once('.')?;
     let kind = match ext {
         "json" => FileKind::Json,
         "png" => FileKind::Png,
         "wav" => FileKind::Wav,
+        _ => return None,
+    };
+    is_name(stem).then_some((stem, kind))
+}
+
+/// Splits a local UGC `.mptheme` file name (supports PNG/WAV plus local-only TTF/OTF/TTC fonts and GIF/WebP motion backgrounds).
+pub fn ugc_file_name(name: &str) -> Option<(&str, FileKind)> {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let kind = match ext {
+        "json" => FileKind::Json,
+        "png" => FileKind::Png,
+        "wav" => FileKind::Wav,
+        "ttf" | "otf" | "ttc" => FileKind::Font,
+        "gif" | "webp" => FileKind::Motion,
         _ => return None,
     };
     is_name(stem).then_some((stem, kind))

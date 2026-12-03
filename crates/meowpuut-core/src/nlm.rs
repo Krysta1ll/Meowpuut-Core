@@ -279,6 +279,43 @@ impl Nlm {
         crate::merge::sort_from(out, from);
     }
 
+    /// Reranks up to [`MAX_RERANK`] multi-character nine-key complete candidates in place.
+    pub fn rerank_nine_key(&self, choices: &mut crate::nine_key::rank::ChoicesSoA, scratch: &mut NlmScratch) {
+        if choices.complete_primary.len() < 2 || self.nlm_weight == 0.0 { return; }
+        let mut idxs = [0u32; MAX_RERANK];
+        let mut count = 0usize;
+        let mut max_chars = 0usize;
+        let mut top_s1 = f64::NEG_INFINITY;
+        for &cid in &choices.complete_primary {
+            let i = cid as usize;
+            if choices.kind[i] == CandidateKind::Correction { continue; }
+            let n_chars = choices.text(cid).chars().count();
+            if n_chars < 2 { continue; }
+            let sc = choices.score[i];
+            if count == 0 {
+                top_s1 = sc;
+            } else if sc < top_s1 - STAGE1_PRUNE_GAP {
+                break;
+            }
+            max_chars = max_chars.max(n_chars);
+            idxs[count] = cid;
+            count += 1;
+            if count == MAX_RERANK { break; }
+        }
+        if count < 2 || max_chars < 3 || (top_s1 - choices.score[idxs[1] as usize]) >= STAGE1_CONFIDENT_MARGIN {
+            return;
+        }
+        let mut texts = [""; MAX_RERANK];
+        let mut scores = [0.0f64; MAX_RERANK];
+        for k in 0..count { texts[k] = choices.text(idxs[k]); }
+        self.score_batch(&texts[..count], &mut scores[..count], scratch);
+        let ref_score = scores[0];
+        let w = self.nlm_weight;
+        for k in 1..count { choices.score[idxs[k] as usize] += w * (scores[k] - ref_score); }
+        let sc = &choices.score;
+        choices.complete_primary.sort_by(|&a, &b| sc[b as usize].total_cmp(&sc[a as usize]));
+    }
+
     fn eval_sequence(&self, seq_len: usize, shared_steps: usize, record_ref: bool, s: &mut NlmScratch) -> f64 {
         let d = self.hidden_dim;
         let bytes = &*self.data;

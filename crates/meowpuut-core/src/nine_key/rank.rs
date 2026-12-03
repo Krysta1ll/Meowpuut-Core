@@ -54,7 +54,7 @@ pub struct ChoicesSoA {
     pub second_latin: Vec<u32>,
     pub latin_first: bool,
     complete_unique: Vec<u32>,
-    complete_primary: Vec<u32>,
+    pub(crate) complete_primary: Vec<u32>,
     complete_rest: Vec<u32>,
     first: Vec<u32>,
     order: Vec<u32>,
@@ -226,7 +226,8 @@ impl ChoicesSoA {
         }
     }
 
-    pub fn write_into(&mut self, lattice: &NineKeyLatticeSoA, keys: &KeyInputSoA, lexicon: &Lexicon, out: &mut CandidatePoolSoA, preedit: &mut String, volunteers: impl Fn(&str, usize) -> bool) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_into(&mut self, lattice: &NineKeyLatticeSoA, keys: &KeyInputSoA, lexicon: &Lexicon, nlm_scratch: &mut crate::nlm::NlmScratch, out: &mut CandidatePoolSoA, preedit: &mut String, volunteers: impl Fn(&str, usize) -> bool) {
         self.collect_lattice(lattice, keys, lexicon);
         let (sc, cons) = (&self.score, &self.consumed);
         self.complete.sort_by(|&a, &b| sc[b as usize].total_cmp(&sc[a as usize]));
@@ -264,6 +265,9 @@ impl ChoicesSoA {
         }
         let sc2 = &self.score;
         self.complete_primary.sort_by(|&a, &b| sc2[b as usize].total_cmp(&sc2[a as usize]));
+        if let Some(nlm) = lexicon.nlm() {
+            nlm.rerank_nine_key(self, nlm_scratch);
+        }
         let mut jp_write = 0usize;
         for r in 0..self.japanese.len() {
             let j = self.japanese[r];

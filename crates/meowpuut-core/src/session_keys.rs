@@ -85,8 +85,13 @@ impl Session {
                 return false;
             }
             if self.input.len() == MAX_INPUT {
-                self.append_literal_input();
-                self.reset();
+                if !self.candidates.is_empty() {
+                    self.commit();
+                }
+                if self.input.len() == MAX_INPUT {
+                    self.append_literal_input();
+                    self.reset();
+                }
             }
             self.input.push(char::from(ch));
             self.refresh();

@@ -302,15 +302,46 @@ fn nine_key_primitives_and_edge_cases() {
     let parsed = KeyInputSoA::from_raw(b"92'64");
     assert_eq!((parsed.slice(), parsed.breaks_slice()), (&b"9264"[..], &[2u16][..]));
 
-    // MAX_INPUT rollover with locked letters and separator.
+    // MAX_INPUT rollover with locked letters and separator (no candidates -> literal fallback).
     let lex = Arc::new(Lexicon::load("MEOWPUUT-PINYIN-1\nni\tni3\t你\t你\t5000\n").unwrap());
-    let mut s = Session::new_nine_key(lex).unwrap();
+    let mut s = Session::new_nine_key(lex.clone()).unwrap();
     for _ in 0..MAX_INPUT {
         assert!(s.key(i32::from(b'W')));
     }
     assert!(s.key(i32::from(b'\'')));
     assert!(s.key(i32::from(b'6')));
     assert_eq!(s.committed().len(), MAX_INPUT);
+
+    // MAX_INPUT rollover with valid Chinese candidates commits Chinese instead of raw digits.
+    let mut s_cn = Session::new_nine_key(lex).unwrap();
+    for i in 0..MAX_INPUT {
+        assert!(s_cn.key(i32::from(if i % 2 == 0 { b'6' } else { b'4' })));
+    }
+    assert!(s_cn.key(i32::from(b'6')));
+    assert!(!s_cn.committed().is_empty());
+    assert!(!s_cn.committed().bytes().any(|b| b.is_ascii_digit()), "overflow committed raw digits: {}", s_cn.committed());
+
+    // Stage-2B INT8 NLM reranking runs in nine-key mode without heap growth after warmup.
+    let nlm_tsv = concat!(
+        "MEOWPUUT-PINYIN-1\n",
+        "hou\thou4\t後\t后\t6800\n",
+        "hua\thua4\t話\t话\t6750\n",
+        "hua\thua2\t滑\t滑\t6700\n",
+        "wang\twang2\t王\t王\t7050\n",
+        "wang\twang3\t往\t往\t7000\n",
+    );
+    let mut nlm_lex = Lexicon::load(nlm_tsv).unwrap();
+    let mut nlm_vocab = ['往', '王', '后', '滑', '话'];
+    nlm_vocab.sort_unstable();
+    let nlm_img = meowpuut_core::nlm::Nlm::pack_test_image(&nlm_vocab, 8, 1, 0.5);
+    nlm_lex.set_nlm(meowpuut_core::nlm::Nlm::load(&nlm_img).unwrap());
+    let mut s_nlm = Session::new_nine_key(Arc::new(nlm_lex)).unwrap();
+    s_nlm.set_simplified(true);
+    type_str(&mut s_nlm, "9264468482");
+    let sig_before = s_nlm.capacity_signature();
+    type_str(&mut s_nlm, "9264468482");
+    assert_eq!(s_nlm.capacity_signature(), sig_before, "nine-key NLM rerank must not allocate after warmup");
+    assert!(!s_nlm.candidate(0).is_empty());
 
     // Optional live check when MEOWPUUT_GENERATED_DIR is provided.
     if let Some(dir) = std::env::var_os("MEOWPUUT_GENERATED_DIR") {
