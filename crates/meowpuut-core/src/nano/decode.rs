@@ -761,18 +761,39 @@ pub fn decode_nano_into(
     } else {
         Vec::new()
     };
-    if pinyin && !complete_only && strict_paths.is_empty() && raw_input.bytes().all(|b| b.is_ascii_alphabetic()) {
+    if pinyin && !complete_only && bare_alpha.len() >= 2 && raw_input.bytes().all(|b| b.is_ascii_alphabetic()) {
         if let Some(lat) = tables.latin_by_key.get(&bare_alpha) {
-            out.push(&lat.spelling, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight));
-            if lat.spelling != bare_alpha {
-                out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight) - 10.0);
-            }
-            return;
-        }
-        if let Some(&en_sc) = tables.en_words.get(&bare_alpha) {
-            if bare_alpha.len() >= 2 && en_sc >= 7.0 {
-                out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(en_sc) * 400.0);
+            let allow_over_strict = strict_paths.is_empty() || {
+                if bare_alpha.len() >= 4 {
+                    let mut is_prejt = false;
+                    if let Some(sp0) = strict_paths.first() {
+                        ws.key_buf.clear();
+                        for (k, u) in sp0.iter().enumerate() {
+                            if k > 0 { ws.key_buf.push(' '); }
+                            ws.key_buf.push_str(&u.token);
+                        }
+                        tables.prejt.lookup(hans, &ws.key_buf, &mut ws.prejt_buf);
+                        is_prejt = !ws.prejt_buf.is_empty();
+                    }
+                    !is_prejt
+                } else {
+                    false
+                }
+            };
+            if allow_over_strict {
+                out.push(&lat.spelling, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight));
+                if lat.spelling != bare_alpha {
+                    out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight) - 10.0);
+                }
                 return;
+            }
+        }
+        if strict_paths.is_empty() {
+            if let Some(&en_sc) = tables.en_words.get(&bare_alpha) {
+                if en_sc >= 7.0 {
+                    out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(en_sc) * 400.0);
+                    return;
+                }
             }
         }
     }
@@ -810,6 +831,11 @@ pub fn decode_nano_into(
         }
     } else {
         paths = segment_zhuyin_paths(tables, raw_input, 3);
+        // When a complete tone-valid Zhuyin parse exists (`su3cl3` -> 你好), drop bare-initial splits
+        // (`s + u3 + cl3` -> 能以好) that would corrupt long sentences like `su3cl3 * 16`!
+        if paths.first().is_some_and(|p| p.iter().all(|u| !u.is_initial)) {
+            paths.retain(|p| p.iter().all(|u| !u.is_initial));
+        }
     }
 
     // Special guard: single bare initial in Zhuyin (e.g. `s` = ㄋ) returns only single characters!
@@ -872,7 +898,13 @@ pub fn decode_nano_into(
             2.8,
             ws,
         );
-        let kind = if has_init { CandidateKind::Correction as u32 } else { CandidateKind::Path as u32 };
+        let kind = if raw_input.len() == 1 {
+            CandidateKind::Partial as u32
+        } else if has_init {
+            CandidateKind::Correction as u32
+        } else {
+            CandidateKind::Path as u32
+        };
         let skind = CandidateScoreKind::Path as u32;
         let strict_multi = strict_paths.first().is_some_and(|sp| sp.len() >= 2);
         // When an English word precedes a trailing bare initial (e.g. `wozaistarbuc` -> `我在star` + `bu` + `c`),
@@ -995,7 +1027,7 @@ pub fn decode_nano_into(
                 }
             }
         }
-        if !strict_paths.is_empty() && (4..=12).contains(&raw_input.len()) {
+        if !strict_paths.is_empty() && (4..=16).contains(&raw_input.len()) {
             // Best exact-typed score: fuzzy alternatives (`zh<->z`, `ang<->an`) are offered right below
             // Rank 1 so they help users without ever displacing a valid typed leader (`zhiji -> 知己` vs `自己`).
             let top_strict_sc = all_full
@@ -1021,13 +1053,20 @@ pub fn decode_nano_into(
         }
     }
 
-    // If an English word precedes a trailing bare initial (e.g. `wozaistarbuc`), surface the clean
-    // partial prefix (`我在star`) ahead of low-confidence bare-initial guesses (`我在star不吃`).
+    // If an English word or completed toned Zhuyin syllable precedes a trailing bare initial
+    // (`wozaistarbuc` -> `我在star`, `su3v` -> `你`), surface the clean prefix at slot 0!
     if let Some(p0) = primary_units.as_ref() {
         let has_en = p0.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
-        if has_en && p0.last().is_some_and(|u| u.is_initial) && !all_prefixes.is_empty() {
+        let zhuyin_after_tone = !pinyin
+            && p0.len() >= 2
+            && p0.last().is_some_and(|u| u.is_initial)
+            && p0[p0.len() - 2].tone > 0
+            && !p0[p0.len() - 2].is_initial;
+        if (zhuyin_after_tone || (has_en && p0.last().is_some_and(|u| u.is_initial))) && !all_prefixes.is_empty() {
             if let Some(&(cons, psc, ref ptxt)) = all_prefixes.last() {
-                if !tables.no_suggest.mentions_no_suggest(ptxt) && all_full.first().is_none_or(|f| f.0 < psc - 0.5) {
+                if !tables.no_suggest.mentions_no_suggest(ptxt)
+                    && (zhuyin_after_tone || all_full.first().is_none_or(|f| f.0 < psc - 0.5))
+                {
                     out.push(ptxt, cons, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(psc));
                 }
             }
@@ -1042,24 +1081,62 @@ pub fn decode_nano_into(
         }
     }
 
+    // Keep Page 1 balanced: lead with top full candidates (at most 5, or 3 when input ends with an
+    // unfinished trailing initial), then surface partial prefixes & leading chars on Page 1 so
+    // incremental partial selection (`mpn_choose`) is always 1 click away!
+    let trailing_init = primary_units
+        .as_ref()
+        .is_some_and(|p0| p0.len() >= 2 && p0.last().is_some_and(|u| u.is_initial));
+    let head_full_cap = if complete_only {
+        12
+    } else if trailing_init && strict_paths.is_empty() {
+        2
+    } else {
+        5
+    };
+    let mut deferred_full: Vec<(f32, String, u32, u32)> = Vec::new();
+    let mut head_pushed = 0usize;
     for (sc, txt, kind, skind) in all_full {
-        if !out.contains_text(&txt) {
+        if out.contains_text(&txt) {
+            continue;
+        }
+        if head_pushed < head_full_cap {
             out.push(&txt, raw_input.len(), kind, skind, f64::from(sc));
-            if out.len() >= 12 {
-                break;
-            }
+            head_pushed += 1;
+        } else if deferred_full.len() < 8 {
+            deferred_full.push((sc, txt, kind, skind));
         }
     }
 
     // 6) Append prefix / partial phrases & leading-syllable single chars for incremental selection (`mpn_choose`)
     if !complete_only {
         all_prefixes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
+        let mut pref_pushed = 0usize;
+        for (consumed, sc, txt) in &all_prefixes {
+            if *consumed > 0 && *consumed < raw_input.len() && !tables.no_suggest.mentions_no_suggest(txt) && !out.contains_text(txt) {
+                out.push(txt, *consumed, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(*sc));
+                pref_pushed += 1;
+                if pref_pushed >= 4 || out.len() >= CANDIDATE_LIMIT {
+                    break;
+                }
+            }
+        }
+        // Remaining full-length candidates
+        for (sc, txt, kind, skind) in deferred_full {
+            if out.len() >= CANDIDATE_LIMIT {
+                return;
+            }
+            if !out.contains_text(&txt) {
+                out.push(&txt, raw_input.len(), kind, skind, f64::from(sc));
+            }
+        }
+        // Remaining prefix phrases
         for (consumed, sc, txt) in all_prefixes {
+            if out.len() >= CANDIDATE_LIMIT {
+                return;
+            }
             if consumed > 0 && consumed < raw_input.len() && !tables.no_suggest.mentions_no_suggest(&txt) && !out.contains_text(&txt) {
                 out.push(&txt, consumed, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
-                if out.len() >= CANDIDATE_LIMIT {
-                    return;
-                }
             }
         }
         // Leading syllable single characters
@@ -1081,6 +1158,46 @@ pub fn decode_nano_into(
                             }
                         }
                     }
+                }
+            }
+        }
+        // Fallback when an unsegmentable suffix left zero candidates (e.g. `nihaozzzv`): decode the
+        // longest valid prefix (`nihao` -> `你好` consumed=5, `ni` -> `你` consumed=2) as Partial candidates!
+        if out.is_empty() && raw_input.len() >= 2 {
+            for cut in (1..raw_input.len()).rev() {
+                let sub = &raw_input[..cut];
+                let sub_paths = if pinyin {
+                    let sp = segment_pinyin_strict(tables, sub, 1);
+                    if !sp.is_empty() { sp } else { segment_pinyin_paths(tables, sub, 1) }
+                } else {
+                    segment_zhuyin_paths(tables, sub, 1)
+                };
+                if let Some(p0) = sub_paths.first() {
+                    let (ranked, prefixes) = decode_units_beam(model, tables, p0, context, hans, false, 8, 2.8, ws);
+                    for (sc, txt) in ranked.into_iter().take(4) {
+                        if !tables.no_suggest.mentions_no_suggest(&txt) && !out.contains_text(&txt) {
+                            out.push(&txt, cut, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
+                        }
+                    }
+                    for (cons, sc, txt) in prefixes.into_iter().rev() {
+                        if cons > 0 && cons < cut && !tables.no_suggest.mentions_no_suggest(&txt) && !out.contains_text(&txt) {
+                            out.push(&txt, cons, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
+                        }
+                    }
+                    if let Some(u0) = p0.first() {
+                        if let Some(cands) = tables.syl_cands(hans, &u0.token) {
+                            for c in cands.iter().take(8) {
+                                if !tone_matches(*c, u0.tone) { continue; }
+                                if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
+                                    let s = ch.to_string();
+                                    if !out.contains_text(&s) {
+                                        out.push(&s, u0.byte_end, CandidateKind::Partial as u32, CandidateScoreKind::Lexicon as u32, f64::from(c.log_emit));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    break;
                 }
             }
         }

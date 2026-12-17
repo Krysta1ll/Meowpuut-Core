@@ -300,13 +300,53 @@ impl Session {
     /// Decodes a mixed Chinese-Pinyin + Japanese-Romaji reading.
     pub fn mixed_pinyin(&mut self, reading: &str, simplified: bool) -> &str {
         if let Some(nano) = self.lexicon.nano() {
-            crate::nano::decode_nano_into(
-                &nano.model, &nano.tables, reading, true, simplified, "", false, 12,
-                &mut self.nano_scratch, &mut self.ranked_work,
-            );
             self.mixed_pinyin_buf.clear();
-            if !self.ranked_work.is_empty() {
-                self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+            if self.japanese.is_empty() || reading.is_empty() || !reading.is_ascii() {
+                return &self.mixed_pinyin_buf;
+            }
+            let low = reading.to_ascii_lowercase();
+            // Find the longest/heaviest registered Japanese word embedded cleanly between valid Pinyin boundaries.
+            let mut best: Option<(usize, usize, usize, i32)> = None;
+            for ji in 0..self.japanese.len() {
+                let r = self.japanese.reading(ji);
+                if r.len() < 3 || r.len() > low.len() {
+                    continue;
+                }
+                let mut search_from = 0usize;
+                while let Some(rel) = low[search_from..].find(r) {
+                    let s = search_from + rel;
+                    let e = s + r.len();
+                    let left_ok = s == 0 || !crate::nano::segment::segment_pinyin_strict(&nano.tables, &low[..s], 1).is_empty();
+                    let right_ok = e == low.len() || !crate::nano::segment::segment_pinyin_strict(&nano.tables, &low[e..], 1).is_empty();
+                    if left_ok && right_ok {
+                        let w = self.japanese.weight[ji];
+                        if best.is_none_or(|b| (r.len(), w) > (b.2 - b.1, b.3)) {
+                            best = Some((ji, s, e, w));
+                        }
+                    }
+                    search_from = s + 1;
+                }
+            }
+            if let Some((ji, s, e, _)) = best {
+                if s > 0 {
+                    crate::nano::decode_nano_into(
+                        &nano.model, &nano.tables, &low[..s], true, simplified, "", true, 8,
+                        &mut self.nano_scratch, &mut self.ranked_work,
+                    );
+                    if !self.ranked_work.is_empty() {
+                        self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+                    }
+                }
+                self.mixed_pinyin_buf.push_str(self.japanese.text(ji));
+                if e < low.len() {
+                    crate::nano::decode_nano_into(
+                        &nano.model, &nano.tables, &low[e..], true, simplified, "", true, 8,
+                        &mut self.nano_scratch, &mut self.ranked_work,
+                    );
+                    if !self.ranked_work.is_empty() {
+                        self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+                    }
+                }
             }
             return &self.mixed_pinyin_buf;
         }
@@ -319,14 +359,40 @@ impl Session {
     /// Decodes a leading mixed Chinese-Pinyin + Japanese-Romaji prefix and returns `(text, consumed)`.
     pub fn mixed_pinyin_prefix(&mut self, reading: &str, simplified: bool) -> (&str, usize) {
         if let Some(nano) = self.lexicon.nano() {
-            crate::nano::decode_nano_into(
-                &nano.model, &nano.tables, reading, true, simplified, "", false, 12,
-                &mut self.nano_scratch, &mut self.ranked_work,
-            );
             self.mixed_pinyin_buf.clear();
-            if !self.ranked_work.is_empty() {
-                self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
-                return (&self.mixed_pinyin_buf, self.ranked_work.consumed[0]);
+            if self.japanese.is_empty() || reading.is_empty() || !reading.is_ascii() {
+                return (&self.mixed_pinyin_buf, 0);
+            }
+            let low = reading.to_ascii_lowercase();
+            let mut best: Option<(usize, usize, usize, i32)> = None;
+            for ji in 0..self.japanese.len() {
+                let r = self.japanese.reading(ji);
+                if r.len() < 3 || r.len() > low.len() {
+                    continue;
+                }
+                if let Some(s) = low.find(r) {
+                    let e = s + r.len();
+                    let left_ok = s == 0 || !crate::nano::segment::segment_pinyin_strict(&nano.tables, &low[..s], 1).is_empty();
+                    if left_ok {
+                        let w = self.japanese.weight[ji];
+                        if best.is_none_or(|b| (e, w) > (b.2, b.3)) {
+                            best = Some((ji, s, e, w));
+                        }
+                    }
+                }
+            }
+            if let Some((ji, s, e, _)) = best {
+                if s > 0 {
+                    crate::nano::decode_nano_into(
+                        &nano.model, &nano.tables, &low[..s], true, simplified, "", true, 8,
+                        &mut self.nano_scratch, &mut self.ranked_work,
+                    );
+                    if !self.ranked_work.is_empty() {
+                        self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+                    }
+                }
+                self.mixed_pinyin_buf.push_str(self.japanese.text(ji));
+                return (&self.mixed_pinyin_buf, e);
             }
             return (&self.mixed_pinyin_buf, 0);
         }
