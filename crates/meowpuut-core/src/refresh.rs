@@ -131,7 +131,7 @@ impl Session {
                     }
                 }
             }
-            crate::nano::decode_nano_into(
+            crate::nano::decode_nano_with_opts(
                 &nano.model,
                 &nano.tables,
                 &self.input,
@@ -139,10 +139,58 @@ impl Session {
                 self.hans,
                 &self.segment_context,
                 false,
+                false,
                 16,
                 &mut self.nano_scratch,
                 &mut self.ranked_work,
             );
+            if self.lexicon.pinyin
+                && !self.japanese.is_empty()
+                && (5..=MAX_INPUT).contains(&self.input.len())
+                && !has_exact_match(&self.lexicon, &self.input)
+            {
+                let only_fallback = self.ranked_work.is_empty()
+                    || (self.ranked_work.score_kind[0] == CandidateScoreKind::Fallback as u32
+                        && self.ranked_work.consumed[0] < self.input.len());
+                unfinished_japanese_prefix_into(
+                    &self.lexicon,
+                    &self.japanese,
+                    &self.input,
+                    self.hans,
+                    only_fallback,
+                    &mut self.scratch,
+                    &mut self.segments_work,
+                );
+                let mut position = if only_fallback { 0 } else { 2.min(self.ranked_work.len()) };
+                for i in 0..self.segments_work.len() {
+                    let (it_text, it_consumed) = (self.segments_work.text(i), self.segments_work.consumed[i]);
+                    if let Some(ex_idx) = (0..self.ranked_work.len())
+                        .find(|&r| same_selection(&self.ranked_work, r, it_text, it_consumed))
+                    {
+                        if ex_idx < position {
+                            continue;
+                        }
+                        let (t_off, t_len, cons, knd, sknd, scr) = remove_item_at(&mut self.ranked_work, ex_idx);
+                        self.ranked_work.text_offset.insert(position, t_off);
+                        self.ranked_work.text_len.insert(position, t_len);
+                        self.ranked_work.consumed.insert(position, cons);
+                        self.ranked_work.kind.insert(position, knd);
+                        self.ranked_work.score_kind.insert(position, sknd);
+                        self.ranked_work.score.insert(position, scr);
+                    } else {
+                        self.ranked_work.insert_at(
+                            position,
+                            it_text,
+                            it_consumed,
+                            CandidateKind::Partial as u32,
+                            CandidateScoreKind::None as u32,
+                            0.0,
+                        );
+                    }
+                    position += 1;
+                    self.ranked_work.truncate(CANDIDATE_LIMIT);
+                }
+            }
             self.candidates.clear();
             for i in 0..self.ranked_work.len() {
                 self.candidates.push(

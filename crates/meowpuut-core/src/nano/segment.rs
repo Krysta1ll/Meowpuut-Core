@@ -26,7 +26,12 @@ pub struct SegUnit {
 
 /// Top-K full-coverage syllable segmentations of continuous unsegmented Pinyin (handles `'` & tones `1..5`).
 /// Returns up to `max_paths` segmentations ordered by fewest syllables & exact syllable coverage.
-pub fn segment_pinyin_paths(tables: &NanoTables, raw: &str, max_paths: usize) -> Vec<Vec<SegUnit>> {
+pub fn segment_pinyin_paths(
+    tables: &NanoTables,
+    raw: &str,
+    max_paths: usize,
+    allow_ja: bool,
+) -> Vec<Vec<SegUnit>> {
     let bytes = raw.as_bytes();
     let n = bytes.len();
     if n == 0 {
@@ -102,7 +107,7 @@ pub fn segment_pinyin_paths(tables: &NanoTables, raw: &str, max_paths: usize) ->
                 continue; // Already handled by Pinyin syllable arc above
             }
             let is_en = tables.latin_by_key.contains_key(&low) || tables.en_words.contains_key(&low);
-            let is_ja = len >= 4 && tables.ja_entries.contains_key(&low);
+            let is_ja = allow_ja && len >= 4 && tables.ja_entries.contains_key(&low);
             if is_en || is_ja {
                 let is_latin = tables.latin_by_key.contains_key(&low);
                 // Guard against short generic English words (`gm`, `bad`, `man`) hijacking unfinished Chinese

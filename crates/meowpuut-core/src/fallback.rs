@@ -34,6 +34,9 @@ use crate::{CandidateKind, CandidateScoreKind};
 
 /// Returns `true` if `lexicon` has an exact whole-word match for `input`.
 pub fn has_exact_match(lexicon: &Lexicon, input: &str) -> bool {
+    if let Some(nano) = lexicon.nano() {
+        return crate::nano::has_exact_nano(&nano.tables, input, lexicon.pinyin);
+    }
     let reading = Reading::new(input, lexicon.pinyin);
     let (lo, hi) = lexicon.range(reading.sounds());
     for i in lo..hi {

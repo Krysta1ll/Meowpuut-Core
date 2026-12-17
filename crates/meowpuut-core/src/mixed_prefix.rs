@@ -62,20 +62,42 @@ pub fn unfinished_japanese_prefix_into(
             continue;
         }
         let cut = input.len() - tail;
-        decode_with_buffers(
-            lexicon,
-            &input[..cut],
-            hans,
-            true,
-            false,
-            true,
-            &mut scratch.lattice,
-            &mut scratch.step_paths,
-            &mut scratch.fallback_raw,
-            &mut scratch.fallback_order,
-            &mut scratch.fallback_out,
-            &mut scratch.aux_decoded,
-        );
+        if let Some(nano) = lexicon.nano() {
+            let sub = &input[..cut];
+            if !crate::nano::segment::segment_pinyin_strict(&nano.tables, sub, 1).is_empty() {
+                let mut nws = crate::nano::NanoScratch::new();
+                crate::nano::decode_nano_with_opts(
+                    &nano.model,
+                    &nano.tables,
+                    sub,
+                    true,
+                    hans,
+                    "",
+                    true,
+                    false,
+                    8,
+                    &mut nws,
+                    &mut scratch.aux_decoded,
+                );
+            } else {
+                scratch.aux_decoded.clear();
+            }
+        } else {
+            decode_with_buffers(
+                lexicon,
+                &input[..cut],
+                hans,
+                true,
+                false,
+                true,
+                &mut scratch.lattice,
+                &mut scratch.step_paths,
+                &mut scratch.fallback_raw,
+                &mut scratch.fallback_order,
+                &mut scratch.fallback_out,
+                &mut scratch.aux_decoded,
+            );
+        }
         for i in 0..scratch.aux_decoded.len() {
             let phrase = scratch.aux_decoded.text(i);
             if utf8_char_count(phrase) >= 2 {
@@ -177,22 +199,28 @@ pub fn mixed_pinyin_prefix_into(
                     return 0;
                 }
                 let prefix = &window[..end];
-                decode_with_buffers(
-                    lexicon,
-                    prefix,
-                    simplified,
-                    true,
-                    false,
-                    true,
-                    &mut scratch.lattice,
-                    &mut scratch.step_paths,
-                    &mut scratch.fallback_raw,
-                    &mut scratch.fallback_order,
-                    &mut scratch.fallback_out,
-                    &mut scratch.aux_decoded,
-                );
-                if !scratch.aux_decoded.is_empty() {
-                    continue;
+                if let Some(nano) = lexicon.nano() {
+                    if !crate::nano::segment::segment_pinyin_strict(&nano.tables, prefix, 1).is_empty() {
+                        continue;
+                    }
+                } else {
+                    decode_with_buffers(
+                        lexicon,
+                        prefix,
+                        simplified,
+                        true,
+                        false,
+                        true,
+                        &mut scratch.lattice,
+                        &mut scratch.step_paths,
+                        &mut scratch.fallback_raw,
+                        &mut scratch.fallback_order,
+                        &mut scratch.fallback_out,
+                        &mut scratch.aux_decoded,
+                    );
+                    if !scratch.aux_decoded.is_empty() {
+                        continue;
+                    }
                 }
                 mixed_pinyin_into(lexicon, japanese, prefix, simplified, scratch, out);
                 if !out.is_empty() {

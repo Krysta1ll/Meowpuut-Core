@@ -106,6 +106,53 @@ impl StackSpanCache {
             return self.entries[i];
         }
         let part = &input[start..end];
+        if let Some(nano) = lexicon.nano() {
+            let mut texts = Vec::new();
+            let mut weights = Vec::new();
+            crate::nano::lookup_exact_nano(
+                &nano.model,
+                &nano.tables,
+                part,
+                true,
+                simplified,
+                1,
+                &mut texts,
+                &mut weights,
+            );
+            if let (Some(txt), Some(&w)) = (texts.first(), weights.first()) {
+                if w >= 2000 && !txt.bytes().any(|b| b.is_ascii_alphabetic()) {
+                    return self.push_entry(key, txt, w);
+                }
+            }
+            if self.decodes < 16 {
+                let sp = crate::nano::segment::segment_pinyin_strict(&nano.tables, part, 1);
+                if !sp.is_empty() {
+                    self.decodes += 1;
+                    let mut nws = crate::nano::NanoScratch::new();
+                    crate::nano::decode_nano_with_opts(
+                        &nano.model,
+                        &nano.tables,
+                        part,
+                        true,
+                        simplified,
+                        "",
+                        true,
+                        false,
+                        8,
+                        &mut nws,
+                        &mut sc.aux_decoded,
+                    );
+                    if !sc.aux_decoded.is_empty()
+                        && sc.aux_decoded.consumed[0] == part.len()
+                        && !sc.aux_decoded.text(0).bytes().any(|b| b.is_ascii_alphabetic())
+                    {
+                        let w = if utf8_char_count(sc.aux_decoded.text(0)) >= 2 { 4500 } else { 2000 };
+                        return self.push_entry(key, sc.aux_decoded.text(0), w);
+                    }
+                }
+            }
+            return self.push_entry(key, "", 0);
+        }
         let parsed = Reading::new(part, true);
         let (lo, hi) = lexicon.range(parsed.sounds());
         for i in lo..hi {

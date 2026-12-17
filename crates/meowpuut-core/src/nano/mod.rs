@@ -13,7 +13,10 @@ use std::sync::{Arc, OnceLock};
 
 use meowpuut_nano_kernels::NanoModel;
 
-pub use decode::{decode_nano_into, predict_next_nano, NanoScratch};
+pub use decode::{
+    decode_nano_into, decode_nano_with_opts, has_exact_nano, lookup_exact_nano, predict_next_nano,
+    NanoScratch,
+};
 pub use nine_key::{decode_nine_key_nano, NanoNineKeyIndex};
 pub use tables::{NanoTables, MAGIC_BASE};
 

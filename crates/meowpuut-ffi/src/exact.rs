@@ -51,29 +51,21 @@ pub unsafe extern "C" fn mpn_lookup_exact(
     s.exact_texts.clear();
     s.exact_weights.clear();
     if let Some(nano) = s.lexicon.nano() {
-        let mut ws = meowpuut_core::nano::NanoScratch::new();
-        let mut out = meowpuut_core::workspace::DecodeOutputSoA::with_capacity(cap.min(64));
-        meowpuut_core::nano::decode_nano_into(
+        let mut texts = Vec::new();
+        let mut weights = Vec::new();
+        meowpuut_core::nano::lookup_exact_nano(
             &nano.model,
             &nano.tables,
             raw,
             s.lexicon.pinyin,
             simp,
-            "",
-            true,
-            12,
-            &mut ws,
-            &mut out,
+            cap,
+            &mut texts,
+            &mut weights,
         );
-        for i in 0..out.len().min(cap) {
-            if out.consumed[i] == raw.len() {
-                let txt = out.text(i);
-                if !txt.is_empty() && !txt.is_ascii() {
-                    s.exact_texts.push(txt);
-                    let w = (5000.0 + out.score[i] * 250.0).clamp(100.0, 9999.0) as i32;
-                    s.exact_weights.push(w);
-                }
-            }
+        for (txt, w) in texts.into_iter().zip(weights.into_iter()) {
+            s.exact_texts.push(&txt);
+            s.exact_weights.push(w);
         }
         return s.exact_texts.len();
     }
