@@ -1,34 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p .build
+OUT="${1:-.build/lexicon}"
+mkdir -p .build "$OUT"
 converter="$(mktemp -d "$PWD/.build/converter.XXXXXX")"
-trap 'rm -rf "$converter"' EXIT
+stage="$(mktemp -d "$PWD/.build/stage.XXXXXX")"
+trap 'rm -rf "$converter" "$stage"' EXIT
+
 swiftc scripts/ConvertScript.swift -o "$converter/convert-script"
-python3 scripts/compile-native-lexicon.py "${1:-.build/lexicon}" "$converter/convert-script"
+# Compile source TSVs / Japanese / Emoji / Zhuyin metadata into an ephemeral staging dir,
+# then emit ONLY the slim MeowNano-Universal runtime bundle (~12.4 MiB vs 132+ MiB legacy!).
+python3 scripts/compile-native-lexicon.py "$stage" "$converter/convert-script"
+
+# Pack unified MEOWNANO-BASE-1 (`mimo_base.bin`, ~8.07 MB: INT4 neural core + MEOWTAB-V3 + Hot-Delta).
+# Replaces legacy mimo_base.bin (91M), mimo_pairs.bin (18M), mimo_trigrams.bin (4.2M),
+# mimo_nlm.bin (5.2M), and mimo_assoc.bin (6.0M)!
+python3 scripts/pack_meownano_base.py --lexicon-src "$stage" --out "$OUT/mimo_base.bin"
+
+# Copy runtime companion artifacts (excluding legacy 91M/18M/42M/21M tables!)
+for f in mimo_jp.bin associations.json native-japanese.json native-japanese.tsv language-evidence.sqlite; do
+  [ -f "$stage/$f" ] && cp "$stage/$f" "$OUT/$f"
+done
+# Drop redundant 63 MB `lexicon` table from language-evidence.sqlite (`mpn_lookup_exact` reads mimo_base.bin directly).
+if [ -f "$OUT/language-evidence.sqlite" ] && command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 "$OUT/language-evidence.sqlite" "DROP TABLE IF EXISTS lexicon; VACUUM;"
+fi
 # The syllables the lexicon is read with, for the dynamic Zhuyin layout of the keyboards.
-python3 -I scripts/zhuyin_syllables.py "${1:-.build/lexicon}/native-zhuyin.tsv" "${1:-.build/lexicon}/zhuyin-syllables.tsv"
-python3 -I scripts/mimo_en_binary.py "${1:-.build/lexicon}/mimo_en.bin"
-# What may follow a committed Japanese word (DataSources/mimo-jp-next; crates/meowpuut-core/src/japanese_next.rs).
-python3 -I scripts/mimo_jp_next.py pack "${1:-.build/lexicon}/mimo_jp_next.bin"
-python3 scripts/copy-lexicon-notices.py "${1:-.build/lexicon}/Licenses"
+python3 -I scripts/zhuyin_syllables.py "$stage/native-zhuyin.tsv" "$OUT/zhuyin-syllables.tsv"
+# Slim standalone English lexicon (`mimo_en.bin`, 1.20 MB: 30k words + 40k pairs).
+python3 -I scripts/mimo_en_binary.py "$OUT/mimo_en.bin"
+# Japanese next-word politeness table (`mimo_jp_next.bin`, 1.4 MB; zero Japanese regression).
+python3 -I scripts/mimo_jp_next.py pack "$OUT/mimo_jp_next.bin"
+python3 scripts/copy-lexicon-notices.py "$OUT/Licenses"
 # The never-volunteer list as the clients read it (hashes, no readable text; Sources/NeverVolunteer.swift).
-python3 scripts/blocked_terms.py --client "${1:-.build/lexicon}/never-volunteer.txt"
-if [ -f DataSources/mimo-trigrams/trigram_bridge.tsv.xz ] && [ -f DataSources/mimo-trigrams/skip1_bigram.tsv.xz ]; then
-  python3 scripts/mimo_trigrams.py pack \
-    --lexicon-dir "${1:-.build/lexicon}" \
-    --trigrams DataSources/mimo-trigrams/trigram_bridge.tsv.xz \
-    --skip1 DataSources/mimo-trigrams/skip1_bigram.tsv.xz \
-    --tri-weight 0.00 --skip-weight 0.25 \
-    --out "${1:-.build/lexicon}/mimo_trigrams.bin"
-fi
-if [ -f scripts/mimo_assoc.py ] && [ -d DataSources/mimo-everyday ]; then
-  python3 scripts/mimo_assoc.py build \
-    --lexicon-dir "${1:-.build/lexicon}" \
-    --corpus-dirs DataSources/mimo-everyday \
-    --out "${1:-.build/lexicon}/mimo_assoc.bin"
-fi
-if [ -f DataSources/mimo-nlm/mimo_nlm.bin.xz ]; then
-  python3 -c "import lzma, pathlib, sys; pathlib.Path(sys.argv[2]).write_bytes(lzma.decompress(pathlib.Path(sys.argv[1]).read_bytes()))" \
-    DataSources/mimo-nlm/mimo_nlm.bin.xz "${1:-.build/lexicon}/mimo_nlm.bin"
-fi
+python3 scripts/blocked_terms.py --client "$OUT/never-volunteer.txt"
+# Remove any stale legacy binaries if rebuilding into an existing directory.
+rm -f "$OUT/mimo_pairs.bin" "$OUT/mimo_trigrams.bin" "$OUT/mimo_nlm.bin" "$OUT/mimo_assoc.bin" \
+      "$OUT/native-pinyin.tsv" "$OUT/native-zhuyin.tsv"

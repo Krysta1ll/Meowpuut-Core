@@ -218,6 +218,9 @@ pub unsafe extern "C" fn mpn_lexicon_attach_pairs(
     // SAFETY: caller upholds the pointer/lifetime contract documented above.
     unsafe {
         attach_lexicon_table(lexicon, data, size, release, context, false, |lex, bytes, owner| {
+            if lex.nano().is_some() {
+                return true; // MeowNano subsumes legacy pairs; release runs cleanly on drop
+            }
             let Some(pairs) = Pairs::in_place(bytes, &lex.index().word_ids, Some(owner)) else {
                 return false;
             };
@@ -245,6 +248,9 @@ pub unsafe extern "C" fn mpn_lexicon_attach_trigrams(
     // SAFETY: caller upholds the pointer/lifetime contract documented above.
     unsafe {
         attach_lexicon_table(lexicon, data, size, release, context, false, |lex, bytes, owner| {
+            if lex.nano().is_some() {
+                return true; // MeowNano subsumes legacy trigrams
+            }
             let Some(trigrams) = Trigrams::in_place(bytes, &lex.index().word_ids, Some(owner)) else {
                 return false;
             };
@@ -272,6 +278,12 @@ pub unsafe extern "C" fn mpn_lexicon_attach_nlm(
     // SAFETY: caller upholds the pointer/lifetime contract documented above.
     unsafe {
         attach_lexicon_table(lexicon, data, size, release, context, false, |lex, bytes, owner| {
+            if lex.nano().is_some() {
+                if bytes.starts_with(b"MEOWDLTA-V1\0") {
+                    return lex.attach_hot_delta(bytes);
+                }
+                return true; // MeowNano already includes INT4 neural core
+            }
             let Some(nlm) = Nlm::in_place(bytes, Some(owner)) else {
                 return false;
             };
@@ -299,11 +311,35 @@ pub unsafe extern "C" fn mpn_lexicon_attach_assoc(
     // SAFETY: caller upholds the pointer/lifetime contract documented above.
     unsafe {
         attach_lexicon_table(lexicon, data, size, release, context, false, |lex, bytes, owner| {
+            if lex.nano().is_some() {
+                return true; // MeowNano neural core + Emoji triggers subsume 6 MB static assoc
+            }
             let Some(assoc) = Assoc::in_place(bytes, Some(owner)) else {
                 return false;
             };
             lex.set_assoc(assoc);
             true
+        })
+    }
+}
+
+/// Stacks a weekly `MEOWDLTA-V1` Hot-Delta or on-device User-PREJT layer onto a `MeowNano` lexicon.
+///
+/// # Safety
+/// As `mpn_lexicon_attach_pairs`.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn mpn_lexicon_attach_hot_delta(
+    lexicon: *mut MPNLexicon,
+    data: *const c_char,
+    size: usize,
+    release: MPNReleaseFn,
+    context: *mut c_void,
+) -> c_int {
+    // SAFETY: forwarded caller contract.
+    unsafe {
+        attach_lexicon_table(lexicon, data, size, release, context, false, |lex, bytes, _owner| {
+            lex.attach_hot_delta(bytes)
         })
     }
 }

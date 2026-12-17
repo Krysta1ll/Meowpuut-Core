@@ -59,7 +59,7 @@ impl Session {
             return false;
         }
         let ch = key as u8;
-        if self.nine_key.is_some() {
+        if self.is_nine_key() {
             if ch == b' ' && !self.input.is_empty() {
                 // #59: never silently auto-commit unmatched 9-key digits on Space;
                 // explicit raw fallback stays gated on Enter (0xff0d) / commit().

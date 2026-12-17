@@ -1020,8 +1020,10 @@ fn remove(key: &[u8], i: usize, out: &mut [u8; LONGEST]) -> usize {
 
 // ---------------------------------------------------------------- packing
 
-/// Rows kept by default (the iOS budget of the spec).
-pub const PACK_LIMIT: usize = 50_000;
+/// Rows kept by default (slim mobile+desktop budget: ~1.20 MB `mimo_en.bin`).
+pub const PACK_LIMIT: usize = 30_000;
+/// Top word-pairs kept by default when packing `mimo_en.bin` (`0` = keep all).
+pub const PACK_MAX_PAIRS: usize = 40_000;
 const COMMON: usize = 30_000;
 const PREDICT: usize = 8;
 
@@ -1051,9 +1053,16 @@ fn rows_of(tsv: &str) -> impl Iterator<Item = Vec<&str>> {
 }
 
 /// Writes the MIMO-EN-1 image of `english` (english.tsv) and `pairs`
-/// (pairs.tsv) with at most `limit` rows, byte for byte as
-/// `scripts/mimo_en_binary.py` does. `None` for a malformed file.
+/// (pairs.tsv) with at most `limit` rows (and `PACK_MAX_PAIRS` top pairs when
+/// `limit == PACK_LIMIT`), byte for byte as `scripts/mimo_en_binary.py` does.
+/// `None` for a malformed file.
 pub fn pack(english: &str, pairs: &str, limit: usize) -> Option<Vec<u8>> {
+    let max_pairs = if limit == PACK_LIMIT { PACK_MAX_PAIRS } else { 0 };
+    pack_with_max_pairs(english, pairs, limit, max_pairs)
+}
+
+/// Same as [`pack`], with an explicit pair budget (`0` keeps all pairs).
+pub fn pack_with_max_pairs(english: &str, pairs: &str, limit: usize, max_pairs: usize) -> Option<Vec<u8>> {
     use std::collections::HashMap;
     struct Row<'a> {
         key: &'a str,
@@ -1116,8 +1125,16 @@ pub fn pack(english: &str, pairs: &str, limit: usize) -> Option<Vec<u8>> {
         .collect::<Option<_>>()?;
     let start_total: u64 = pairs.iter().filter(|p| p.0 == "<s>").map(|p| p.2).sum();
     let end_total: u64 = pairs.iter().filter(|p| p.1 == "</s>").map(|p| p.2).sum();
+    let kept_pairs: Vec<(&str, &str, u64)> = if max_pairs > 0 && pairs.len() > max_pairs {
+        let mut sorted = pairs;
+        sorted.sort_by(|a, b| b.2.cmp(&a.2));
+        sorted.truncate(max_pairs);
+        sorted
+    } else {
+        pairs
+    };
     let mut followers: Vec<Vec<(usize, u64)>> = vec![Vec::new(); n + 2];
-    for &(left, right, count) in &pairs {
+    for &(left, right, count) in &kept_pairs {
         let a = if left == "<s>" { Some(0) } else { row_of.get(left).map(|r| r + 2) };
         let b = if right == "</s>" { Some(1) } else { row_of.get(right).map(|r| r + 2) };
         if let (Some(a), Some(b)) = (a, b) {

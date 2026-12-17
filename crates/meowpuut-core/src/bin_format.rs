@@ -475,21 +475,23 @@ impl Lexicon {
         out
     }
 
-    /// Loads the Pinyin or Zhuyin lexicon from a `MIMO-BASE-1` container,
-    /// copying what it reads to the heap; `base_bytes` may be freed afterwards.
-    /// A version 2 index section is copied as is, a version 1 file gets its
-    /// index built.
+    /// Loads the Pinyin or Zhuyin lexicon from a `MEOWNANO-BASE-1` (preferred) or legacy `MIMO-BASE-1` container.
     pub fn load_from_base(base_bytes: &[u8], pinyin: bool) -> Option<Self> {
+        if crate::nano::NanoEngine::is_nano_base(base_bytes) {
+            let engine = crate::nano::NanoEngine::from_base_bytes(base_bytes)?;
+            return Some(Self::from_nano(engine, pinyin, None));
+        }
         let (tables, index) = parse_base(base_bytes, pinyin, &Source { bytes: &copied, text: &copied_text }, false)?;
         assemble(tables, index, None)
     }
 
-    /// Loads the Pinyin or Zhuyin lexicon from a `MIMO-BASE-1` container
-    /// without copying it: columns and index are read from `base_bytes`.
-    /// `owner` is kept until the last clone of the lexicon is dropped; use it
-    /// to unmap or free the bytes. With a version 1 file only the index is
-    /// built on the heap (about 6 MiB for the shipped lexicon).
+    /// Loads the Pinyin or Zhuyin lexicon from a `MEOWNANO-BASE-1` (preferred) or legacy `MIMO-BASE-1` container
+    /// without copying when mapped in place.
     pub fn from_base_in_place(base_bytes: &'static [u8], pinyin: bool, owner: Option<ImageOwner>) -> Option<Self> {
+        if crate::nano::NanoEngine::is_nano_base(base_bytes) {
+            let engine = crate::nano::NanoEngine::from_base_bytes(base_bytes)?;
+            return Some(Self::from_nano(engine, pinyin, owner));
+        }
         let (tables, index) = parse_base(base_bytes, pinyin, &Source { bytes: &Bytes::mapped, text: &Text::mapped }, true)?;
         assemble(tables, index, owner)
     }

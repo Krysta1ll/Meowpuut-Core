@@ -46,6 +46,7 @@ pub mod lexicon;
 pub mod merge;
 pub mod mixed;
 pub mod mixed_prefix;
+pub mod nano;
 pub mod nine_key;
 pub mod nlm;
 pub mod nlm_kernels;

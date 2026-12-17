@@ -286,6 +286,9 @@ dependencies = [
 [[package]]
 name = "meowpuut-core"
 version = "0.8.0"
+dependencies = [
+ "meowpuut-nano-kernels",
+]
 
 [[package]]
 name = "meowpuut-ffi"
@@ -314,6 +317,10 @@ version = "0.8.0"
 dependencies = [
  "meowpuut-core",
 ]
+
+[[package]]
+name = "meowpuut-nano-kernels"
+version = "0.8.0"
 
 [[package]]
 name = "meowpuut-pets"

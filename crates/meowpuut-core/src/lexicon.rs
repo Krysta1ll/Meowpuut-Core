@@ -77,6 +77,8 @@ pub struct Lexicon {
     no_suggest: NoSuggest,
     /// Shared immutable nine-key lookup tables, built lazily on first nine-key session.
     nine_key_base: Arc<OnceLock<crate::nine_key::NineKeyBaseIndex>>,
+    /// Unified `MeowNano-Universal` neural IME engine (`MEOWNANO-BASE-1`, replaces 124 MB static tables).
+    pub(crate) nano: Option<Arc<crate::nano::NanoEngine>>,
     /// Keeps in-place bytes alive; `None` when everything is owned.
     owner: Option<ImageOwner>,
 }
@@ -585,10 +587,47 @@ impl Lexicon {
             zhuyin_syllables: [0; 37],
             no_suggest,
             nine_key_base: Arc::new(OnceLock::new()),
+            nano: None,
             owner,
         };
         lex.zhuyin_syllables = crate::abbrev::syllable_table(&lex);
         Some(lex)
+    }
+
+    /// Constructs a `Lexicon` backed by the unified `MeowNano-Universal` engine (`MEOWNANO-BASE-1`).
+    pub fn from_nano(engine: crate::nano::NanoEngine, pinyin: bool, owner: Option<ImageOwner>) -> Self {
+        Self {
+            storage: Text::mapped(""),
+            words: WordTableSoA::default(),
+            buckets: BucketTableSoA::default(),
+            context: ContextTableSoA::default(),
+            index: LexiconIndex::default(),
+            longest: 16,
+            pinyin,
+            pairs: None,
+            trigrams: None,
+            nlm: None,
+            assoc: None,
+            english: None,
+            zhuyin_syllables: [0; 37],
+            no_suggest: NoSuggest::default(),
+            nine_key_base: Arc::new(OnceLock::new()),
+            nano: Some(Arc::new(engine)),
+            owner,
+        }
+    }
+
+    /// Returns the active `MeowNano-Universal` engine when loaded from `MEOWNANO-BASE-1`.
+    #[inline]
+    pub fn nano(&self) -> Option<&crate::nano::NanoEngine> {
+        self.nano.as_deref()
+    }
+
+    /// Stacks a weekly `MEOWDLTA-V1` Hot-Delta or on-device User-PREJT overlay onto `MeowNano`.
+    pub fn attach_hot_delta(&mut self, bytes: &[u8]) -> bool {
+        let Some(arc) = self.nano.as_mut() else { return false };
+        let Some(eng) = Arc::get_mut(arc) else { return false };
+        eng.attach_hot_delta(bytes)
     }
 
     /// Lazily builds and shares the immutable nine-key lookup tables across all nine-key sessions.
@@ -742,6 +781,7 @@ impl Lexicon {
             + self.nlm.as_ref().map_or(0, Nlm::heap_bytes)
             + self.assoc.as_ref().map_or(0, Assoc::heap_bytes)
             + self.english.as_ref().map_or(0, crate::english::English::heap_bytes)
+            + self.nano.as_ref().map_or(0, |n| n.mem_bytes())
     }
 
     /// The never-volunteer index (built at load; its heap is not in `heap_bytes`).
@@ -758,6 +798,9 @@ impl Lexicon {
 
     /// Whether `text` is a word of the never-volunteer list (`FLAG_NO_SUGGEST`), in either script.
     pub fn is_no_suggest_text(&self, text: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            return nano.tables.no_suggest.is_no_suggest_text(text);
+        }
         self.no_suggest_rows(text).next().is_some()
     }
 
@@ -782,6 +825,9 @@ impl Lexicon {
     /// word, unless the same symbols also read as fewer syllables (ㄕㄨㄟˇ is 水
     /// as well as ㄕㄨㄟˇ for 市委): then every syllable but the last needs its tone.
     pub fn spells_no_suggest(&self, input: &str, text: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            return nano.tables.no_suggest.spells_exact(input, text);
+        }
         let reading = Reading::new(input, self.pinyin);
         self.no_suggest_rows(text).any(|row| {
             let wr = self.words.reading(&self.storage, row as usize).as_bytes();
@@ -857,6 +903,9 @@ impl Lexicon {
     /// whole-word-only one) whose letters the input does not have (a word
     /// typed by its initials or with a typo inside a longer reading).
     pub fn volunteers(&self, input: &str, text: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            return nano.tables.no_suggest.mentions_no_suggest(text) && !nano.tables.no_suggest.spells_exact(input, text);
+        }
         if self.no_suggest.rows.is_empty() {
             return false;
         }
@@ -902,6 +951,9 @@ impl Lexicon {
     /// characters or more that counts inside other text (for corrections,
     /// which are never the typed spelling).
     pub fn mentions_no_suggest(&self, text: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            return nano.tables.no_suggest.mentions_no_suggest(text);
+        }
         !self.no_suggest.rows.is_empty() && self.each_part(text, |part| self.inside_spelled(part, &|_| false).is_some())
     }
 
@@ -911,6 +963,13 @@ impl Lexicon {
     /// and the rest of the word) is one
     /// that counts inside other text.
     pub fn completes_no_suggest(&self, left: &str, right: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            if right.is_empty() { return false; }
+            if nano.tables.no_suggest.is_no_suggest_text(right) { return true; }
+            let tail: String = left.chars().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
+            let joined = format!("{tail}{right}");
+            return nano.tables.no_suggest.mentions_no_suggest(&joined);
+        }
         if self.no_suggest.rows.is_empty() || right.is_empty() {
             return false;
         }
@@ -1114,5 +1173,10 @@ impl Lexicon {
         let mut out = String::with_capacity(16);
         self.traditionalize_into(value, tail, &mut out);
         out
+    }
+
+    #[inline]
+    pub fn is_nano(&self) -> bool {
+        self.nano.is_some()
     }
 }

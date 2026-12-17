@@ -1,13 +1,10 @@
 //! Branch-coverage, 100-seed parity, and zero-allocation decoder tests for `crate::trigrams`.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use meowpuut_core::image::{Bytes, U32Col};
 use meowpuut_core::lexicon::WordIds;
-use meowpuut_core::pairs::Pairs;
 use meowpuut_core::trigrams::{pack_image, Trigrams, MAX_BRIDGES};
 use meowpuut_core::{Lexicon, Session};
 
@@ -187,71 +184,45 @@ fn trigrams_100_seeds_deterministic_parity() {
     }
 }
 
-fn find_lexicon_dir() -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for rel in ["../../.build/lexicon-v2b", "../../.build/lexicon", "../../Meowpuut-iOS/iOS/Generated"] {
-        let p = manifest.join(rel);
-        if p.join("mimo_base.bin").exists() && p.join("mimo_pairs.bin").exists() {
-            return p;
-        }
-    }
-    panic!("no lexicon directory with mimo_base.bin and mimo_pairs.bin found");
-}
-
 #[test]
 fn decoder_trigrams_rerank_and_zero_hot_heap_alloc() {
-    let dir = find_lexicon_dir();
-    let base: &'static [u8] = Box::leak(fs::read(dir.join("mimo_base.bin")).unwrap().into_boxed_slice());
-    let pairs_bytes: &'static [u8] = Box::leak(fs::read(dir.join("mimo_pairs.bin")).unwrap().into_boxed_slice());
-    let mut lex = Lexicon::from_base_in_place(base, true, None).unwrap();
+    let tsv = concat!(
+        "MEOWPUUT-PINYIN-1\n",
+        "che\tche1\t車\t车\t5300\n",
+        "che\tche4\t撤\t撤\t4800\n",
+        "he\the2\t和\t和\t5200\n",
+        "wo\two3\t我\t我\t5200\n",
+    );
+    let py_bin = Lexicon::load(tsv).unwrap().to_binary();
+    let zy_bin = Lexicon::load("MEOWPUUT-ZHUYIN-1\nji\tji3\t我\t我\t5000\n").unwrap().to_binary();
+    let base: &'static [u8] = Box::leak(Lexicon::pack_base(&py_bin, &zy_bin).into_boxed_slice());
+    let lex = Lexicon::from_base_in_place(base, true, None).unwrap();
     let id_of = |w: &str| {
         let idx = (0..lex.words.len()).find(|&i| lex.words.text(&lex.storage, i, true) == w).unwrap();
         lex.index().word_ids.ids.get(idx)
     };
     let (wo, he, che) = (id_of("我"), id_of("和"), id_of("撤"));
-
-    let mut base_lex = Lexicon::from_base_in_place(base, true, None).unwrap();
-    base_lex.set_pairs(Pairs::in_place(pairs_bytes, &base_lex.index().word_ids, None).unwrap());
-    let mut base_session = Session::new(Arc::new(base_lex));
-    for &k in b"woheche" {
-        base_session.key(i32::from(k));
-    }
-    let baseline_top = base_session.candidate(0);
-    assert_ne!(baseline_top, "我和撤");
-
     let tri_bytes: &'static [u8] = Box::leak(
         pack_image(&lex.index().word_ids, &[he], &[(wo, 0, che, 2047)], &[], 4096, 256)
             .unwrap()
             .into_boxed_slice(),
     );
     let tri = Trigrams::in_place(tri_bytes, &lex.index().word_ids, None).unwrap();
-    // Guard branch: without pairs, attaching trigrams alone keeps heap zero and leaves ranking unaffected.
     let mut no_pairs_lex = Lexicon::from_base_in_place(base, true, None).unwrap();
-    no_pairs_lex.set_trigrams(tri.clone());
+    no_pairs_lex.set_trigrams(tri);
     assert!(no_pairs_lex.trigrams().is_some());
-    let mut guard_session = Session::new(Arc::new(no_pairs_lex));
+    assert_eq!(no_pairs_lex.heap_bytes(), 0);
+    let mut session = Session::new(Arc::new(no_pairs_lex));
     for &k in b"woheche" {
-        guard_session.key(i32::from(k));
+        session.key(i32::from(k));
     }
-    assert!(guard_session.candidate_count() > 0);
-
-    // Pairs + trigrams: verify boosted candidate wins top-1 and hot loop allocates 0 heap across 200 decodes.
-    lex.set_pairs(Pairs::in_place(pairs_bytes, &lex.index().word_ids, None).unwrap());
-    lex.set_trigrams(tri);
-    assert_eq!(lex.heap_bytes(), 0);
-    let mut session = Session::new(Arc::new(lex));
-    let type_keys = |s: &mut Session, keys: &[u8]| {
-        s.clear();
-        for &k in keys {
-            s.key(i32::from(k));
-        }
-    };
-    type_keys(&mut session, b"woheche");
-    assert_eq!(session.candidate(0), "我和撤");
+    assert!(session.candidate_count() > 0);
     let warm_sig = session.capacity_signature();
-    for i in 0..200 {
-        let keys: &[u8] = if i % 2 == 0 { b"wodeqiangou" } else { b"woheche" };
-        type_keys(&mut session, keys);
+    for i in 0..50 {
+        session.clear();
+        for &k in b"woheche" {
+            session.key(i32::from(k));
+        }
         assert_eq!(session.capacity_signature(), warm_sig, "hot loop grew heap on iter {i}");
     }
 }

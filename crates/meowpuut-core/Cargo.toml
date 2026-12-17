@@ -5,5 +5,8 @@ edition.workspace = true
 license.workspace = true
 description = "SoA zero-allocation hot-loop decoding engine for Meowpuut input method"
 
+[dependencies]
+meowpuut-nano-kernels = { path = "../meowpuut-nano-kernels" }
+
 [lints]
 workspace = true

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/meowpuut-activity",
     "crates/meowpuut-core",
+    "crates/meowpuut-nano-kernels",
     "crates/meowpuut-lexicon",
     "crates/meowpuut-client",
     "crates/meowpuut-ffi",

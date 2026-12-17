@@ -103,6 +103,60 @@ impl Session {
     pub fn refresh(&mut self) {
         self.complete_memo = 0;
         self.preedit.clear();
+
+        // Unified `MeowNano-Universal` fast path (`MEOWNANO-BASE-1`): replaces 124 MB legacy static tables!
+        if let Some(nano) = self.lexicon.nano() {
+            if self.nano_nine_key {
+                self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
+                crate::nano::decode_nine_key_nano(
+                    &nano.model,
+                    &nano.tables,
+                    nano.nine_key(),
+                    self.lexicon.english(),
+                    self.input.as_bytes(),
+                    self.hans,
+                    &mut self.nano_scratch,
+                    &mut self.candidates,
+                    &mut self.preedit,
+                );
+                self.page = 0;
+                return;
+            }
+            if self.lexicon.pinyin {
+                self.preedit.push_str(&self.input);
+            } else {
+                for &b in self.input.as_bytes() {
+                    if let Some(sym) = zhuyin_symbol_for_key(b) {
+                        self.preedit.push_str(sym);
+                    }
+                }
+            }
+            crate::nano::decode_nano_into(
+                &nano.model,
+                &nano.tables,
+                &self.input,
+                self.lexicon.pinyin,
+                self.hans,
+                &self.segment_context,
+                false,
+                16,
+                &mut self.nano_scratch,
+                &mut self.ranked_work,
+            );
+            self.candidates.clear();
+            for i in 0..self.ranked_work.len() {
+                self.candidates.push(
+                    self.ranked_work.text(i),
+                    self.ranked_work.consumed[i],
+                    self.ranked_work.kind[i],
+                    self.ranked_work.score_kind[i],
+                    self.ranked_work.score[i],
+                );
+            }
+            self.page = 0;
+            return;
+        }
+
         if self.nine_key.is_some() {
             self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
             if let Some(state) = &mut self.nine_key {

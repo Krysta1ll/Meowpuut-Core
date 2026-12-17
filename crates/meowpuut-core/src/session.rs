@@ -47,6 +47,8 @@ use crate::CandidateInfo;
 pub struct Session {
     pub(crate) lexicon: Arc<Lexicon>,
     pub(crate) nine_key: Option<NineKeyState>,
+    pub(crate) nano_nine_key: bool,
+    pub(crate) nano_scratch: crate::nano::NanoScratch,
     pub(crate) input: String,
     pub(crate) preedit: String,
     pub(crate) committed: String,
@@ -81,6 +83,8 @@ impl Session {
         Self {
             lexicon,
             nine_key: None,
+            nano_nine_key: false,
+            nano_scratch: crate::nano::NanoScratch::new(),
             input: String::with_capacity(MAX_INPUT + 8),
             preedit: String::with_capacity(MAX_INPUT * 3 + 8),
             committed: String::with_capacity(MAX_INPUT * 3 + 8),
@@ -113,10 +117,13 @@ impl Session {
         if !lexicon.pinyin {
             return None;
         }
-        let state = NineKeyState::new(&lexicon);
+        let is_nano = lexicon.nano().is_some();
+        let nine_key = if is_nano { None } else { Some(NineKeyState::new(&lexicon)) };
         Some(Self {
             lexicon,
-            nine_key: Some(state),
+            nine_key,
+            nano_nine_key: is_nano,
+            nano_scratch: crate::nano::NanoScratch::new(),
             input: String::with_capacity(MAX_INPUT + 8),
             preedit: String::with_capacity(MAX_INPUT * 3 + 8),
             committed: String::with_capacity(MAX_INPUT * 3 + 8),
@@ -143,6 +150,11 @@ impl Session {
         })
     }
 
+    #[inline]
+    pub(crate) fn is_nine_key(&self) -> bool {
+        self.nine_key.is_some() || self.nano_nine_key
+    }
+
     /// Returns a combined capacity signature of internal SoA buffers for zero-allocation testing.
     pub fn capacity_signature(&self) -> usize {
         self.input.capacity()
@@ -157,6 +169,11 @@ impl Session {
 
     /// Fills `out` with up to 32 valid Pinyin syllables matching the first unlocked nine-key span.
     pub fn nine_key_syllables<'a>(&'a self, out: &mut [&'a str; 32]) -> usize {
+        if self.nano_nine_key {
+            if let Some(nano) = self.lexicon.nano() {
+                return nano.nine_key().leading_syllables(self.input.as_bytes(), out);
+            }
+        }
         match &self.nine_key {
             Some(state) => leading_syllables_into(&state.index, &self.lexicon, self.input.as_bytes(), out),
             None => 0,
@@ -187,7 +204,7 @@ impl Session {
     /// Writes uncommitted input as user-visible text without heap allocation once warm.
     pub fn input_text_into(&self, out: &mut String) {
         out.clear();
-        if self.nine_key.is_some() {
+        if self.is_nine_key() {
             out.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
         } else if self.lexicon.pinyin {
             out.push_str(&self.input);
@@ -282,6 +299,17 @@ impl Session {
 
     /// Decodes a mixed Chinese-Pinyin + Japanese-Romaji reading.
     pub fn mixed_pinyin(&mut self, reading: &str, simplified: bool) -> &str {
+        if let Some(nano) = self.lexicon.nano() {
+            crate::nano::decode_nano_into(
+                &nano.model, &nano.tables, reading, true, simplified, "", false, 12,
+                &mut self.nano_scratch, &mut self.ranked_work,
+            );
+            self.mixed_pinyin_buf.clear();
+            if !self.ranked_work.is_empty() {
+                self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+            }
+            return &self.mixed_pinyin_buf;
+        }
         mixed_pinyin_into(
             &self.lexicon, &self.japanese, reading, simplified, &mut self.scratch, &mut self.mixed_pinyin_buf,
         );
@@ -290,6 +318,18 @@ impl Session {
 
     /// Decodes a leading mixed Chinese-Pinyin + Japanese-Romaji prefix and returns `(text, consumed)`.
     pub fn mixed_pinyin_prefix(&mut self, reading: &str, simplified: bool) -> (&str, usize) {
+        if let Some(nano) = self.lexicon.nano() {
+            crate::nano::decode_nano_into(
+                &nano.model, &nano.tables, reading, true, simplified, "", false, 12,
+                &mut self.nano_scratch, &mut self.ranked_work,
+            );
+            self.mixed_pinyin_buf.clear();
+            if !self.ranked_work.is_empty() {
+                self.mixed_pinyin_buf.push_str(self.ranked_work.text(0));
+                return (&self.mixed_pinyin_buf, self.ranked_work.consumed[0]);
+            }
+            return (&self.mixed_pinyin_buf, 0);
+        }
         let consumed = mixed_pinyin_prefix_into(
             &self.lexicon, &self.japanese, reading, simplified, &mut self.scratch, &mut self.mixed_pinyin_buf,
         );
@@ -307,7 +347,7 @@ impl Session {
     }
 
     pub(crate) fn append_literal_input(&mut self) {
-        if self.nine_key.is_some() {
+        if self.is_nine_key() {
             self.committed.extend(
                 self.input
                     .bytes()
@@ -334,12 +374,18 @@ impl Session {
         };
         self.tmp_remaining.clear();
         self.tmp_remaining.push_str(&self.input[consumed..]);
-        self.lexicon.traditionalize_into(&self.tmp_text, true, &mut self.tmp_trad);
-        self.tmp_combined.clear();
-        if !self.tmp_trad.is_empty() {
-            self.tmp_combined.push_str(&self.segment_context);
-            self.tmp_combined.push_str(&self.tmp_trad);
-            self.lexicon.traditionalize_into(&self.tmp_combined, true, &mut self.tmp_trad);
+        if self.lexicon.nano().is_some() {
+            self.tmp_trad.clear();
+            self.tmp_trad.push_str(&self.segment_context);
+            self.tmp_trad.push_str(&self.tmp_text);
+        } else {
+            self.lexicon.traditionalize_into(&self.tmp_text, true, &mut self.tmp_trad);
+            self.tmp_combined.clear();
+            if !self.tmp_trad.is_empty() {
+                self.tmp_combined.push_str(&self.segment_context);
+                self.tmp_combined.push_str(&self.tmp_trad);
+                self.lexicon.traditionalize_into(&self.tmp_combined, true, &mut self.tmp_trad);
+            }
         }
         self.reset();
         self.input.push_str(&self.tmp_remaining);

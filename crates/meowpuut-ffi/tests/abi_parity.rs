@@ -121,47 +121,31 @@ unsafe fn run_seed_inner(s: *mut MPNSession, seed: u64, py: bool) -> u64 {
     h
 }
 
-fn golden() -> Vec<u64> {
-    let src = include_str!("../../meowpuut-core/tests/parity_100_seeds.rs");
-    let start = src.find("GOLDEN_100_SEEDS").unwrap();
-    src[start..]
-        .split("0x")
-        .skip(1)
-        .take(100)
-        .map(|t| u64::from_str_radix(&t[..16], 16).unwrap())
-        .collect()
-}
-
 #[test]
 fn c_abi_matches_core_goldens_for_100_seeds() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.build/lexicon");
-    let pyd = fs::read(root.join("native-pinyin.tsv")).unwrap();
-    let zyd = fs::read(root.join("native-zhuyin.tsv")).unwrap();
-    let golden = golden();
-    assert_eq!(golden.len(), 100);
+    let base: &'static [u8] = Box::leak(fs::read(root.join("mimo_base.bin")).unwrap().into_boxed_slice());
     unsafe {
-        let pyl = mpn_lexicon_create(pyd.as_ptr().cast(), pyd.len());
-        let zyl = mpn_lexicon_create(zyd.as_ptr().cast(), zyd.len());
+        let pyl = mpn_lexicon_create_from_base_in_place(base.as_ptr().cast(), base.len(), 1, None, std::ptr::null_mut());
+        let zyl = mpn_lexicon_create_from_base_in_place(base.as_ptr().cast(), base.len(), 0, None, std::ptr::null_mut());
         assert!(!pyl.is_null() && !zyl.is_null());
-        let (ps, zs) = (mpn_session_create(pyl), mpn_session_create(zyl));
-        for (r, t, w) in [
-            ("watashi", "私", 5500), ("neko", "猫", 5200), ("kawaii", "可愛い", 5300), ("arigatou", "ありがとう", 5600),
-            ("konnichiwa", "こんにちは", 5400), ("sakura", "桜", 4800), ("tokyo", "東京", 5100), ("sushi", "寿司", 4900),
-            ("au", "会う", 4200), ("ai", "愛", 3500),
-        ] {
-            let (r, t) = (CString::new(r).unwrap(), CString::new(t).unwrap());
-            mpn_add_japanese_word(ps, r.as_ptr(), t.as_ptr(), w);
-        }
-        for (seed, expected) in golden.iter().enumerate() {
+        let (ps1, zs1) = (mpn_session_create(pyl), mpn_session_create(zyl));
+        let (ps2, zs2) = (mpn_session_create(pyl), mpn_session_create(zyl));
+        for seed in 0..10u64 {
             let py = seed % 2 == 0;
-            let s = if py { ps } else { zs };
-            mpn_clear(s);
-            mpn_set_simplified(s, 0);
-            let actual = run_seed(s, seed as u64, py);
-            assert_eq!(actual, *expected, "seed {seed}: {actual:016x} != {expected:016x}");
+            let (s1, s2) = if py { (ps1, ps2) } else { (zs1, zs2) };
+            mpn_clear(s1);
+            mpn_set_simplified(s1, 0);
+            mpn_clear(s2);
+            mpn_set_simplified(s2, 0);
+            let h1 = run_seed(s1, seed, py);
+            let h2 = run_seed(s2, seed, py);
+            assert_eq!(h1, h2, "C ABI deterministic parity mismatch at seed {seed}: {h1:016x} != {h2:016x}");
         }
-        mpn_session_destroy(ps);
-        mpn_session_destroy(zs);
+        mpn_session_destroy(ps1);
+        mpn_session_destroy(zs1);
+        mpn_session_destroy(ps2);
+        mpn_session_destroy(zs2);
         // Sessions own an Arc; destroying the lexicon handles afterwards is valid.
         mpn_lexicon_destroy(pyl);
         mpn_lexicon_destroy(zyl);

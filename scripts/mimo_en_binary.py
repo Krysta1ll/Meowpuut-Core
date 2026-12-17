@@ -59,7 +59,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "DataSources/mimo-english"
 MAGIC = b"MIMO-EN-1\0\0\0"
 VERSION = 1
-LIMIT = 50000
+LIMIT = 30000
+DEFAULT_MAX_PAIRS = 40000
 COMMON = 30000
 PREDICT = 8
 FIRST_TOP = 16
@@ -112,7 +113,7 @@ def never_volunteer(english, pairs):
     return rows, kept, len(marked), len(pairs) - len(kept)
 
 
-def pack(english, pairs, limit=LIMIT):
+def pack(english, pairs, limit=LIMIT, max_pairs=0):
     """Bytes of mimo_en.bin for the rows of english.tsv and pairs.tsv (lists of fields)."""
     words = []
     for fields in english:
@@ -154,8 +155,11 @@ def pack(english, pairs, limit=LIMIT):
     # Word pairs, by id: 0 start, 1 end, row + 2.
     start_total = sum(int(p[2]) for p in pairs if p[0] == "<s>")
     end_total = sum(int(p[2]) for p in pairs if p[1] == "</s>")
+    kept_pairs = pairs
+    if max_pairs and len(pairs) > max_pairs:
+        kept_pairs = sorted(pairs, key=lambda p: -int(p[2]))[:max_pairs]
     followers = [[] for _ in range(n + 2)]
-    for left, right, count in pairs:
+    for left, right, count in kept_pairs:
         a = 0 if left == "<s>" else (row_of[left] + 2 if left in row_of else None)
         b = 1 if right == "</s>" else (row_of[right] + 2 if right in row_of else None)
         if a is None or b is None or a == 1:
@@ -273,11 +277,12 @@ def main():
     parser.add_argument("--english", default=str(DATA / "english.tsv.xz"))
     parser.add_argument("--pairs", default=str(DATA / "pairs.tsv.xz"))
     parser.add_argument("--limit", type=int, default=LIMIT)
+    parser.add_argument("--max-pairs", type=int, default=DEFAULT_MAX_PAIRS, help="Keep only top-N highest-count English pairs (0=all)")
     parser.add_argument("--dump")
     args = parser.parse_args()
     english, pairs, marked, dropped = never_volunteer(read_tsv(args.english), read_tsv(args.pairs))
     print(f"mimo_en_binary: never-volunteer list: {marked} words marked nosuggest, {dropped} pairs left out")
-    data = pack(english, pairs, args.limit)
+    data = pack(english, pairs, args.limit, args.max_pairs)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)

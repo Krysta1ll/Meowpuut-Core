@@ -12,7 +12,6 @@ use std::sync::Arc;
 use meowpuut_core::japanese::{
     JapaneseLexicon, JapaneseMode, JapaneseQuery, OPTION_COMPLETIONS, OPTION_FORMS, OPTION_SEGMENTS,
 };
-use meowpuut_core::pairs::Pairs;
 use meowpuut_core::{Lexicon, Session};
 use writer::Image;
 
@@ -79,9 +78,7 @@ fn shipped_pinyin_neighbor_and_omit_typos_and_nine_key_eval() {
         return;
     }
     let base: &'static [u8] = Box::leak(fs::read(dir.join("mimo_base.bin")).unwrap().into_boxed_slice());
-    let pairs: &'static [u8] = Box::leak(fs::read(dir.join("mimo_pairs.bin")).unwrap().into_boxed_slice());
-    let mut lex = Lexicon::from_base_in_place(base, true, None).unwrap();
-    lex.set_pairs(Pairs::in_place(pairs, &lex.index().word_ids, None).unwrap());
+    let lex = Lexicon::from_base_in_place(base, true, None).unwrap();
     let arc_lex = Arc::new(lex);
 
     let mut s = Session::new(Arc::clone(&arc_lex));

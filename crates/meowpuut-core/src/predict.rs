@@ -116,6 +116,11 @@ impl Lexicon {
     ) {
         raw.clear();
         out.clear();
+        if let Some(nano) = &self.nano {
+            let mut ws = crate::nano::NanoScratch::new();
+            crate::nano::predict_next_nano(&nano.model, &nano.tables, context, simplified, false, limit, &mut ws, out);
+            return;
+        }
         let (starts, full_count) = trailing_han(context);
         if full_count == 0 || (self.context.is_empty() && self.assoc().is_none()) {
             return;

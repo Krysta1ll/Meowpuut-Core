@@ -61,6 +61,10 @@ int mpn_lexicon_attach_nlm(MPNLexicon *lexicon, const char *data, size_t size,
 // Ownership and attachment preconditions as for mpn_lexicon_attach_pairs.
 int mpn_lexicon_attach_assoc(MPNLexicon *lexicon, const char *data, size_t size,
                              MPNReleaseFn release, void *context);
+// Weekly / hot-update delta table (`MEOWDLTA-V1`, ~100–300 KB) stacked on top of a
+// `MEOWNANO-BASE-1` lexicon. Bytes are parsed immediately and `release` is invoked before return.
+int mpn_lexicon_attach_hot_delta(MPNLexicon *lexicon, const char *data, size_t size,
+                                 MPNReleaseFn release, void *context);
 void mpn_lexicon_destroy(MPNLexicon *lexicon);
 // Heap bytes held by the lexicon tables (memory diagnostics); 0 for NULL.
 // Bytes read in place are not counted.
