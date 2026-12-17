@@ -1028,7 +1028,7 @@ pub fn decode_nano_with_opts(
         // Never run digit-stripping typo edits when the user typed explicit tone digits (`wod4`, `ni3hao3`).
         let has_digits = raw_input.bytes().any(|b| b.is_ascii_digit());
         if !has_digits && (strict_paths.is_empty() || (!strict_is_known_word && raw_input.len() <= 12)) {
-            let trimmed_strict_tokens: Option<Vec<String>> = if strict_paths.is_empty() && raw_input.len() >= 5 {
+            let trimmed_strict_tokens: Option<Vec<String>> = if strict_paths.is_empty() && raw_input.len() >= 3 {
                 let bytes = raw_input.as_bytes();
                 let last = bytes[bytes.len() - 1].to_ascii_lowercase();
                 let prev = bytes[bytes.len() - 2].to_ascii_lowercase();

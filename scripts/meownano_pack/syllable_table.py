@@ -139,9 +139,22 @@ class SyllableTable:
                         simp_best[sy][ch_s] = max(2000, w)
 
         # Exclude strictly Simplified-only variants (e.g. `学` from `學/学`, `国` from `國/国`)
-        # that never appear in real Traditional words, so Traditional decoding never emits
-        # Simplified forms (such as `学校` ahead of the Japanese alias on `xuexiao`).
-        pure_simp_only = simp_mapped_chars - trad_word_chars
+        # whose Traditional word-mass is negligible (< 0.5% of Simplified mass), while keeping
+        # dual-script characters genuinely used in Traditional (`台`, `后`, `面`, `里`, `表`, `干`).
+        char_trad_tot: dict[str, float] = defaultdict(float)
+        char_simp_tot: dict[str, float] = defaultdict(float)
+        for sy, smap in trad_word_mass.items():
+            for ch, m in smap.items():
+                char_trad_tot[ch] += m
+        for sy, smap in simp_word_mass.items():
+            for ch, m in smap.items():
+                char_simp_tot[ch] += m
+        pure_simp_only = {
+            ch
+            for ch in simp_mapped_chars
+            if ch not in trad_word_chars
+            or (char_simp_tot[ch] > 0.0 and char_trad_tot[ch] < 0.005 * char_simp_tot[ch])
+        }
         for sy, chs in trad_best.items():
             for ch in list(chs):
                 if ch in pure_simp_only and len(chs) > 1:
