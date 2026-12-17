@@ -40,8 +40,8 @@ struct PrefixBeamSlot {
     units: Vec<super::segment::SegUnit>,
     /// For each `pos` in `0..units.len()`, snapshot of `buckets[pos .. (pos + span_win).min(n_tok + 1)]`.
     snapshots: Vec<Vec<Vec<BeamItem>>>,
-    /// Prefix offer recorded at each `pos` (`None` at `pos == 0`).
-    prefix_offers: Vec<Option<(usize, f32, String)>>,
+    /// Prefix offers recorded at each `pos` (empty at `pos == 0`).
+    prefix_offers: Vec<Vec<(usize, f32, String)>>,
 }
 
 /// Preallocated reusable scratch workspace for `MeowNano` decoding (zero hot-loop growth after warmup).
@@ -189,7 +189,7 @@ pub fn decode_units_beam(
     let span_win = tables.prejt.max_len.max(4);
     let jump_bits = jump_bonus.to_bits();
     let mut buckets: Vec<Vec<BeamItem>> = vec![Vec::new(); n_tok + 1];
-    let mut prefix_offers_by_pos: Vec<Option<(usize, f32, String)>> = vec![None; n_tok];
+    let mut prefix_offers_by_pos: Vec<Vec<(usize, f32, String)>> = vec![Vec::new(); n_tok];
     let mut snapshots: Vec<Vec<Vec<BeamItem>>> = Vec::new();
     let save_cache = n_tok >= 4 && beam_size >= 8;
 
@@ -289,9 +289,15 @@ pub fn decode_units_beam(
         dedup.truncate(beam_size);
         let n_beam = dedup.len();
 
-        // Record top prefix phrase at intermediate boundaries for partial commit UX
+        // Record top prefix phrase(s) at intermediate boundaries for partial commit UX.
+        // At the boundary right before a trailing unfinished initial (`woxih`, `jivuc`), keep top-2
+        // beams so close homophones (`我習` / `我喜`) are both selectable on Page 1.
         if pos > 0 && !dedup.is_empty() {
-            prefix_offers_by_pos[pos] = Some((units[pos - 1].byte_end, dedup[0].score, dedup[0].text.clone()));
+            let keep = if pos + 1 == n_tok && units[pos].is_initial { 2 } else { 1 };
+            prefix_offers_by_pos[pos].clear();
+            for item in dedup.iter().take(keep) {
+                prefix_offers_by_pos[pos].push((units[pos - 1].byte_end, item.score, item.text.clone()));
+            }
         }
 
         // Batched SDOT head + NEON LSE for all parent beams
@@ -1022,12 +1028,34 @@ pub fn decode_nano_with_opts(
         // Never run digit-stripping typo edits when the user typed explicit tone digits (`wod4`, `ni3hao3`).
         let has_digits = raw_input.bytes().any(|b| b.is_ascii_digit());
         if !has_digits && (strict_paths.is_empty() || (!strict_is_known_word && raw_input.len() <= 12)) {
-            let likely_unfinished = strict_paths.is_empty()
-                && raw_input.len() >= 12
-                && !segment_pinyin_strict(tables, &raw_input[..raw_input.len() - 1], 1).is_empty();
+            let trimmed_strict_tokens: Option<Vec<String>> = if strict_paths.is_empty() && raw_input.len() >= 5 {
+                let bytes = raw_input.as_bytes();
+                let last = bytes[bytes.len() - 1].to_ascii_lowercase();
+                let prev = bytes[bytes.len() - 2].to_ascii_lowercase();
+                if b"bpftdlgkhjqxzcrsywn".contains(&last) && last != prev {
+                    segment_pinyin_strict(tables, &raw_input[..raw_input.len() - 1], 1)
+                        .into_iter()
+                        .next()
+                        .map(|p| p.into_iter().map(|u| u.token).collect())
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let likely_unfinished = trimmed_strict_tokens.is_some() && raw_input.len() >= 12;
             if !likely_unfinished {
                 let typo_paths = generate_typo_and_fuzzy_paths(tables, raw_input, 8);
                 for (cost_x10, tpath) in typo_paths {
+                    // Never treat a trailing unfinished consonant (`nihaox`, `woxihuanw`, `woxih`,
+                    // `womenjintianq`) as an extra-letter typo deletion that consumes the trailing letter!
+                    if let Some(ref ts) = trimmed_strict_tokens {
+                        if tpath.len() == ts.len()
+                            && tpath.iter().zip(ts.iter()).all(|(u, tok)| u.token == *tok)
+                        {
+                            continue;
+                        }
+                    }
                     // When strict_paths existed (nonsense or rare split like `ba+an+gong`, `shi+jia+bu+gou`,
                     // or `mu+ao` -> `miao`), require the typo correction to contain a real PREJT word OR
                     // collapse a 2+ syllable non-word split into a single valid syllable (`muao -> miao`).
@@ -1071,11 +1099,32 @@ pub fn decode_nano_with_opts(
                     } else {
                         f32::from(cost_x10) * 0.26 + 0.6
                     };
-                    for (sc, txt) in ranked.into_iter().take(2) {
+                    let take_n = if tpath.len() == 1 { 6 } else { 2 };
+                    for (sc, txt) in ranked.into_iter().take(take_n) {
                         if tables.no_suggest.mentions_no_suggest(&txt) {
                             continue;
                         }
                         all_full.push((sc - penalty, txt, CandidateKind::Correction as u32, CandidateScoreKind::Fallback as u32));
+                    }
+                    if tpath.len() == 1 {
+                        if let Some(cands) = tables.syl_cands(hans, &tpath[0].token) {
+                            for (rk, c) in cands.iter().take(5).enumerate() {
+                                if !tone_matches(*c, tpath[0].tone) { continue; }
+                                if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
+                                    let s = ch.to_string();
+                                    if !tables.no_suggest.mentions_no_suggest(&s)
+                                        && !all_full.iter().any(|(_, t, _, _)| t == &s)
+                                    {
+                                        all_full.push((
+                                            -5.0 - penalty + c.log_emit - (rk as f32) * 0.15,
+                                            s,
+                                            CandidateKind::Correction as u32,
+                                            CandidateScoreKind::Fallback as u32,
+                                        ));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1132,7 +1181,6 @@ pub fn decode_nano_with_opts(
                 let target_cons = p0[p0.len() - 2].byte_end;
                 let picked = all_prefixes
                     .iter()
-                    .rev()
                     .find(|(c, _, _)| *c == target_cons)
                     .or_else(|| all_prefixes.last());
                 if let Some(&(cons, psc, ref ptxt)) = picked {
@@ -1165,7 +1213,7 @@ pub fn decode_nano_with_opts(
     let long_sentence = primary_units.as_ref().is_some_and(|p0| p0.len() >= 5);
     let head_full_cap = if complete_only {
         12
-    } else if (trailing_init && (strict_paths.is_empty() || !pinyin)) || long_sentence {
+    } else if primary_units.is_none() || (trailing_init && (strict_paths.is_empty() || !pinyin)) || long_sentence {
         2
     } else {
         5
@@ -1227,6 +1275,42 @@ pub fn decode_nano_with_opts(
                 }
             }
         }
+        // Unsegmentable input (e.g. `nihaozzzv`, `wosukini`, `jinwandeyueliangkirei`): surface
+        // leading single-syllable fallbacks (`我`, `你`, `今`) right on Page 1 BEFORE deferred typos!
+        if primary_units.is_none() && raw_input.len() >= 2 {
+            let max_first = if pinyin { 6.min(raw_input.len()) } else { 4.min(raw_input.len()) };
+            for cut in (1..=max_first).rev() {
+                let sub = &raw_input[..cut];
+                let sub_paths = if pinyin {
+                    segment_pinyin_strict(tables, sub, 1)
+                } else {
+                    segment_zhuyin_paths(tables, sub, 1)
+                        .into_iter()
+                        .filter(|p| p.len() == 1 && !p[0].is_initial)
+                        .collect()
+                };
+                if let Some(p0) = sub_paths.first() {
+                    if p0.len() == 1 {
+                        let u0 = &p0[0];
+                        if let Some(cands) = tables.syl_cands(hans, &u0.token) {
+                            for c in cands.iter().take(16) {
+                                if !tone_matches(*c, u0.tone) { continue; }
+                                if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
+                                    let s = ch.to_string();
+                                    if !out.contains_text(&s) && !tables.no_suggest.mentions_no_suggest(&s) {
+                                        out.push(&s, u0.byte_end, CandidateKind::Partial as u32, CandidateScoreKind::Fallback as u32, f64::from(c.log_emit));
+                                        if out.len() >= CANDIDATE_LIMIT {
+                                            return;
+                                        }
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         // Remaining full-length candidates
         for (sc, txt, kind, skind) in deferred_full {
             if out.len() >= CANDIDATE_LIMIT {
@@ -1262,42 +1346,6 @@ pub fn decode_nano_with_opts(
                                     return;
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        } else if raw_input.len() >= 2 {
-            // Unsegmentable input (e.g. `nihaozzzv`, `wosukini`, `jinwandeyueliangkirei`): offer ONLY
-            // single-character leading-syllable fallbacks (`consumed = u0.byte_end < raw_input.len()`) so
-            // partial pick preserves the raw tail and downstream mixed-Japanese logic recognizes pure fallback.
-            let max_first = if pinyin { 6.min(raw_input.len()) } else { 4.min(raw_input.len()) };
-            for cut in (1..=max_first).rev() {
-                let sub = &raw_input[..cut];
-                let sub_paths = if pinyin {
-                    segment_pinyin_strict(tables, sub, 1)
-                } else {
-                    segment_zhuyin_paths(tables, sub, 1)
-                        .into_iter()
-                        .filter(|p| p.len() == 1 && !p[0].is_initial)
-                        .collect()
-                };
-                if let Some(p0) = sub_paths.first() {
-                    if p0.len() == 1 {
-                        let u0 = &p0[0];
-                        if let Some(cands) = tables.syl_cands(hans, &u0.token) {
-                            for c in cands.iter().take(16) {
-                                if !tone_matches(*c, u0.tone) { continue; }
-                                if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
-                                    let s = ch.to_string();
-                                    if !out.contains_text(&s) && !tables.no_suggest.mentions_no_suggest(&s) {
-                                        out.push(&s, u0.byte_end, CandidateKind::Partial as u32, CandidateScoreKind::Fallback as u32, f64::from(c.log_emit));
-                                        if out.len() >= CANDIDATE_LIMIT {
-                                            return;
-                                        }
-                                    }
-                                }
-                            }
-                            break;
                         }
                     }
                 }

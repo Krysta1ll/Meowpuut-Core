@@ -86,6 +86,8 @@ class SyllableTable:
         # Second pass: scan full-pinyin multi-char words ONLY where every syllable is a valid full Pinyin
         # syllable (excluding initialisms like `a4g4z4` where `g`/`z` are initials, not full syllables!).
         multi_rows: list[tuple[str, str, str, str, int]] = []
+        simp_mapped_chars: set[str] = set()
+        trad_word_chars: set[str] = set()
         with open(native_pinyin_tsv, "r", encoding="utf-8") as f:
             first = True
             for line in f:
@@ -106,6 +108,8 @@ class SyllableTable:
                 if len(hant) == 1 and len(hans) == 1:
                     if not HAN_CHAR.match(hant) or not HAN_CHAR.match(hans):
                         continue
+                    if hant != hans:
+                        simp_mapped_chars.add(hans)
                     if hant in char2id and w > trad_best[bare].get(hant, -1):
                         trad_best[bare][hant] = w
                     if hans in char2id and w > simp_best[bare].get(hans, -1):
@@ -122,7 +126,10 @@ class SyllableTable:
                 continue
             mass = math.exp(min(10.0, (w - 3000.0) / 900.0))
             for ch_t, ch_s, sy in zip(hant, hans, syls):
+                if ch_t != ch_s:
+                    simp_mapped_chars.add(ch_s)
                 if ch_t in char2id and HAN_CHAR.match(ch_t):
+                    trad_word_chars.add(ch_t)
                     trad_word_mass[sy][ch_t] += mass
                     if ch_t not in trad_best[sy]:
                         trad_best[sy][ch_t] = max(2000, w)
@@ -130,6 +137,17 @@ class SyllableTable:
                     simp_word_mass[sy][ch_s] += mass
                     if ch_s not in simp_best[sy]:
                         simp_best[sy][ch_s] = max(2000, w)
+
+        # Exclude strictly Simplified-only variants (e.g. `学` from `學/学`, `国` from `國/国`)
+        # that never appear in real Traditional words, so Traditional decoding never emits
+        # Simplified forms (such as `学校` ahead of the Japanese alias on `xuexiao`).
+        pure_simp_only = simp_mapped_chars - trad_word_chars
+        for sy, chs in trad_best.items():
+            for ch in list(chs):
+                if ch in pure_simp_only and len(chs) > 1:
+                    del chs[ch]
+                    if sy in trad_word_mass:
+                        trad_word_mass[sy].pop(ch, None)
 
         # Ground Mainland Simplified (`simp`) polyphone priors directly in DataSources/mimo-sc/mimo-sc.json
         # (348,780 pure Mainland Putonghua entries from pinyin-pro) when present, preventing Taiwan MOE

@@ -106,13 +106,40 @@ pub fn segment_pinyin_paths(
             if tables.is_valid_syl(&low) {
                 continue; // Already handled by Pinyin syllable arc above
             }
-            let is_en = tables.latin_by_key.contains_key(&low) || tables.en_words.contains_key(&low);
+            let is_latin = tables.latin_by_key.contains_key(&low);
+            let mut is_en = is_latin || tables.en_words.contains_key(&low);
+            if is_en && !is_latin {
+                // Never let a generic English word (e.g. `women`) hijack a real multi-syllable
+                // Chinese PREJT word (`wo men` -> 我們) inside an unfinished Pinyin sentence!
+                let sp = segment_pinyin_strict(tables, &low, 1);
+                if let Some(p0) = sp.first() {
+                    if p0.len() >= 2 && p0.len() <= tables.prejt.max_len {
+                        let mut key = String::with_capacity(low.len() + p0.len());
+                        for (k, u) in p0.iter().enumerate() {
+                            if k > 0 { key.push(' '); }
+                            key.push_str(&u.token);
+                        }
+                        let mut pbuf = Vec::new();
+                        tables.prejt.lookup(false, &key, &mut pbuf);
+                        if pbuf.iter().any(|e| e.len as usize == p0.len()) {
+                            is_en = false;
+                        } else {
+                            tables.prejt.lookup(true, &key, &mut pbuf);
+                            if pbuf.iter().any(|e| e.len as usize == p0.len()) {
+                                is_en = false;
+                            }
+                        }
+                    }
+                }
+            }
             let is_ja = allow_ja && len >= 4 && tables.ja_entries.contains_key(&low);
             if is_en || is_ja {
-                let is_latin = tables.latin_by_key.contains_key(&low);
-                // Guard against short generic English words (`gm`, `bad`, `man`) hijacking unfinished Chinese
-                // syllables at the end of a long Chinese phrase (`mingtianzaoshangba+d`, `mang+m`).
+                // Guard against generic 2-letter English words (`ox` in `nihaox`, `gm`, `at`) and
+                // short 3-letter words (`bad`, `man`) hijacking unfinished Chinese syllables.
                 let at_end = pos + len == n;
+                if !is_latin && len <= 2 {
+                    continue;
+                }
                 if !at_end && len <= 2 {
                     continue;
                 }

@@ -146,8 +146,7 @@ impl StackSpanCache {
                         && sc.aux_decoded.consumed[0] == part.len()
                         && !sc.aux_decoded.text(0).bytes().any(|b| b.is_ascii_alphabetic())
                     {
-                        let w = if utf8_char_count(sc.aux_decoded.text(0)) >= 2 { 4500 } else { 2000 };
-                        return self.push_entry(key, sc.aux_decoded.text(0), w);
+                        return self.push_entry(key, sc.aux_decoded.text(0), 2000);
                     }
                 }
             }
