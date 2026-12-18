@@ -1099,6 +1099,7 @@ pub fn decode_nano_with_opts(
                     } else {
                         f32::from(cost_x10) * 0.26 + 0.6
                     };
+                    let top_ranked = ranked.first().map(|(sc, _)| *sc);
                     let take_n = if tpath.len() == 1 { 6 } else { 2 };
                     for (sc, txt) in ranked.into_iter().take(take_n) {
                         if tables.no_suggest.mentions_no_suggest(&txt) {
@@ -1106,8 +1107,9 @@ pub fn decode_nano_with_opts(
                         }
                         all_full.push((sc - penalty, txt, CandidateKind::Correction as u32, CandidateScoreKind::Fallback as u32));
                     }
-                    if tpath.len() == 1 {
+                    if tpath.len() == 1 && raw_input.len() >= 4 {
                         if let Some(cands) = tables.syl_cands(hans, &tpath[0].token) {
+                            let anchor = top_ranked.unwrap_or(-10.0) - penalty - 0.05;
                             for (rk, c) in cands.iter().take(5).enumerate() {
                                 if !tone_matches(*c, tpath[0].tone) { continue; }
                                 if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
@@ -1116,7 +1118,7 @@ pub fn decode_nano_with_opts(
                                         && !all_full.iter().any(|(_, t, _, _)| t == &s)
                                     {
                                         all_full.push((
-                                            -5.0 - penalty + c.log_emit - (rk as f32) * 0.15,
+                                            anchor + c.log_emit - (rk as f32) * 0.05,
                                             s,
                                             CandidateKind::Correction as u32,
                                             CandidateScoreKind::Fallback as u32,
