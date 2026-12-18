@@ -1382,9 +1382,6 @@ pub fn lookup_exact_nano(
             .filter(|p| p.iter().all(|u| !u.is_initial))
             .collect()
     };
-    if strict_paths.is_empty() {
-        return;
-    }
 
     let smask_req = if hans { 2u8 } else { 1u8 };
     let mut prejt_buf = Vec::new();
@@ -1467,6 +1464,36 @@ pub fn lookup_exact_nano(
                             rows.push((dw.word.clone(), dw.tier, dw.cids.clone()));
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Native Zhuyin first-symbol abbreviations (`sc` -> `你好`, `rw` -> `日本`) backed by
+    // `MEOWTAB-V3` Sec2 Jianpin + Sec3 ZhuyinMap — eliminates the 5.9 MiB SQLite `zhuyin_initials` table!
+    if !pinyin
+        && (2..=4).contains(&raw.len())
+        && raw.bytes().all(|b| b"1qaz2wsxedcrfv5tgbyhn".contains(&b))
+    {
+        key_buf.clear();
+        let mut all_inits = true;
+        for b in raw.bytes() {
+            if let Some(pi) = tables.zhuyin.init_to_pinyin(b) {
+                key_buf.push_str(pi);
+            } else {
+                all_inits = false;
+                break;
+            }
+        }
+        if all_inits && key_buf.len() >= 2 {
+            let mut jp_buf = Vec::new();
+            tables.jianpin.lookup(&key_buf, hans, &mut jp_buf);
+            for jw in jp_buf.into_iter().take(32) {
+                if tables.no_suggest.mentions_no_suggest(&jw.text) {
+                    continue;
+                }
+                if !rows.iter().any(|(t, _, _)| t == &jw.text) {
+                    rows.push((jw.text, f32::from(jw.weight / 8), Vec::new()));
                 }
             }
         }

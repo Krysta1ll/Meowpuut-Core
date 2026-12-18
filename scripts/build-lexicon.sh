@@ -17,14 +17,10 @@ python3 scripts/compile-native-lexicon.py "$stage" "$converter/convert-script"
 # mimo_nlm.bin (5.2M), and mimo_assoc.bin (6.0M)!
 python3 scripts/pack_meownano_base.py --lexicon-src "$stage" --out "$OUT/mimo_base.bin"
 
-# Copy runtime companion artifacts (excluding legacy 91M/18M/42M/21M tables!)
-for f in mimo_jp.bin associations.json native-japanese.json native-japanese.tsv language-evidence.sqlite; do
+# Copy runtime companion artifacts (excluding legacy 91M/18M/42M/21M tables & 5.9M SQLite!)
+for f in mimo_jp.bin associations.json native-japanese.json native-japanese.tsv; do
   [ -f "$stage/$f" ] && cp "$stage/$f" "$OUT/$f"
 done
-# Drop redundant 63 MB `lexicon` table from language-evidence.sqlite (`mpn_lookup_exact` reads mimo_base.bin directly).
-if [ -f "$OUT/language-evidence.sqlite" ] && command -v sqlite3 >/dev/null 2>&1; then
-  sqlite3 "$OUT/language-evidence.sqlite" "DROP TABLE IF EXISTS lexicon; VACUUM;"
-fi
 # The syllables the lexicon is read with, for the dynamic Zhuyin layout of the keyboards.
 python3 -I scripts/zhuyin_syllables.py "$stage/native-zhuyin.tsv" "$OUT/zhuyin-syllables.tsv"
 # Slim standalone English lexicon (`mimo_en.bin`, 1.20 MB: 30k words + 40k pairs).
@@ -36,4 +32,4 @@ python3 scripts/copy-lexicon-notices.py "$OUT/Licenses"
 python3 scripts/blocked_terms.py --client "$OUT/never-volunteer.txt"
 # Remove any stale legacy binaries if rebuilding into an existing directory.
 rm -f "$OUT/mimo_pairs.bin" "$OUT/mimo_trigrams.bin" "$OUT/mimo_nlm.bin" "$OUT/mimo_assoc.bin" \
-      "$OUT/native-pinyin.tsv" "$OUT/native-zhuyin.tsv"
+      "$OUT/native-pinyin.tsv" "$OUT/native-zhuyin.tsv" "$OUT/language-evidence.sqlite"
