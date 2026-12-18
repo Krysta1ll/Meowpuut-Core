@@ -5,6 +5,7 @@
 //! ~7.9 MB memory-mappable binary (`MEOWNANO-V2` 5.12 MB INT4 + `MEOWTAB-V3` 2.62 MB + `MEOWDLTA-V1`).
 
 pub mod decode;
+pub mod learned;
 pub mod nine_key;
 pub mod segment;
 mod state_cache;
@@ -18,6 +19,7 @@ pub use decode::{
     decode_nano_into, decode_nano_with_opts, has_exact_nano, lookup_exact_nano, predict_next_nano,
     NanoScratch,
 };
+pub use learned::{LearnedWords, LEARNED_LIMIT};
 pub use nine_key::{decode_nine_key_nano, NanoNineKeyIndex};
 pub use tables::{NanoTables, MAGIC_BASE};
 

@@ -76,6 +76,7 @@ pub fn unfinished_japanese_prefix_into(
                     true,
                     false,
                     8,
+                    None,
                     &mut nws,
                     &mut scratch.aux_decoded,
                 );

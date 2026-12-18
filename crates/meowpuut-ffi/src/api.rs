@@ -522,6 +522,22 @@ session_fn!(/// Registers a Japanese word for mixed input; 1 if accepted.
             _ => 0,
         }
     });
+session_fn!(/// Teaches a word chosen `uses` times for `reading` (keys as this session takes them); 1 if kept.
+    fn mpn_learn_word(s, reading: *const c_char, text: *const c_char, uses: u32) -> c_int, 0, {
+        // SAFETY: forwarded caller contract for `reading`.
+        let reading = unsafe { arg_str(reading) };
+        // SAFETY: forwarded caller contract for `text`.
+        let text = unsafe { arg_str(text) };
+        match (reading, text) {
+            (Some(r), Some(t)) => {
+                let ok = std::panic::catch_unwind(AssertUnwindSafe(|| s.core.learn_word(r, t, uses))).unwrap_or(false);
+                c_int::from(ok)
+            }
+            _ => 0,
+        }
+    });
+session_fn!(/// Forgets every word taught with `mpn_learn_word`.
+    fn mpn_clear_learned_words(s) -> (), (), s.core.clear_learned_words());
 session_fn!(/// Mixed pinyin + Japanese sentence ("" if none); valid until the next call.
     fn mpn_mixed_pinyin(s, reading: *const c_char, simplified: c_int) -> *const c_char, EMPTY.as_ptr(), {
         // SAFETY: forwarded caller contract for `reading`.

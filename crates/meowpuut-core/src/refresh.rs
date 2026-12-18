@@ -141,6 +141,7 @@ impl Session {
                 false,
                 false,
                 16,
+                Some(&self.learned),
                 &mut self.nano_scratch,
                 &mut self.ranked_work,
             );

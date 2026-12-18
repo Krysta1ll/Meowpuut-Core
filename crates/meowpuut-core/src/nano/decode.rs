@@ -19,6 +19,7 @@ use super::segment::{
     generate_fuzzy_paths, generate_typo_and_fuzzy_paths, segment_pinyin_paths, segment_pinyin_strict,
     segment_zhuyin_paths, SegUnit,
 };
+use super::learned::LearnedWords;
 use super::state_cache::{StateCache, ROOT};
 use super::tables::{fnv1a_40, JianpinWord, NanoTables, PrejtEntry, SylCand};
 use crate::reading::CANDIDATE_LIMIT;
@@ -100,6 +101,7 @@ enum SpanKind {
     Jianpin { weight: u16 },
     English { atomic: f32 },
     Japanese { atomic: f32 },
+    Learned { uses: u32 },
 }
 
 struct SpanJob {
@@ -113,6 +115,15 @@ struct SpanJob {
     node: u32,
 }
 
+/// Bonus for a word the person chose `uses` times (3.0 at the 2 uses the apps require, 4.0 from 6), against the
+/// model's own reading of the same syllables. At 2 uses it lifts 曉雯 over 小雯 in `wogenxiaowenshuole`; from
+/// 6, 期中 also leads `tamenqizhongyougeren`. At about 4.5 期中 took `qizhongyouyigeren` from 其中 (其中有一個人),
+/// so it stops growing below that. A homophone the person chose too (其中) is learned as well and gets its own bonus.
+#[inline]
+fn learned_bonus(uses: u32) -> f32 {
+    2.5 + 0.25 * uses.min(6) as f32
+}
+
 #[inline]
 fn log_sum_exp(a: f32, b: f32) -> f32 {
     let m = a.max(b);
@@ -120,7 +131,7 @@ fn log_sum_exp(a: f32, b: f32) -> f32 {
 }
 
 #[inline]
-fn tone_matches(cand: SylCand, tone: u8) -> bool {
+pub(super) fn tone_matches(cand: SylCand, tone: u8) -> bool {
     tone == 0 || (cand.tone_mask & (1u8 << (tone - 1))) != 0
 }
 
@@ -157,6 +168,7 @@ pub fn decode_units_beam(
     allow_ja: bool,
     beam_size: usize,
     jump_bonus: f32,
+    learned: Option<&LearnedWords>,
     ws: &mut NanoScratch,
 ) -> (Vec<(f32, String)>, Vec<(usize, f32, String)>) {
     let n_tok = units.len();
@@ -362,6 +374,48 @@ pub fn decode_units_beam(
             }
         }
 
+        // 2a') Words the person chose before, wherever their syllables come up (期中 inside `wodeqizhongkaoshi`).
+        if let Some(learned) = learned {
+            for l in 2..=learned.max_len().min(n_tok - pos) {
+                if units[pos..pos + l].iter().any(|x| x.is_initial) {
+                    break;
+                }
+                ws.key_buf.clear();
+                for k in 0..l {
+                    if k > 0 { ws.key_buf.push(' '); }
+                    ws.key_buf.push_str(&units[pos + k].token);
+                }
+                for lw in learned.get(fnv1a_40(ws.key_buf.as_bytes(), 0)) {
+                    if (lw.script_mask & smask_req) == 0 || lw.cids.len() != l {
+                        continue;
+                    }
+                    // A typed tone (Zhuyin `ji3`) must fit the character, as on the 1-syllable arc.
+                    let tones_fit = lw.cids.iter().zip(&units[pos..pos + l]).all(|(&cid, u)| {
+                        u.tone == 0
+                            || tables.syl_cands(hans, &u.token).is_some_and(|cands| {
+                                cands.iter().any(|c| c.cid as usize == cid && tone_matches(*c, u.tone))
+                            })
+                    });
+                    if !tones_fit {
+                        continue;
+                    }
+                    for pi in 0..n_par {
+                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, lw.cids[0]);
+                        jobs.push(SpanJob {
+                            target_pos: pos + l,
+                            parent_idx: pi,
+                            kind: SpanKind::Learned { uses: lw.uses },
+                            cids: lw.cids.clone(),
+                            word: lw.word.clone(),
+                            c1_lp,
+                            span_lm: c1_lp,
+                            node: dedup[pi].node,
+                        });
+                    }
+                }
+            }
+        }
+
         // 2b) Jianpin / Mixed-Initial word jumps (`L = 2..=4`) whenever span has any `is_initial`!
         let max_jp_l = 4.min(n_tok - pos);
         for l in 2..=max_jp_l {
@@ -506,6 +560,7 @@ pub fn decode_units_beam(
                     SpanKind::English { atomic } | SpanKind::Japanese { atomic } => {
                         log_sum_exp(job.span_lm, atomic)
                     }
+                    SpanKind::Learned { uses } => job.span_lm + learned_bonus(uses),
                 };
                 let mut txt = dedup[job.parent_idx].text.clone();
                 if matches!(job.kind, SpanKind::English { .. }) {
@@ -614,6 +669,7 @@ pub fn decode_nano_into(
         complete_only,
         true,
         beam_size,
+        None,
         ws,
         out,
     );
@@ -631,10 +687,12 @@ pub fn decode_nano_with_opts(
     complete_only: bool,
     allow_ja: bool,
     beam_size: usize,
+    learned: Option<&LearnedWords>,
     ws: &mut NanoScratch,
     out: &mut DecodeOutputSoA,
 ) {
-    decode_nano_ranked(model, tables, raw_input, pinyin, hans, context, complete_only, allow_ja, beam_size, ws, out);
+    let learned = learned.filter(|l| !l.is_empty());
+    decode_nano_ranked(model, tables, raw_input, pinyin, hans, context, complete_only, allow_ja, beam_size, learned, ws, out);
     if hans {
         // Traditional forms stay offered in Simplified mode, after every candidate written without them.
         out.sink_where(|text| has_simp_trad_form(model, tables, text));
@@ -658,6 +716,7 @@ fn decode_nano_ranked(
     complete_only: bool,
     allow_ja: bool,
     beam_size: usize,
+    learned: Option<&LearnedWords>,
     ws: &mut NanoScratch,
     out: &mut DecodeOutputSoA,
 ) {
@@ -800,7 +859,7 @@ fn decode_nano_ranked(
     // short prefixes rather than synthesizing a 20-char spam phrase.
     if !pinyin && raw_input.len() >= 16 && paths.first().is_some_and(|p| p.iter().all(|u| u.is_initial)) {
         let short_p: Vec<SegUnit> = paths[0].iter().take(4).cloned().collect();
-        let (ranked, _) = decode_units_beam(model, tables, &short_p, context, hans, false, false, 8, 2.8, ws);
+        let (ranked, _) = decode_units_beam(model, tables, &short_p, context, hans, false, false, 8, 2.8, learned, ws);
         for (sc, txt) in ranked.into_iter().take(8) {
             if !tables.no_suggest.mentions_no_suggest(&txt) {
                 out.push(&txt, short_p.last().map_or(0, |u| u.byte_end), CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
@@ -831,6 +890,7 @@ fn decode_nano_ranked(
             allow_ja,
             path_beam,
             2.8,
+            learned,
             ws,
         );
         let kind = if raw_input.len() == 1 {
@@ -983,7 +1043,7 @@ fn decode_nano_ranked(
                             continue;
                         }
                     }
-                    let (ranked, _) = decode_units_beam(model, tables, &tpath, context, hans, false, false, 6, 2.8, ws);
+                    let (ranked, _) = decode_units_beam(model, tables, &tpath, context, hans, false, false, 6, 2.8, learned, ws);
                     let penalty = if strict_paths.is_empty() {
                         f32::from(cost_x10) * 0.22
                     } else if cost_x10 == 10 {
@@ -1036,7 +1096,7 @@ fn decode_nano_ranked(
             let fuzzy_paths = generate_fuzzy_paths(tables, raw_input, 6);
             for (_cost_x10, fpath) in fuzzy_paths {
                 let fbeam = if fpath.len() <= 2 { 16 } else { 8 };
-                let (ranked, _) = decode_units_beam(model, tables, &fpath, context, hans, false, false, fbeam, 2.8, ws);
+                let (ranked, _) = decode_units_beam(model, tables, &fpath, context, hans, false, false, fbeam, 2.8, learned, ws);
                 for (sc, txt) in ranked.into_iter().take(2) {
                     if tables.no_suggest.mentions_no_suggest(&txt) {
                         continue;

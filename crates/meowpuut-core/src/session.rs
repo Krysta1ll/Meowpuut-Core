@@ -49,6 +49,7 @@ pub struct Session {
     pub(crate) nine_key: Option<NineKeyState>,
     pub(crate) nano_nine_key: bool,
     pub(crate) nano_scratch: crate::nano::NanoScratch,
+    pub(crate) learned: crate::nano::LearnedWords,
     pub(crate) input: String,
     pub(crate) preedit: String,
     pub(crate) committed: String,
@@ -85,6 +86,7 @@ impl Session {
             nine_key: None,
             nano_nine_key: false,
             nano_scratch: crate::nano::NanoScratch::new(),
+            learned: crate::nano::LearnedWords::default(),
             input: String::with_capacity(MAX_INPUT + 8),
             preedit: String::with_capacity(MAX_INPUT * 3 + 8),
             committed: String::with_capacity(MAX_INPUT * 3 + 8),
@@ -124,6 +126,7 @@ impl Session {
             nine_key,
             nano_nine_key: is_nano,
             nano_scratch: crate::nano::NanoScratch::new(),
+            learned: crate::nano::LearnedWords::default(),
             input: String::with_capacity(MAX_INPUT + 8),
             preedit: String::with_capacity(MAX_INPUT * 3 + 8),
             committed: String::with_capacity(MAX_INPUT * 3 + 8),
@@ -271,6 +274,23 @@ impl Session {
         }
         self.hans = simplified;
         self.refresh();
+    }
+
+    /// Teaches the decoder a word the person chose `uses` times for `reading` (the keys as this session takes
+    /// them), so it is offered wherever those syllables come up inside a longer input. Takes effect from the
+    /// next keystroke. Only `MeowNano` Pinyin and Zhuyin sessions learn (not nine-key); see
+    /// `LearnedWords::add` for what is refused.
+    pub fn learn_word(&mut self, reading: &str, text: &str, uses: u32) -> bool {
+        let Some(nano) = self.lexicon.nano() else { return false };
+        if self.nano_nine_key {
+            return false;
+        }
+        self.learned.add(&nano.model, &nano.tables, self.lexicon.pinyin, reading, text, uses)
+    }
+
+    /// Forgets every learned word (the person cleared their choices or turned learning off).
+    pub fn clear_learned_words(&mut self) {
+        self.learned.clear();
     }
 
     /// Registers a Japanese romaji/alias entry for mixed Pinyin/Romaji decoding.

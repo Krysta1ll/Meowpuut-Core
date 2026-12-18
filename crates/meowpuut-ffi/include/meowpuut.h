@@ -144,6 +144,16 @@ const char *mpn_nine_key_syllable(const MPNSession *session, size_t index);
 // Two-letter readings are rejected except the high-confidence reading "au";
 // mixed decoding of that short reading also requires independent evidence.
 int mpn_add_japanese_word(MPNSession *session, const char *reading, const char *text, int weight);
+// Teaches a word the person chose `uses` times for `reading` (the keys as this
+// session takes them: Pinyin letters or Zhuyin keys, without app prefixes), so a
+// MeowNano Pinyin or Zhuyin session offers it wherever those syllables come up
+// inside a longer input. Kept only when the reading parses into one full syllable
+// per character with each character listed under it (2..8 characters, at most
+// 2000 words). Returns 1 when kept; 0 for nine-key and non-MeowNano sessions.
+// Takes effect from the next key. Pass each settled choice once per session.
+int mpn_learn_word(MPNSession *session, const char *reading, const char *text, uint32_t uses);
+// Forgets every word taught with mpn_learn_word.
+void mpn_clear_learned_words(MPNSession *session);
 const char *mpn_mixed_pinyin(MPNSession *session, const char *reading, int simplified);
 // A complete leading segment and its ASCII reading length, leaving the suffix untouched.
 const char *mpn_mixed_pinyin_prefix(MPNSession *session, const char *reading, int simplified, size_t *consumed);

@@ -139,6 +139,7 @@ impl StackSpanCache {
                         true,
                         false,
                         8,
+                        None,
                         &mut nws,
                         &mut sc.aux_decoded,
                     );
