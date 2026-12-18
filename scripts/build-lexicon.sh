@@ -21,6 +21,11 @@ python3 scripts/pack_meownano_base.py --lexicon-src "$stage" --out "$OUT/mimo_ba
 for f in mimo_jp.bin associations.json native-japanese.json native-japanese.tsv; do
   [ -f "$stage/$f" ] && cp "$stage/$f" "$OUT/$f"
 done
+python3 -I scripts/mimo_jp_binary.py stamp "$OUT/mimo_jp.bin" "$OUT/mimo_base.bin"
+# The source reading tables stay beside the bundle for the checks (check-mimo-jp.py, build-windows-check.sh);
+# no client ships them.
+mkdir -p "$OUT/check-sources"
+cp "$stage/native-pinyin.tsv" "$stage/native-zhuyin.tsv" "$OUT/check-sources/"
 # The syllables the lexicon is read with, for the dynamic Zhuyin layout of the keyboards.
 python3 -I scripts/zhuyin_syllables.py "$stage/native-zhuyin.tsv" "$OUT/zhuyin-syllables.tsv"
 # Slim standalone English lexicon (`mimo_en.bin`, 1.20 MB: 30k words + 40k pairs).

@@ -3,7 +3,7 @@
 
 usage: check-mimo-jp.py [DIR] [--allow-hold] [--source-only] [--probe] [--lib PATH]
 
-DIR is a compiled directory holding mimo_jp.bin, mimo_base.bin, native-pinyin.tsv and
+DIR is a compiled directory holding mimo_jp.bin, mimo_base.bin, check-sources/native-pinyin.tsv and
 native-japanese.json (default: .build/lexicon).
 --source-only  checks that need no compiled output: SOURCE.json hashes, deny file, kanji table,
                the Python romaji port.
@@ -126,7 +126,7 @@ def load_lib(path):
         "lookup": sig("mpn_japanese_lookup", z, p, p, s, ctypes.c_int, z),
         "text": sig("mpn_japanese_text", s, p, z),
         "info": sig("mpn_japanese_info", ctypes.c_int, p, z, ctypes.c_void_p, z),
-        "lexicon": sig("mpn_lexicon_create", p, s, z),
+        "lexicon": sig("mpn_lexicon_create_from_base", p, s, z, ctypes.c_int),
         "session": sig("mpn_session_create", p, p),
         "mixed": sig("mpn_session_add_japanese_mixed", z, p, p),
     }
@@ -203,8 +203,8 @@ def image_checks(directory, deny, lib_path, probe):
               f"reviewed row {reading} differs from native-japanese.json")
     pool = sum(1 for row in image["reviewed"] if row["flags"] & REVIEWED_POOL)
     check(pool <= MAX_POOL, f"{pool} pool rows")
-    native = (directory / "native-pinyin.tsv").read_bytes()
-    lexicon = lib["lexicon"](native, len(native))
+    base = (directory / "mimo_base.bin").read_bytes()
+    lexicon = lib["lexicon"](base, len(base), 1)
     session = lib["session"](lexicon)
     accepted = lib["mixed"](session, look.handle)
     check(accepted == pool, f"mpn_session_add_japanese_mixed accepted {accepted} of {pool}")
@@ -223,7 +223,7 @@ def image_checks(directory, deny, lib_path, probe):
 
     # Gate, exhaustive (T11): every Chinese reading and every prefix of the heavy ones.
     rows = []
-    for line in native.decode().splitlines()[1:]:
+    for line in (directory / "check-sources/native-pinyin.tsv").read_text().splitlines()[1:]:
         fields = line.split("\t")
         if len(fields) not in (5, 6):
             break  # `# context` starts the context rows; a sixth field is a row mark (w, n, k of compile-native-lexicon.py)

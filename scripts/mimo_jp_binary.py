@@ -164,3 +164,18 @@ def chinese_build_of(data):
     """The chinese_build field for a mimo_base.bin: its sha256's first four bytes, read little-endian."""
     import hashlib
     return int.from_bytes(hashlib.sha256(data).digest()[:4], "little")
+
+
+if __name__ == "__main__":
+    # build-lexicon.sh: mimo_jp.bin is compiled before mimo_base.bin is packed, so its chinese_build is set
+    # afterwards from the packed file: `mimo_jp_binary.py stamp MIMO_JP MIMO_BASE`.
+    import pathlib
+    import sys
+
+    if len(sys.argv) != 4 or sys.argv[1] != "stamp":
+        raise SystemExit("usage: mimo_jp_binary.py stamp MIMO_JP MIMO_BASE")
+    jp_path, base_path = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+    image = bytearray(jp_path.read_bytes())
+    read_image(bytes(image))
+    struct.pack_into("<I", image, 12 + 12 * 4, chinese_build_of(base_path.read_bytes()))
+    jp_path.write_bytes(bytes(image))
