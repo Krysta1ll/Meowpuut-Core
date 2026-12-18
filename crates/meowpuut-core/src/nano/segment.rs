@@ -450,9 +450,13 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
         .collect();
     let b = low.as_bytes();
     let n = b.len();
-    if n < 2 || n > 18 {
+    if n < 2 {
         return Vec::new();
     }
+    // Long inputs: edit only from the last syllable of the longest prefix that still parses. A typo sits at or
+    // after that point (`xiexienidebang|zhy`, `womenyiqiquchi|fnaba`), and per-class budgets would otherwise be
+    // spent on edits at the front. Inputs up to 16 letters keep editing everywhere.
+    let edit_from = if n > 16 { last_parsed_syllable_start(tables, b) } else { 0 };
 
     let mut raw_cands: Vec<(i16, bool, Vec<SegUnit>)> = Vec::new();
     let mut seen: Vec<String> = vec![low.clone()];
@@ -495,7 +499,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 1) Deduplicate accidental doubled letter (`niihao -> nihao`)
     let mut cnt = 0;
-    for i in 0..n.saturating_sub(1) {
+    for i in edit_from..n.saturating_sub(1) {
         if b[i] == b[i + 1] {
             let mut s = String::with_capacity(n - 1);
             s.push_str(&low[..i]);
@@ -506,7 +510,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 2) Adjacent transposition swap (`nhiao -> nihao`)
     cnt = 0;
-    for i in 0..n.saturating_sub(1) {
+    for i in edit_from..n.saturating_sub(1) {
         if b[i] != b[i + 1] {
             let mut v = b.to_vec();
             v.swap(i, i + 1);
@@ -518,7 +522,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 3) QWERTY neighbor substitution (`nangul -> nanguo`, `texiap -> texiao`)
     cnt = 0;
-    for i in 0..n {
+    for i in edit_from..n {
         for &nb in qwerty_neighbors(b[i]) {
             let mut v = b.to_vec();
             v[i] = nb;
@@ -530,7 +534,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 4) Extra stray key deletion (`nihaox -> nihao`)
     cnt = 0;
-    for i in 0..n {
+    for i in edit_from..n {
         let mut s = String::with_capacity(n - 1);
         s.push_str(&low[..i]);
         s.push_str(&low[i + 1..]);
@@ -541,7 +545,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     const OMIT_PRIORITY: &[u8] = b"ngiaoeu";
     cnt = 0;
     for &ins in OMIT_PRIORITY {
-        for i in 1..=n {
+        for i in edit_from.max(1)..=n {
             let mut s = String::with_capacity(n + 1);
             s.push_str(&low[..i]);
             s.push(ins as char);
@@ -551,7 +555,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     }
     const OMIT_REST: &[u8] = b"hrszcdlbtmpfjkqwxvy";
     let mut cnt_rest = 0;
-    for i in 1..=n {
+    for i in edit_from.max(1)..=n {
         for &ins in OMIT_REST {
             let mut s = String::with_capacity(n + 1);
             s.push_str(&low[..i]);
@@ -580,6 +584,28 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
         }
     }
     picked
+}
+
+/// Start of the last syllable of the longest prefix of `b` that splits into valid Pinyin syllables (0 if none does).
+fn last_parsed_syllable_start(tables: &NanoTables, b: &[u8]) -> usize {
+    let n = b.len();
+    // reach[j]: the smallest start of a final syllable of some full parse of `b[..j]` (`usize::MAX`: no parse).
+    let mut reach = vec![usize::MAX; n + 1];
+    reach[0] = 0;
+    let mut syl = String::with_capacity(6);
+    for i in 0..n {
+        if reach[i] == usize::MAX {
+            continue;
+        }
+        for len in 1..=6.min(n - i) {
+            syl.clear();
+            syl.extend(b[i..i + len].iter().map(|&c| c as char));
+            if tables.is_valid_syl(&syl) {
+                reach[i + len] = reach[i + len].min(i);
+            }
+        }
+    }
+    (1..=n).rev().find(|&j| reach[j] != usize::MAX).map_or(0, |j| reach[j])
 }
 
 fn push_top_k(list: &mut Vec<(u32, Vec<SegUnit>)>, cost: u32, path: Vec<SegUnit>, k: usize) {

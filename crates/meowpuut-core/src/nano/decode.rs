@@ -166,22 +166,7 @@ pub fn decode_units_beam(
     let mut buckets: Vec<Vec<BeamItem>> = vec![Vec::new(); n_tok + 1];
     let mut prefix_offers_by_pos: Vec<Vec<(usize, f32, String)>> = vec![Vec::new(); n_tok];
 
-    let bos = if mixed {
-        if hans { model.bos_mix_s } else { model.bos_mix_t }
-    } else if hans {
-        model.bos_s
-    } else {
-        model.bos_t
-    };
-    let mut root = ws.cache.child(model, &mut ws.eng_ws, ROOT, bos);
-    // Condition on up to the last 8 characters of left context (`segment_context` / `picked_context`)
-    if !context.is_empty() {
-        let ctx_chars: Vec<char> = context.chars().collect();
-        let start = ctx_chars.len().saturating_sub(8);
-        for &ch in &ctx_chars[start..] {
-            root = ws.cache.child(model, &mut ws.eng_ws, root, model.char_id(ch));
-        }
-    }
+    let root = context_root(model, context, hans, mixed, ws);
     buckets[0].push(BeamItem { score: 0.0, text: String::new(), node: root });
 
     let smask_req = if hans { 2u8 } else { 1u8 };
@@ -516,8 +501,7 @@ pub fn decode_units_beam(
                     }
                     SpanKind::Jianpin { weight } => {
                         // Combine neural LM naturalness with lexical frequency bonus for abbreviated phrases
-                        let w_prior = ((f32::from(weight) - 4500.0) / 1200.0).clamp(0.0, 3.0);
-                        job.span_lm + 0.55 * w_prior
+                        job.span_lm + jianpin_bonus(weight, job.cids.len())
                     }
                     SpanKind::English { atomic } | SpanKind::Japanese { atomic } => {
                         log_sum_exp(job.span_lm, atomic)
@@ -567,6 +551,43 @@ pub fn decode_units_beam(
     }
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     (ranked, prefix_offers)
+}
+
+/// Cache node after BOS and up to the last 8 characters of left context (`segment_context` / `picked_context`).
+fn context_root(model: &NanoModel, context: &str, hans: bool, mixed: bool, ws: &mut NanoScratch) -> u32 {
+    let bos = if mixed {
+        if hans { model.bos_mix_s } else { model.bos_mix_t }
+    } else if hans {
+        model.bos_s
+    } else {
+        model.bos_t
+    };
+    let mut root = ws.cache.child(model, &mut ws.eng_ws, ROOT, bos);
+    let ctx_chars: Vec<char> = context.chars().collect();
+    for &ch in &ctx_chars[ctx_chars.len().saturating_sub(8)..] {
+        root = ws.cache.child(model, &mut ws.eng_ws, root, model.char_id(ch));
+    }
+    root
+}
+
+/// Log-probability of `text` as the whole remaining input after `root`, end of sentence included: the
+/// score a finished beam path with exactly this text gets.
+fn whole_text_score(model: &NanoModel, root: u32, text: &str, ws: &mut NanoScratch) -> f32 {
+    let mut node = root;
+    let mut lp = 0.0;
+    for ch in text.chars() {
+        let cid = model.char_id(ch);
+        lp += ws.cache.log_prob(model, node, cid);
+        node = ws.cache.child(model, &mut ws.eng_ws, node, cid);
+    }
+    lp + ws.cache.log_prob(model, node, model.eos_id)
+}
+
+/// Frequency bonus of a Jianpin word, shared by beam span jumps and whole-input lookups. It grows with the word's
+/// length: a longer key names its word far more specifically (`gx` fits hundreds of words, `gxfc` almost only
+/// 恭喜發財), so two 2-letter jumps (感謝 + 非常) no longer outscore one 4-letter word.
+fn jianpin_bonus(weight: u16, chars: usize) -> f32 {
+    0.55 * ((f32::from(weight) - 4500.0) / 1200.0).clamp(0.0, 3.0) * chars as f32 / 2.0
 }
 
 /// Top-level production `MeowNano` decode writing ranked full + typo + partial candidates into `out`.
@@ -632,7 +653,14 @@ pub fn decode_nano_with_opts(
     } else {
         Vec::new()
     };
+    // Latin spellings kept below the first Chinese reading instead of replacing it: a vowel-less input that is
+    // also a Jianpin key (`dj` 大家 / DJ, `mt` 明天 / mt, `sd` 收到 / SD) cannot be an English word, only an acronym.
+    let mut latin_second: Vec<String> = Vec::new();
     if pinyin && !complete_only && bare_alpha.len() >= 2 && raw_input.bytes().all(|b| b.is_ascii_alphabetic()) {
+        let jianpin_acronym = !bare_alpha.bytes().any(|b| b"aeiouv".contains(&b)) && {
+            tables.jianpin.lookup(&bare_alpha, hans, &mut ws.jianpin_buf);
+            !ws.jianpin_buf.is_empty()
+        };
         if let Some(lat) = tables.latin_by_key.get(&bare_alpha) {
             let allow_over_strict = strict_paths.is_empty() || {
                 if bare_alpha.len() >= 4 {
@@ -651,7 +679,12 @@ pub fn decode_nano_with_opts(
                     false
                 }
             };
-            if allow_over_strict {
+            if allow_over_strict && jianpin_acronym {
+                latin_second.push(lat.spelling.clone());
+                if lat.spelling != bare_alpha {
+                    latin_second.push(bare_alpha.clone());
+                }
+            } else if allow_over_strict {
                 out.push(&lat.spelling, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight));
                 if lat.spelling != bare_alpha {
                     out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(lat.weight) - 10.0);
@@ -659,9 +692,11 @@ pub fn decode_nano_with_opts(
                 return;
             }
         }
-        if strict_paths.is_empty() {
+        if strict_paths.is_empty() && latin_second.is_empty() {
             if let Some(&en_sc) = tables.en_words.get(&bare_alpha) {
-                if en_sc >= 7.0 {
+                if en_sc >= 7.0 && jianpin_acronym {
+                    latin_second.push(bare_alpha.clone());
+                } else if en_sc >= 7.0 {
                     out.push(&bare_alpha, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(en_sc) * 400.0);
                     return;
                 }
@@ -678,25 +713,26 @@ pub fn decode_nano_with_opts(
     }
 
     // 3) Choose candidate segmentations:
-    //    - Pinyin: when strict full-syllable paths exist, keep pure Chinese decoding (mixed=false!) so
-    //      spurious EN/JA subwords (`dude` in `chengdude`, `kanji` in `kanjiguang`, `shashou` in `shashoucang`)
-    //      NEVER hijack clean Chinese Pinyin! Only allow flex/mixed/abbrev paths when strict is empty OR
-    //      for short inputs (<= 10 bytes) that may be Jianpin/mixed-initials (`ne`, `wod`, `woxhn`, `zmb`).
+    //    - Pinyin: strict full-syllable paths first. Flex paths join them when strict is empty, when they hold
+    //      initials in a short input (<= 10 bytes, Jianpin/mixed-initials: `ne`, `wod`, `woxhn`, `zmb`), or when
+    //      they hold a whole EN/JA word: the model then weighs `meeting` against `me e ting` and `dude` against
+    //      `du de` (`chengdude`) on one scale, rather than the segmenter's costs deciding before it is asked.
     let mut paths: Vec<Vec<SegUnit>> = Vec::new();
     if pinyin {
         for p in strict_paths.iter().take(2) {
             paths.push(p.clone());
         }
-        if paths.is_empty() || (!complete_only && raw_input.len() <= 10) {
+        let short = !complete_only && raw_input.len() <= 10;
+        if strict_paths.is_empty() || !complete_only {
             let flex = segment_pinyin_paths(tables, raw_input, 2, allow_ja);
             for p in flex {
                 let has_init = p.iter().any(|u| u.is_initial);
                 let has_non_syl = p.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
-                // When strict_paths is non-empty, NEVER inject spurious EN/JA subwords; only allow Jianpin/initials!
-                if paths.is_empty() || (!has_non_syl && has_init && p.len() >= 2) {
-                    if !paths.contains(&p) {
-                        paths.push(p);
-                    }
+                let keep = strict_paths.is_empty()
+                    || (has_non_syl && !complete_only)
+                    || (short && !has_non_syl && has_init && p.len() >= 2);
+                if keep && !paths.contains(&p) {
+                    paths.push(p);
                 }
             }
         }
@@ -816,14 +852,22 @@ pub fn decode_nano_with_opts(
         if jp_key.len() >= 2 {
             tables.jianpin.lookup(&jp_key, hans, &mut ws.jianpin_buf);
             let jp_hits = ws.jianpin_buf.clone();
-            let strict_multi = strict_paths.first().is_some_and(|sp| sp.len() >= 2);
+            // Scored like a beam path made of this one Jianpin jump (model probability, end of sentence, the
+            // same frequency bonus and the same abbreviation penalty), so table order never overrides the model.
+            let abbrev_penalty = if strict_paths.first().is_some_and(|sp| sp.len() >= 2) {
+                2.2
+            } else if !strict_paths.is_empty() {
+                0.5
+            } else {
+                0.0
+            };
+            let root = context_root(model, context, hans, false, ws);
             for jw in jp_hits {
                 if tables.no_suggest.mentions_no_suggest(&jw.text) {
                     continue;
                 }
                 if !all_full.iter().any(|(_, t, _, _)| t == &jw.text) {
-                    let base = if strict_multi { -12.0 } else if !strict_paths.is_empty() { -9.5 } else { -7.5 };
-                    let sc = base + (f32::from(jw.weight) - 4500.0) / 700.0;
+                    let sc = whole_text_score(model, root, &jw.text, ws) + jianpin_bonus(jw.weight, jw.text.chars().count()) - abbrev_penalty;
                     all_full.push((sc, jw.text, CandidateKind::Correction as u32, CandidateScoreKind::Lexicon as u32));
                 }
             }
@@ -831,7 +875,7 @@ pub fn decode_nano_with_opts(
     }
 
         // 4) Typo & Fuzzy Pinyin recovery (`nangul->難過`, `texiap->特效`, `shijiabugou->時間不夠`, `fuzzy_initial/final`)
-    if pinyin && !complete_only && raw_input.len() <= 16 {
+    if pinyin && !complete_only {
         let strict_is_known_word = if let Some(sp0) = strict_paths.first() {
             if sp0.len() == 1 {
                 true
@@ -1027,6 +1071,11 @@ pub fn decode_nano_with_opts(
         if !all_full.iter().any(|(_, t, _, _)| t == &bw) {
             all_full.insert(0, (0.0, bw, CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32));
         }
+    }
+    for (k, lat) in latin_second.into_iter().enumerate() {
+        let at = (1 + k).min(all_full.len());
+        let sc = all_full.get(at.saturating_sub(1)).map_or(0.0, |x| x.0);
+        all_full.insert(at, (sc, lat, CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32));
     }
 
     // Keep Page 1 balanced: lead with top full candidates (at most 5, or 2 for trailing unfinished
