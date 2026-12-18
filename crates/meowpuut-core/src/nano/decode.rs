@@ -634,6 +634,33 @@ pub fn decode_nano_with_opts(
     ws: &mut NanoScratch,
     out: &mut DecodeOutputSoA,
 ) {
+    decode_nano_ranked(model, tables, raw_input, pinyin, hans, context, complete_only, allow_ja, beam_size, ws, out);
+    if hans {
+        // Traditional forms stay offered in Simplified mode, after every candidate written without them.
+        out.sink_where(|text| has_simp_trad_form(model, tables, text));
+    }
+}
+
+/// Whether `text` holds a Traditional form listed in the Simplified syllable tables (`們`, `車`).
+pub(crate) fn has_simp_trad_form(model: &NanoModel, tables: &NanoTables, text: &str) -> bool {
+    !tables.simp_trad_forms.is_empty()
+        && text.chars().any(|ch| tables.simp_trad_forms.contains(&(model.char_id(ch) as u16)))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn decode_nano_ranked(
+    model: &NanoModel,
+    tables: &NanoTables,
+    raw_input: &str,
+    pinyin: bool,
+    hans: bool,
+    context: &str,
+    complete_only: bool,
+    allow_ja: bool,
+    beam_size: usize,
+    ws: &mut NanoScratch,
+    out: &mut DecodeOutputSoA,
+) {
     out.clear();
     if raw_input.is_empty() {
         return;

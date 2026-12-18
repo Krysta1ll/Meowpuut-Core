@@ -451,6 +451,24 @@ impl DecodeOutputSoA {
         self.score.insert(pos, score);
     }
 
+    /// Moves the candidates whose text matches `pred` after all the others, keeping each group's order.
+    pub fn sink_where(&mut self, pred: impl Fn(&str) -> bool) {
+        let sunk: Vec<bool> = (0..self.len()).map(|i| pred(self.text(i))).collect();
+        if !sunk.contains(&true) {
+            return;
+        }
+        let order: Vec<usize> = (0..sunk.len()).filter(|&i| !sunk[i]).chain((0..sunk.len()).filter(|&i| sunk[i])).collect();
+        fn permute<T: Copy>(v: &mut Vec<T>, order: &[usize]) {
+            *v = order.iter().map(|&i| v[i]).collect();
+        }
+        permute(&mut self.text_offset, &order);
+        permute(&mut self.text_len, &order);
+        permute(&mut self.consumed, &order);
+        permute(&mut self.kind, &order);
+        permute(&mut self.score_kind, &order);
+        permute(&mut self.score, &order);
+    }
+
     #[inline]
     pub fn remove_at(&mut self, idx: usize) {
         self.text_offset.remove(idx);

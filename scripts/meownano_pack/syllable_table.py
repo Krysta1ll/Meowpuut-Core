@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 import struct
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 HAN_CHAR = re.compile(r"^[㐀-䶿一-鿿]$")
@@ -24,10 +24,14 @@ class SyllableTable:
         trad_map: dict[str, list[tuple[str, int, int, float]]],
         simp_map: dict[str, list[tuple[str, int, int, float]]],
         char2id: dict[str, int],
+        simp_trad_forms: frozenset[str] = frozenset(),
     ):
         self.trad = trad_map
         self.simp = simp_map
         self.char2id = char2id
+        # Characters of the Simplified lists that are Traditional forms; the runtime ranks candidates holding
+        # them after the rest in Simplified mode.
+        self.simp_trad_forms = simp_trad_forms
 
     def candidates(self, script: str, syllable: str, top_k: int | None = None) -> list[tuple[str, int, int, float]]:
         tbl = self.trad if script == "t" else self.simp
@@ -87,6 +91,7 @@ class SyllableTable:
         # syllable (excluding initialisms like `a4g4z4` where `g`/`z` are initials, not full syllables!).
         multi_rows: list[tuple[str, str, str, str, int]] = []
         simp_mapped_chars: set[str] = set()
+        simp_forms_of: dict[str, set[str]] = defaultdict(set)
         trad_word_chars: set[str] = set()
         with open(native_pinyin_tsv, "r", encoding="utf-8") as f:
             first = True
@@ -110,6 +115,7 @@ class SyllableTable:
                         continue
                     if hant != hans:
                         simp_mapped_chars.add(hans)
+                        simp_forms_of[hant].add(hans)
                     if hant in char2id and w > trad_best[bare].get(hant, -1):
                         trad_best[bare][hant] = w
                     if hans in char2id and w > simp_best[bare].get(hans, -1):
@@ -128,6 +134,7 @@ class SyllableTable:
             for ch_t, ch_s, sy in zip(hant, hans, syls):
                 if ch_t != ch_s:
                     simp_mapped_chars.add(ch_s)
+                    simp_forms_of[ch_t].add(ch_s)
                 if ch_t in char2id and HAN_CHAR.match(ch_t):
                     trad_word_chars.add(ch_t)
                     trad_word_mass[sy][ch_t] += mass
@@ -198,6 +205,23 @@ class SyllableTable:
                 if best_m / tot >= 0.5 and simp_best[best_sy].get(ch_s, 0) <= max_w:
                     simp_best[best_sy][ch_s] = max_w + 50
 
+            # Simplified-side counterpart of `pure_simp_only`, after the grounding above: a Traditional form of a
+            # different Simplified character that Mainland words almost never use (< 0.5% of its Simplified
+            # counterparts' uses, the same bar as `pure_simp_only`): `們`/们, `車`/车 (only in two chess idioms),
+            # but not `著`/着 or `乾`/干. Traditional-only rows of native-pinyin.tsv repeat their Traditional
+            # spelling in the `hans` column (`men 們 們`), so such forms sit in the Simplified lists. They stay
+            # reachable there and are only flagged: Simplified mode ranks a candidate holding one after the rest.
+            # Only multi-character words count: mimo-sc's single-character rows list every CJK character.
+            sc_uses = Counter(ch for word, _py, _p in sc_data.get("entries", ()) if len(word) > 1 for ch in word)
+            simp_trad_forms = frozenset(
+                ch
+                for chs in simp_best.values()
+                for ch in chs
+                if ch in simp_forms_of and sc_uses[ch] < 0.005 * sum(sc_uses[f] for f in simp_forms_of[ch])
+            )
+        else:
+            simp_trad_forms = frozenset()
+
         # Compute Bayesian emission log P(syllable | char) using true word-aligned frequency mass
         # whenever a character appears in multi-char words (fixes archaic 癌/yan, 吃/ji, 姊/jie!),
         # falling back to single-char softmax (tau=1000) only for chars with zero word evidence.
@@ -242,7 +266,9 @@ class SyllableTable:
                 for syl, chs in best_by_syl.items()
             }
 
-        return cls(build_map(trad_best, trad_word_mass), build_map(simp_best, simp_word_mass), char2id)
+        return cls(
+            build_map(trad_best, trad_word_mass), build_map(simp_best, simp_word_mass), char2id, simp_trad_forms
+        )
 
 
 if __name__ == "__main__":

@@ -107,7 +107,9 @@ def encode_syllable_v3_section(syl: SyllableTable, t_mask: dict, s_mask: dict) -
             for ch, cid, _w, le in rows:
                 q_le = max(-127, min(0, int(round(le * 20.0))))
                 tm = masks.get((s_str, ch), 0x1F) or 0x1F  # default all tones if unknown
-                buf += struct.pack("<HbB", cid, q_le, tm & 0x1F)
+                # Bit 7: a Traditional form inside a Simplified list (`SylCand::trad_form`).
+                trad_form = 0x80 if tbl is syl.simp and ch in syl.simp_trad_forms else 0
+                buf += struct.pack("<HbB", cid, q_le, (tm & 0x1F) | trad_form)
     return bytes(buf)
 
 

@@ -12,7 +12,7 @@
 //!   Sec6: Front-coded 1-byte-Kana mixed Japanese table (21.4k)
 //!   Sec7: Compact Emoji & Kaomoji association triggers (8,076 triggers)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub const MAGIC_BASE: &[u8; 16] = b"MEOWNANO-BASE-1\0";
 const MAGIC_TAB_V3: &[u8; 12] = b"MEOWTAB-V3\0\0";
@@ -617,6 +617,9 @@ pub fn ascii_to_t9_digit(b: u8) -> u8 {
 pub struct NanoTables {
     pub syl_trad: HashMap<String, Vec<SylCand>>,
     pub syl_simp: HashMap<String, Vec<SylCand>>,
+    /// Vocabulary ids of Traditional forms listed in `syl_simp` (`們` under `men`): reachable in Simplified mode,
+    /// but candidates holding one rank after the rest.
+    pub simp_trad_forms: HashSet<u16>,
     pub valid_syls_sorted: Vec<String>,
     pub prejt: PrejtV2,
     pub jianpin: JianpinTable,
@@ -657,9 +660,10 @@ impl NanoTables {
         let s6 = next_sec(lens[6])?;
         let s7 = next_sec(lens[7])?;
 
-        // Sec0: SyllableTable (+ 5-bit tone mask)
+        // Sec0: SyllableTable (+ 5-bit tone mask; bit 7 marks a Traditional form in a Simplified list)
         let mut p = 0usize;
-        let parse_syl = |p: &mut usize| -> Option<HashMap<String, Vec<SylCand>>> {
+        let mut simp_trad_forms = HashSet::new();
+        let mut parse_syl = |p: &mut usize| -> Option<HashMap<String, Vec<SylCand>>> {
             let n_syl = read_u16(s0, *p)? as usize;
             *p += 2;
             let mut m = HashMap::with_capacity(n_syl);
@@ -673,9 +677,12 @@ impl NanoTables {
                 for _ in 0..nrows {
                     let cid = read_u16(s0, *p)?;
                     let q_le = *s0.get(*p + 2)? as i8;
-                    let tone_mask = *s0.get(*p + 3)?;
+                    let flags = *s0.get(*p + 3)?;
                     *p += 4;
-                    rows.push(SylCand { cid, log_emit: f32::from(q_le) / 20.0, tone_mask });
+                    if flags & 0x80 != 0 {
+                        simp_trad_forms.insert(cid);
+                    }
+                    rows.push(SylCand { cid, log_emit: f32::from(q_le) / 20.0, tone_mask: flags & 0x1F });
                 }
                 m.insert(s, rows);
             }
@@ -789,6 +796,7 @@ impl NanoTables {
         Some(Self {
             syl_trad,
             syl_simp,
+            simp_trad_forms,
             valid_syls_sorted,
             prejt,
             jianpin,
@@ -866,7 +874,8 @@ impl NanoTables {
 
     pub fn mem_bytes(&self) -> usize {
         let syl_b: usize = self.syl_trad.values().map(|v| v.len() * 8 + 48).sum::<usize>()
-            + self.syl_simp.values().map(|v| v.len() * 8 + 48).sum::<usize>();
+            + self.syl_simp.values().map(|v| v.len() * 8 + 48).sum::<usize>()
+            + self.simp_trad_forms.capacity() * 4;
         syl_b
             + self.prejt.mem_bytes()
             + self.jianpin.mem_bytes()

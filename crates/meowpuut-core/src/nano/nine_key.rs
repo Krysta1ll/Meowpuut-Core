@@ -562,12 +562,20 @@ pub fn decode_nine_key_nano(
         preedit.push_str(&best_preedit);
     }
 
-    for (sc, txt, consumed, kind, skind) in ranked_all {
-        if !(0..candidates.len()).any(|i| candidates.text(i) == txt) {
-            candidates.push(&txt, consumed, kind, skind, f64::from(sc));
-            if candidates.len() >= CANDIDATE_LIMIT {
+    let mut picked: Vec<(f32, String, usize, u32, u32)> = Vec::with_capacity(CANDIDATE_LIMIT);
+    for cand in ranked_all {
+        if !picked.iter().any(|p| p.1 == cand.1) {
+            picked.push(cand);
+            if picked.len() >= CANDIDATE_LIMIT {
                 break;
             }
         }
+    }
+    if hans {
+        // Traditional forms stay offered in Simplified mode, after every candidate written without them.
+        picked.sort_by_key(|p| super::decode::has_simp_trad_form(model, tables, &p.1));
+    }
+    for (sc, txt, consumed, kind, skind) in picked {
+        candidates.push(&txt, consumed, kind, skind, f64::from(sc));
     }
 }
