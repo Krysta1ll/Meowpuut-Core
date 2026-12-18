@@ -7,6 +7,7 @@
 pub mod decode;
 pub mod nine_key;
 pub mod segment;
+mod state_cache;
 pub mod tables;
 
 use std::sync::{Arc, OnceLock};

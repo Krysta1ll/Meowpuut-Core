@@ -19,30 +19,11 @@ use super::segment::{
     generate_fuzzy_paths, generate_typo_and_fuzzy_paths, segment_pinyin_paths, segment_pinyin_strict,
     segment_zhuyin_paths, SegUnit,
 };
+use super::state_cache::{StateCache, ROOT};
 use super::tables::{fnv1a_40, JianpinWord, NanoTables, PrejtEntry, SylCand};
 use crate::reading::CANDIDATE_LIMIT;
 use crate::workspace::DecodeOutputSoA;
 use crate::{CandidateKind, CandidateScoreKind};
-
-/// Bit-exact causal GRU prefix beam snapshot for O(1) incremental keystroke decoding.
-/// Because every `pos` reads at most `units[pos .. pos + span_win]` and writes only into
-/// `buckets[pos + 1 ..= pos + span_win]`, caching the `span_win` active buckets before each
-/// `pos` makes consecutive keystrokes share 100% bit-identical prefix states!
-#[derive(Clone)]
-struct PrefixBeamSlot {
-    hans: bool,
-    mixed: bool,
-    allow_ja: bool,
-    beam_size: usize,
-    jump_bits: u32,
-    span_win: usize,
-    context: String,
-    units: Vec<super::segment::SegUnit>,
-    /// For each `pos` in `0..units.len()`, snapshot of `buckets[pos .. (pos + span_win).min(n_tok + 1)]`.
-    snapshots: Vec<Vec<Vec<BeamItem>>>,
-    /// Prefix offers recorded at each `pos` (empty at `pos == 0`).
-    prefix_offers: Vec<Vec<(usize, f32, String)>>,
-}
 
 /// Preallocated reusable scratch workspace for `MeowNano` decoding (zero hot-loop growth after warmup).
 #[derive(Clone, Default)]
@@ -59,13 +40,15 @@ pub struct NanoScratch {
     prejt_buf: Vec<PrejtEntry>,
     jianpin_buf: Vec<JianpinWord>,
     key_buf: String,
-    prefix_cache: Vec<PrefixBeamSlot>,
+    cache: StateCache,
+    reqs: Vec<(u32, usize)>,
+    nodes: Vec<u32>,
 }
 
 impl std::fmt::Debug for NanoScratch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NanoScratch")
-            .field("prefix_cache_slots", &self.prefix_cache.len())
+            .field("cached_states", &self.cache.len())
             .finish()
     }
 }
@@ -81,6 +64,7 @@ impl NanoScratch {
             + self.parent_logits.capacity()
             + self.batch_states.capacity()
             + self.batch_logits.capacity()
+            + self.cache.capacity_signature()
     }
 
     fn ensure_parent(&mut self, n: usize, d: usize, v: usize) {
@@ -107,8 +91,7 @@ impl NanoScratch {
 struct BeamItem {
     score: f32,
     text: String,
-    out_vec: Vec<f32>,
-    states: Vec<f32>,
+    node: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -127,8 +110,7 @@ struct SpanJob {
     word: String,
     c1_lp: f32,
     span_lm: f32,
-    states: Vec<f32>,
-    out_vec: Vec<f32>,
+    node: u32,
 }
 
 #[inline]
@@ -181,94 +163,30 @@ pub fn decode_units_beam(
     if n_tok == 0 {
         return (Vec::new(), Vec::new());
     }
-    let d = model.d;
-    let v = model.v;
-    let ld = model.l * d;
-    let pool = shared_pool();
-
-    let span_win = tables.prejt.max_len.max(4);
-    let jump_bits = jump_bonus.to_bits();
     let mut buckets: Vec<Vec<BeamItem>> = vec![Vec::new(); n_tok + 1];
     let mut prefix_offers_by_pos: Vec<Vec<(usize, f32, String)>> = vec![Vec::new(); n_tok];
-    let mut snapshots: Vec<Vec<Vec<BeamItem>>> = Vec::new();
-    let save_cache = n_tok >= 4 && beam_size >= 8;
 
-    // Bit-exact causal GRU prefix cache lookup: reuse all iterations `0..start_pos` whose
-    // lookahead `[p .. p + span_win]` lies strictly inside the unchanged `units[0..shared]`!
-    let mut start_pos = 0usize;
-    let mut best_slot: Option<(usize, usize)> = None;
-    if save_cache {
-        for (si, slot) in ws.prefix_cache.iter().enumerate() {
-            if slot.hans == hans
-                && slot.mixed == mixed
-                && slot.allow_ja == allow_ja
-                && slot.beam_size == beam_size
-                && slot.jump_bits == jump_bits
-                && slot.span_win == span_win
-                && slot.context == context
-            {
-                let shared = slot.units.iter().zip(units.iter()).take_while(|(a, b)| a == b).count();
-                if shared >= span_win {
-                    let cand_start = (shared - (span_win - 1)).min(slot.snapshots.len().saturating_sub(1));
-                    if cand_start > start_pos {
-                        start_pos = cand_start;
-                        best_slot = Some((si, cand_start));
-                    }
-                }
-            }
-        }
-    }
-
-    if let Some((si, sp)) = best_slot {
-        let slot = &ws.prefix_cache[si];
-        let snap = &slot.snapshots[sp];
-        for (off, bvec) in snap.iter().enumerate() {
-            if sp + off <= n_tok {
-                buckets[sp + off] = bvec.clone();
-            }
-        }
-        for p in 0..sp {
-            prefix_offers_by_pos[p] = slot.prefix_offers[p].clone();
-        }
-        snapshots.reserve(n_tok);
-        for p in 0..sp {
-            snapshots.push(slot.snapshots[p].clone());
-        }
+    let bos = if mixed {
+        if hans { model.bos_mix_s } else { model.bos_mix_t }
+    } else if hans {
+        model.bos_s
     } else {
-        let bos = if mixed {
-            if hans { model.bos_mix_s } else { model.bos_mix_t }
-        } else if hans {
-            model.bos_s
-        } else {
-            model.bos_t
-        };
-
-        let mut init_states = vec![0.0f32; ld];
-        let mut init_out = vec![0.0f32; d];
-        model.step_batch(&[bos], &mut init_states, &mut init_out, &mut ws.eng_ws, None);
-
-        // Condition on up to the last 8 characters of left context (`segment_context` / `picked_context`)
-        if !context.is_empty() {
-            let ctx_chars: Vec<char> = context.chars().collect();
-            let start = ctx_chars.len().saturating_sub(8);
-            for &ch in &ctx_chars[start..] {
-                let cid = model.char_id(ch);
-                model.step_batch(&[cid], &mut init_states, &mut init_out, &mut ws.eng_ws, None);
-            }
-        }
-        buckets[0].push(BeamItem { score: 0.0, text: String::new(), out_vec: init_out, states: init_states });
-        if save_cache {
-            snapshots.reserve(n_tok);
+        model.bos_t
+    };
+    let mut root = ws.cache.child(model, &mut ws.eng_ws, ROOT, bos);
+    // Condition on up to the last 8 characters of left context (`segment_context` / `picked_context`)
+    if !context.is_empty() {
+        let ctx_chars: Vec<char> = context.chars().collect();
+        let start = ctx_chars.len().saturating_sub(8);
+        for &ch in &ctx_chars[start..] {
+            root = ws.cache.child(model, &mut ws.eng_ws, root, model.char_id(ch));
         }
     }
+    buckets[0].push(BeamItem { score: 0.0, text: String::new(), node: root });
 
     let smask_req = if hans { 2u8 } else { 1u8 };
 
-    for pos in start_pos..n_tok {
-        if save_cache {
-            let end_b = (pos + span_win).min(n_tok + 1);
-            snapshots.push(buckets[pos..end_b].to_vec());
-        }
+    for pos in 0..n_tok {
         let mut cur = std::mem::take(&mut buckets[pos]);
         if cur.is_empty() {
             continue;
@@ -300,20 +218,6 @@ pub fn decode_units_beam(
             }
         }
 
-        // Batched SDOT head + NEON LSE for all parent beams
-        ws.ensure_parent(n_beam, d, v);
-        for (pi, parent) in dedup.iter().enumerate() {
-            ws.parent_outs[pi * d..(pi + 1) * d].copy_from_slice(&parent.out_vec);
-        }
-        model.head_lse_batch(
-            &ws.parent_outs[..n_beam * d],
-            n_beam,
-            &mut ws.parent_logits[..n_beam * v],
-            &mut ws.parent_lse[..n_beam],
-            &mut ws.eng_ws,
-            pool,
-        );
-
         let u = &units[pos];
         let tok = u.token.as_str();
         let cands_opt = if u.is_initial { None } else { tables.syl_cands(hans, tok) };
@@ -323,13 +227,11 @@ pub fn decode_units_beam(
         if let Some(cands) = cands_opt {
             next_cands.reserve(n_beam * cands.len());
             for (pi, parent) in dedup.iter().enumerate() {
-                let lbase = pi * v;
-                let lse = ws.parent_lse[pi];
                 for &c in cands {
                     if !tone_matches(c, u.tone) {
                         continue;
                     }
-                    let lp = ws.parent_logits[lbase + c.cid as usize] - lse;
+                    let lp = ws.cache.log_prob(model, parent.node, c.cid as usize);
                     next_cands.push((parent.score + lp + c.log_emit, pi, c.cid));
                 }
             }
@@ -366,10 +268,8 @@ pub fn decode_units_beam(
                 }
             }
             for (pi, parent) in dedup.iter().enumerate() {
-                let lbase = pi * v;
-                let lse = ws.parent_lse[pi];
                 for &(cid, le) in &init_cids {
-                    let lp = ws.parent_logits[lbase + cid as usize] - lse;
+                    let lp = ws.cache.log_prob(model, parent.node, cid as usize);
                     let step_sc = if single_init {
                         // A lone initial (`d` -> `的`, `大`, `到`) should weight unigram frequency
                         // alongside BOS prior so particles like `的` stay visible on Page 1.
@@ -385,30 +285,16 @@ pub fn decode_units_beam(
         if !next_cands.is_empty() {
             next_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
             next_cands.truncate(beam_size);
-            let nc = next_cands.len();
-            ws.ensure_batch(nc, ld, d, v);
-            ws.batch_tids.clear();
-            for (bi, &(_, pi, cid)) in next_cands.iter().enumerate() {
-                ws.batch_tids.push(cid as usize);
-                ws.batch_states[bi * ld..(bi + 1) * ld].copy_from_slice(&dedup[pi].states);
+            ws.reqs.clear();
+            for &(_, pi, cid) in &next_cands {
+                ws.reqs.push((dedup[pi].node, cid as usize));
             }
-            model.step_batch(
-                &ws.batch_tids,
-                &mut ws.batch_states[..nc * ld],
-                &mut ws.batch_outs[..nc * d],
-                &mut ws.eng_ws,
-                pool,
-            );
+            ws.cache.children(model, &mut ws.eng_ws, &ws.reqs, &mut ws.nodes);
             for (bi, &(sc, pi, cid)) in next_cands.iter().enumerate() {
                 let ch = char::from_u32(model.vocab[cid as usize]).unwrap_or('?');
                 let mut txt = dedup[pi].text.clone();
                 txt.push(ch);
-                buckets[pos + 1].push(BeamItem {
-                    score: sc,
-                    text: txt,
-                    out_vec: ws.batch_outs[bi * d..(bi + 1) * d].to_vec(),
-                    states: ws.batch_states[bi * ld..(bi + 1) * ld].to_vec(),
-                });
+                buckets[pos + 1].push(BeamItem { score: sc, text: txt, node: ws.nodes[bi] });
             }
         }
 
@@ -450,7 +336,7 @@ pub fn decode_units_beam(
                     }
                     if !ok { continue; }
                     for pi in 0..n_par {
-                        let c1_lp = ws.parent_logits[pi * v + cids[0]] - ws.parent_lse[pi];
+                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
                         if l == 2 && c1_lp < -9.5 { continue; }
                         jobs.push(SpanJob {
                             target_pos: pos + l,
@@ -460,8 +346,7 @@ pub fn decode_units_beam(
                             word: word.clone(),
                             c1_lp,
                             span_lm: c1_lp,
-                            states: dedup[pi].states.clone(),
-                            out_vec: vec![0.0f32; d],
+                            node: dedup[pi].node,
                         });
                     }
                 }
@@ -473,7 +358,7 @@ pub fn decode_units_beam(
                                 continue;
                             }
                             for pi in 0..n_par {
-                                let c1_lp = ws.parent_logits[pi * v + dw.cids[0]] - ws.parent_lse[pi];
+                                let c1_lp = ws.cache.log_prob(model, dedup[pi].node, dw.cids[0]);
                                 if l == 2 && c1_lp < -9.5 { continue; }
                                 jobs.push(SpanJob {
                                     target_pos: pos + l,
@@ -483,8 +368,7 @@ pub fn decode_units_beam(
                                     word: dw.word.clone(),
                                     c1_lp,
                                     span_lm: c1_lp,
-                                    states: dedup[pi].states.clone(),
-                                    out_vec: vec![0.0f32; d],
+                                    node: dedup[pi].node,
                                 });
                             }
                         }
@@ -513,7 +397,7 @@ pub fn decode_units_beam(
                 let cids: Vec<usize> = jw.text.chars().map(|ch| model.char_id(ch)).collect();
                 if cids.is_empty() { continue; }
                 for pi in 0..n_par {
-                    let c1_lp = ws.parent_logits[pi * v + cids[0]] - ws.parent_lse[pi];
+                    let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
                     jobs.push(SpanJob {
                         target_pos: pos + l,
                         parent_idx: pi,
@@ -522,8 +406,7 @@ pub fn decode_units_beam(
                         word: jw.text.clone(),
                         c1_lp,
                         span_lm: c1_lp,
-                        states: dedup[pi].states.clone(),
-                        out_vec: vec![0.0f32; d],
+                        node: dedup[pi].node,
                     });
                 }
             }
@@ -550,7 +433,7 @@ pub fn decode_units_beam(
                 let surface = latin_sp.map(|l| l.spelling.as_str()).unwrap_or(tok);
                 let cids: Vec<usize> = surface.chars().map(|c| model.char_id(c)).collect();
                 for pi in 0..n_mpar {
-                    let c1_lp = ws.parent_logits[pi * v + cids[0]] - ws.parent_lse[pi];
+                    let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
                     jobs.push(SpanJob {
                         target_pos: pos + 1,
                         parent_idx: pi,
@@ -559,8 +442,7 @@ pub fn decode_units_beam(
                         word: surface.to_owned(),
                         c1_lp,
                         span_lm: c1_lp,
-                        states: dedup[pi].states.clone(),
-                        out_vec: vec![0.0f32; d],
+                        node: dedup[pi].node,
                     });
                 }
             }
@@ -577,7 +459,7 @@ pub fn decode_units_beam(
                     let clear_ja = cands_opt.is_none() && (en_hit.is_none() || strong_ja);
                     let atomic_ja = (if clear_ja { -9.0 } else { -11.2 }) + 3.2 * jp_prior;
                     for pi in 0..n_mpar {
-                        let c1_lp = ws.parent_logits[pi * v + cids[0]] - ws.parent_lse[pi];
+                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
                         jobs.push(SpanJob {
                             target_pos: pos + 1,
                             parent_idx: pi,
@@ -586,57 +468,35 @@ pub fn decode_units_beam(
                             word: surf.clone(),
                             c1_lp,
                             span_lm: c1_lp,
-                            states: dedup[pi].states.clone(),
-                            out_vec: vec![0.0f32; d],
+                            node: dedup[pi].node,
                         });
                     }
                 }
             }
         }
 
-        // Execute ALL span jobs in synchronized batched SDOT waves
+        // Step all span jobs together, one token per wave
         if !jobs.is_empty() {
             let max_steps = jobs.iter().map(|j| j.cids.len()).max().unwrap_or(0);
             let mut active_idx: Vec<usize> = (0..jobs.len()).collect();
             for step in 0..max_steps {
                 active_idx.retain(|&ji| step < jobs[ji].cids.len());
-                let nb = active_idx.len();
-                if nb == 0 {
+                if active_idx.is_empty() {
                     break;
                 }
-                ws.ensure_batch(nb, ld, d, v);
                 if step >= 1 {
-                    for (bi, &ji) in active_idx.iter().enumerate() {
-                        ws.batch_outs[bi * d..(bi + 1) * d].copy_from_slice(&jobs[ji].out_vec);
-                    }
-                    model.head_lse_batch(
-                        &ws.batch_outs[..nb * d],
-                        nb,
-                        &mut ws.batch_logits[..nb * v],
-                        &mut ws.batch_lse[..nb],
-                        &mut ws.eng_ws,
-                        pool,
-                    );
-                    for (bi, &ji) in active_idx.iter().enumerate() {
-                        let cid = jobs[ji].cids[step];
-                        jobs[ji].span_lm += ws.batch_logits[bi * v + cid] - ws.batch_lse[bi];
+                    for &ji in &active_idx {
+                        let lp = ws.cache.log_prob(model, jobs[ji].node, jobs[ji].cids[step]);
+                        jobs[ji].span_lm += lp;
                     }
                 }
-                ws.batch_tids.clear();
-                for (bi, &ji) in active_idx.iter().enumerate() {
-                    ws.batch_tids.push(jobs[ji].cids[step]);
-                    ws.batch_states[bi * ld..(bi + 1) * ld].copy_from_slice(&jobs[ji].states);
+                ws.reqs.clear();
+                for &ji in &active_idx {
+                    ws.reqs.push((jobs[ji].node, jobs[ji].cids[step]));
                 }
-                model.step_batch(
-                    &ws.batch_tids,
-                    &mut ws.batch_states[..nb * ld],
-                    &mut ws.batch_outs[..nb * d],
-                    &mut ws.eng_ws,
-                    pool,
-                );
+                ws.cache.children(model, &mut ws.eng_ws, &ws.reqs, &mut ws.nodes);
                 for (bi, &ji) in active_idx.iter().enumerate() {
-                    jobs[ji].states.copy_from_slice(&ws.batch_states[bi * ld..(bi + 1) * ld]);
-                    jobs[ji].out_vec.copy_from_slice(&ws.batch_outs[bi * d..(bi + 1) * d]);
+                    jobs[ji].node = ws.nodes[bi];
                 }
             }
 
@@ -672,34 +532,9 @@ pub fn decode_units_beam(
                 buckets[job.target_pos].push(BeamItem {
                     score: dedup[job.parent_idx].score + mix_s,
                     text: txt,
-                    out_vec: job.out_vec,
-                    states: job.states,
+                    node: job.node,
                 });
             }
-        }
-    }
-
-    // Final EOS calibration in ONE batched SDOT pass!
-    if save_cache && snapshots.len() == n_tok {
-        let new_slot = PrefixBeamSlot {
-            hans,
-            mixed,
-            allow_ja,
-            beam_size,
-            jump_bits,
-            span_win,
-            context: context.to_owned(),
-            units: units.to_vec(),
-            snapshots,
-            prefix_offers: prefix_offers_by_pos.clone(),
-        };
-        if let Some((si, _)) = best_slot {
-            ws.prefix_cache[si] = new_slot;
-        } else {
-            if ws.prefix_cache.len() >= 3 {
-                ws.prefix_cache.remove(0);
-            }
-            ws.prefix_cache.push(new_slot);
         }
     }
 
@@ -725,22 +560,9 @@ pub fn decode_units_beam(
     uniq_f.sort_by(|a, b| b.score.total_cmp(&a.score));
     uniq_f.truncate(beam_size);
 
-    let nf = uniq_f.len();
-    ws.ensure_parent(nf, d, v);
-    for (bi, item) in uniq_f.iter().enumerate() {
-        ws.parent_outs[bi * d..(bi + 1) * d].copy_from_slice(&item.out_vec);
-    }
-    model.head_lse_batch(
-        &ws.parent_outs[..nf * d],
-        nf,
-        &mut ws.parent_logits[..nf * v],
-        &mut ws.parent_lse[..nf],
-        &mut ws.eng_ws,
-        pool,
-    );
-    let mut ranked: Vec<(f32, String)> = Vec::with_capacity(nf);
-    for (bi, item) in uniq_f.iter().enumerate() {
-        let sc = item.score + (ws.parent_logits[bi * v + model.eos_id] - ws.parent_lse[bi]);
+    let mut ranked: Vec<(f32, String)> = Vec::with_capacity(uniq_f.len());
+    for item in &uniq_f {
+        let sc = item.score + ws.cache.log_prob(model, item.node, model.eos_id);
         ranked.push((sc, item.text.clone()));
     }
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -795,6 +617,7 @@ pub fn decode_nano_with_opts(
     if raw_input.is_empty() {
         return;
     }
+    ws.cache.begin_keystroke(model);
     let bare_alpha: String = raw_input
         .bytes()
         .filter(|b| b.is_ascii_alphabetic())

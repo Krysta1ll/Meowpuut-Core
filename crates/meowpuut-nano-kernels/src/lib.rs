@@ -343,6 +343,29 @@ impl Int4Mat {
         }
     }
 
+    /// Symmetric INT8 quantization of one vector in groups of 32 (even/odd columns split into `ql`/`qh`).
+    #[inline]
+    fn quantize_row_g32(x: &[f32], ql: &mut [i8], qh: &mut [i8], mut put_scale: impl FnMut(usize, f32)) {
+        for g in 0..x.len() / 32 {
+            let base = g * 32;
+            let mut amax = 0.0f32;
+            for k in 0..32 {
+                let a = x[base + k].abs();
+                if a > amax {
+                    amax = a;
+                }
+            }
+            let scale = if amax > 1e-8 { amax / 127.0 } else { 1.0 };
+            let inv = 1.0 / scale;
+            put_scale(g, scale);
+            let hbase = g * 16;
+            for j in 0..16 {
+                ql[hbase + j] = (x[base + 2 * j] * inv).round().clamp(-127.0, 127.0) as i8;
+                qh[hbase + j] = (x[base + 2 * j + 1] * inv).round().clamp(-127.0, 127.0) as i8;
+            }
+        }
+    }
+
     #[inline]
     fn quantize_batch_g32(
         xs: &[f32],
@@ -356,29 +379,14 @@ impl Int4Mat {
         let half_c = cols / 2;
         let pad_b = ((batch + 3) / 4) * 4;
         for b in 0..batch {
-            let x = &xs[b * cols..(b + 1) * cols];
             let blk = b >> 2;
             let lane = b & 3;
-            let ql_b = &mut q_lo[b * half_c..(b + 1) * half_c];
-            let qh_b = &mut q_hi[b * half_c..(b + 1) * half_c];
-            for g in 0..ng {
-                let base = g * 32;
-                let mut amax = 0.0f32;
-                for k in 0..32 {
-                    let a = x[base + k].abs();
-                    if a > amax {
-                        amax = a;
-                    }
-                }
-                let scale = if amax > 1e-8 { amax / 127.0 } else { 1.0 };
-                let inv = 1.0 / scale;
-                sx_t[(blk * ng + g) * 4 + lane] = scale;
-                let hbase = g * 16;
-                for j in 0..16 {
-                    ql_b[hbase + j] = (x[base + 2 * j] * inv).round().clamp(-127.0, 127.0) as i8;
-                    qh_b[hbase + j] = (x[base + 2 * j + 1] * inv).round().clamp(-127.0, 127.0) as i8;
-                }
-            }
+            Self::quantize_row_g32(
+                &xs[b * cols..(b + 1) * cols],
+                &mut q_lo[b * half_c..(b + 1) * half_c],
+                &mut q_hi[b * half_c..(b + 1) * half_c],
+                |g, scale| sx_t[(blk * ng + g) * 4 + lane] = scale,
+            );
         }
         for b in batch..pad_b {
             let blk = b >> 2;
@@ -458,6 +466,58 @@ impl Int4Mat {
         }
     }
 
+    /// Row `r` for one quantized input, with the arithmetic of one lane of `gemm_slice_sdot_4way`
+    /// (`acc = fma(group_sum, sx * w_scale, acc)` in group order from `bias`), so a row's value
+    /// is the same whatever batch or lane it is computed in. `sx` holds one scale per group,
+    /// `sx_stride` floats apart.
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "dotprod")]
+    unsafe fn row_sdot(&self, r: usize, q_lo: *const i8, q_hi: *const i8, sx: *const f32, sx_stride: usize, bias: f32) -> f32 {
+        use std::arch::aarch64::*;
+        let half_cols = self.cols / 2;
+        let ng = self.n_groups;
+        let mask0f = vdupq_n_u8(0x0F);
+        let offset8 = vdupq_n_s8(8);
+        let zero_i32 = vdupq_n_s32(0);
+        // SAFETY: caller guarantees `r < self.rows`, `half_cols` readable bytes behind `q_lo`/`q_hi`,
+        // `ng * sx_stride` floats behind `sx`, and `dotprod` support.
+        unsafe {
+            let p_ptr = self.packed.as_ptr().add(r * half_cols);
+            let s_ptr = self.scales.as_ptr().add(r * ng);
+            let mut acc = bias;
+            for g in 0..ng {
+                let hbase = g * 16;
+                let packed16 = vld1q_u8(p_ptr.add(hbase));
+                let w_lo = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(packed16, mask0f)), offset8);
+                let w_hi = vsubq_s8(vreinterpretq_s8_u8(vshrq_n_u8::<4>(packed16)), offset8);
+                let d = vdotq_s32(vdotq_s32(zero_i32, w_lo, vld1q_s8(q_lo.add(hbase))), w_hi, vld1q_s8(q_hi.add(hbase)));
+                acc = (vaddvq_s32(d) as f32).mul_add(*sx.add(g * sx_stride) * *s_ptr.add(g), acc);
+            }
+            acc
+        }
+    }
+
+    /// Portable counterpart of `row_sdot` (same per-row arithmetic as `gemm_slice_scalar`).
+    fn row_scalar(&self, r: usize, ql: &[i8], qh: &[i8], sx: impl Fn(usize) -> f32, bias: f32) -> f32 {
+        let half_cols = self.cols / 2;
+        let ng = self.n_groups;
+        let p_row = &self.packed[r * half_cols..(r + 1) * half_cols];
+        let s_row = &self.scales[r * ng..(r + 1) * ng];
+        let mut acc = bias;
+        for (g, &w_scale) in s_row.iter().enumerate() {
+            let hbase = g * 16;
+            let mut gsum = 0i32;
+            for j in 0..16 {
+                let byte = p_row[hbase + j];
+                let lo = (byte & 0x0F) as i32 - 8;
+                let hi = ((byte >> 4) & 0x0F) as i32 - 8;
+                gsum += lo * (ql[hbase + j] as i32) + hi * (qh[hbase + j] as i32);
+            }
+            acc += (gsum as f32) * w_scale * sx(g);
+        }
+        acc
+    }
+
     #[cfg(target_arch = "aarch64")]
     #[target_feature(enable = "dotprod")]
     unsafe fn gemv_slice_sdot_1way(
@@ -470,32 +530,11 @@ impl Int4Mat {
         bias: &[f32],
         out_ptr: *mut f32,
     ) {
-        use std::arch::aarch64::*;
-        let half_cols = self.cols / 2;
-        let ng = self.n_groups;
-        let mask0f = vdupq_n_u8(0x0F);
-        let offset8 = vdupq_n_s8(8);
-        let zero_i32 = vdupq_n_s32(0);
-
-        // SAFETY: caller guarantees `r_end <= self.rows`, `out_ptr` has `>= self.rows` floats, and `dotprod` is available.
+        // SAFETY: caller guarantees `r_end <= self.rows`, `out_ptr` has `>= self.rows` floats, and `dotprod` is available;
+        // lane 0 of the batch layout puts group `g`'s scale at `sx_t[g * 4]`.
         unsafe {
-            for r in r_start..r_end {
-                let p_ptr = self.packed.as_ptr().add(r * half_cols);
-                let s_ptr = self.scales.as_ptr().add(r * ng);
-                let mut acc = *bias.get_unchecked(r);
-                for g in 0..ng {
-                    let hbase = g * 16;
-                    let packed16 = vld1q_u8(p_ptr.add(hbase));
-                    let w_lo = vsubq_s8(vreinterpretq_s8_u8(vandq_u8(packed16, mask0f)), offset8);
-                    let w_hi = vsubq_s8(vreinterpretq_s8_u8(vshrq_n_u8::<4>(packed16)), offset8);
-                    let d = vdotq_s32(
-                        vdotq_s32(zero_i32, w_lo, vld1q_s8(q_lo.as_ptr().add(hbase))),
-                        w_hi,
-                        vld1q_s8(q_hi.as_ptr().add(hbase)),
-                    );
-                    acc += (vaddvq_s32(d) as f32) * (*s_ptr.add(g)) * (*sx_t.get_unchecked(g * 4));
-                }
-                *out_ptr.add(r) = acc;
+            for (r, &b) in bias.iter().enumerate().take(r_end).skip(r_start) {
+                *out_ptr.add(r) = self.row_sdot(r, q_lo.as_ptr(), q_hi.as_ptr(), sx_t.as_ptr(), 4, b);
             }
         }
     }
@@ -515,25 +554,16 @@ impl Int4Mat {
         let ng = self.n_groups;
         let rows = self.rows;
         for r in r_start..r_end {
-            let p_row = &self.packed[r * half_cols..(r + 1) * half_cols];
-            let s_row = &self.scales[r * ng..(r + 1) * ng];
             for b in 0..batch {
                 let blk = b >> 2;
                 let lane = b & 3;
-                let ql_b = &q_lo[b * half_cols..(b + 1) * half_cols];
-                let qh_b = &q_hi[b * half_cols..(b + 1) * half_cols];
-                let mut acc = bias[r];
-                for g in 0..ng {
-                    let hbase = g * 16;
-                    let mut gsum = 0i32;
-                    for j in 0..16 {
-                        let byte = p_row[hbase + j];
-                        let lo = (byte & 0x0F) as i32 - 8;
-                        let hi = ((byte >> 4) & 0x0F) as i32 - 8;
-                        gsum += lo * (ql_b[hbase + j] as i32) + hi * (qh_b[hbase + j] as i32);
-                    }
-                    acc += (gsum as f32) * s_row[g] * sx_t[(blk * ng + g) * 4 + lane];
-                }
+                let acc = self.row_scalar(
+                    r,
+                    &q_lo[b * half_cols..(b + 1) * half_cols],
+                    &q_hi[b * half_cols..(b + 1) * half_cols],
+                    |g| sx_t[(blk * ng + g) * 4 + lane],
+                    bias[r],
+                );
                 // SAFETY: `b < batch` and `r < rows` and workers operate on disjoint row ranges `[r_start..r_end)`.
                 unsafe {
                     *out_ptr.add(b * rows + r) = acc;
@@ -903,6 +933,24 @@ impl NanoModel {
         }
     }
 
+    /// Quantizes one head input (`d` floats) for `head_logit`: `q_lo`/`q_hi` take `d / 2` values, `sx` takes `d / 32`.
+    pub fn head_quantize(&self, out_vec: &[f32], q_lo: &mut [i8], q_hi: &mut [i8], sx: &mut [f32]) {
+        Int4Mat::quantize_row_g32(out_vec, q_lo, q_hi, |g, scale| sx[g] = scale);
+    }
+
+    /// The logit of `cid` for a head input quantized by `head_quantize`; equal bit for bit to that
+    /// row of `head_lse_batch`'s logits for the same input.
+    pub fn head_logit(&self, q_lo: &[i8], q_hi: &[i8], sx: &[f32], cid: usize) -> f32 {
+        let half = self.d / 2;
+        assert!(cid < self.v && q_lo.len() >= half && q_hi.len() >= half && sx.len() >= self.d / 32);
+        #[cfg(target_arch = "aarch64")]
+        if self.has_dotprod {
+            // SAFETY: lengths checked above; `has_dotprod` was detected at load.
+            return unsafe { self.emb.row_sdot(cid, q_lo.as_ptr(), q_hi.as_ptr(), sx.as_ptr(), 1, self.out_bias[cid]) };
+        }
+        self.emb.row_scalar(cid, q_lo, q_hi, |g| sx[g], self.out_bias[cid])
+    }
+
     pub fn head_lse_batch(
         &self,
         out_vecs: &[f32],
@@ -922,6 +970,98 @@ impl NanoModel {
         self.emb.gemm_batch_i8(batch, &ws.q_lo, &ws.q_hi, &ws.sx_t, &self.out_bias, logits_out, self.has_dotprod, pool);
         for b in 0..batch {
             lse_out[b] = fast_log_sum_exp(&logits_out[b * v..(b + 1) * v]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> u32 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (self.0 >> 33) as u32
+        }
+        fn unit(&mut self) -> f32 {
+            self.next() as f32 / (1u32 << 31) as f32 - 1.0
+        }
+    }
+
+    fn head_only_model(v: usize, d: usize, rng: &mut Lcg) -> NanoModel {
+        let n_groups = d / 32;
+        let emb = Int4Mat {
+            rows: v,
+            cols: d,
+            gs: 32,
+            n_groups,
+            scales: (0..v * n_groups).map(|_| 0.01 + 0.02 * rng.unit().abs()).collect(),
+            packed: (0..v * d / 2).map(|_| rng.next() as u8).collect(),
+        };
+        #[cfg(target_arch = "aarch64")]
+        let has_dotprod = std::arch::is_aarch64_feature_detected!("dotprod");
+        #[cfg(not(target_arch = "aarch64"))]
+        let has_dotprod = false;
+        NanoModel {
+            v,
+            d,
+            l: 0,
+            bos_t: 0,
+            bos_s: 0,
+            bos_mix_t: 0,
+            bos_mix_s: 0,
+            bos_ja: 0,
+            bos_en: 0,
+            eos_id: 0,
+            unk_id: 0,
+            vocab: Vec::new(),
+            char2id: HashMap::new(),
+            has_dotprod,
+            emb,
+            out_bias: (0..v).map(|_| rng.unit()).collect(),
+            layers: Vec::new(),
+            final_norm: Vec::new(),
+        }
+    }
+
+    /// A head row's value does not depend on the batch size, the lane, the worker split, or on
+    /// whether it comes from `head_lse_batch` or `head_logit`: callers may cache it per input.
+    #[test]
+    fn head_rows_are_batch_invariant() {
+        let mut rng = Lcg(7);
+        let (v, d) = (1536, 512);
+        let model = head_only_model(v, d, &mut rng);
+        let pool = GemmPool::new(4);
+        let inputs: Vec<f32> = (0..9 * d).map(|_| 3.0 * rng.unit()).collect();
+        let mut ws = EngineWorkspace::new(d, 16);
+
+        let mut single = vec![0.0f32; 9 * v];
+        let mut single_lse = vec![0.0f32; 9];
+        for b in 0..9 {
+            let (mut lg, mut lse) = (vec![0.0f32; v], [0.0f32; 1]);
+            model.head_lse_batch(&inputs[b * d..(b + 1) * d], 1, &mut lg, &mut lse, &mut ws, None);
+            single[b * v..(b + 1) * v].copy_from_slice(&lg);
+            single_lse[b] = lse[0];
+        }
+        for batch in 1..=9 {
+            for p in [None, Some(&pool)] {
+                let (mut lg, mut lse) = (vec![0.0f32; batch * v], vec![0.0f32; batch]);
+                model.head_lse_batch(&inputs[..batch * d], batch, &mut lg, &mut lse, &mut ws, p);
+                for b in 0..batch {
+                    assert_eq!(lse[b].to_bits(), single_lse[b].to_bits(), "lse batch {batch} lane {b}");
+                    for r in 0..v {
+                        assert_eq!(lg[b * v + r].to_bits(), single[b * v + r].to_bits(), "row {r} batch {batch} lane {b}");
+                    }
+                }
+            }
+        }
+        let (mut ql, mut qh, mut sx) = (vec![0i8; d / 2], vec![0i8; d / 2], vec![0.0f32; d / 32]);
+        for b in 0..9 {
+            model.head_quantize(&inputs[b * d..(b + 1) * d], &mut ql, &mut qh, &mut sx);
+            for r in 0..v {
+                assert_eq!(model.head_logit(&ql, &qh, &sx, r).to_bits(), single[b * v + r].to_bits(), "head_logit row {r} input {b}");
+            }
         }
     }
 }
