@@ -23,7 +23,7 @@ if True:
         function.restype, function.argtypes = result, arguments
         return function
     ptr, text, number = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
-    create_lexicon = signature('mpn_lexicon_create', ptr, text, ctypes.c_size_t)
+    create_lexicon = signature('mpn_lexicon_create_from_base', ptr, text, ctypes.c_size_t, number)
     destroy_lexicon = signature('mpn_lexicon_destroy', None, ptr)
     create_session = signature('mpn_session_create', ptr, ptr)
     destroy_session = signature('mpn_session_destroy', None, ptr)
@@ -35,8 +35,8 @@ if True:
     clear = signature('mpn_clear', None, ptr)
     count = signature('mpn_candidate_count', ctypes.c_size_t, ptr)
     candidate = signature('mpn_candidate', text, ptr, ctypes.c_size_t)
-    data = (resources / 'native-pinyin.tsv').read_bytes()
-    lexicon = create_lexicon(data, len(data))
+    data = (resources / 'mimo_base.bin').read_bytes()
+    lexicon = create_lexicon(data, len(data), 1)
     assert lexicon
     session = create_session(lexicon)
     assert session
