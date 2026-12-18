@@ -15,6 +15,17 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 HAN_CHAR = re.compile(r"^[㐀-䶿一-鿿]$")
+KANJI_PINYIN = Path(__file__).resolve().parents[2] / "DataSources/mimo-jp/kanji-pinyin.tsv"
+
+
+def simplified_forms(converter: Path, chars: list[str]) -> dict[str, str]:
+    """Each character through the platform converter (scripts/ConvertScript.swift), Traditional to Simplified."""
+    out = subprocess.run(
+        [str(converter)], input="\n".join(chars) + "\n", text=True, capture_output=True, check=True
+    ).stdout.splitlines()
+    if len(out) != len(chars):
+        raise ValueError(f"converter returned {len(out)} lines for {len(chars)} characters")
+    return dict(zip(chars, out))
 
 
 class SyllableTable:
@@ -131,13 +142,9 @@ class SyllableTable:
         # character takes a syllable only when the platform converter (scripts/ConvertScript.swift)
         # turns it into the Simplified character beside it, or the data's own single-character rows
         # pair the two or give it that reading; otherwise 車 lands under `xing` and 正 too.
-        differing = sorted({t for _, _, hant, hans, _ in multi_rows for t, s in zip(hant, hans) if t != s})
-        converted = subprocess.run(
-            [str(converter)], input="\n".join(differing) + "\n", text=True, capture_output=True, check=True
-        ).stdout.splitlines()
-        if len(converted) != len(differing):
-            raise ValueError(f"converter returned {len(converted)} lines for {len(differing)} characters")
-        to_simplified = dict(zip(differing, converted))
+        to_simplified = simplified_forms(
+            converter, sorted({t for _, _, hant, hans, _ in multi_rows for t, s in zip(hant, hans) if t != s})
+        )
         single_forms = {ch_t: frozenset(forms) for ch_t, forms in simp_forms_of.items()}
         single_trad = {sy: frozenset(chs) for sy, chs in trad_best.items()}
         for bare, numbered, hant, hans, w in multi_rows:
@@ -166,6 +173,24 @@ class SyllableTable:
                     simp_word_mass[sy][ch_s] += mass
                     if ch_s not in simp_best[sy]:
                         simp_best[sy][ch_s] = max(2000, w)
+
+        # Japanese new forms (図 for 圖, 黒 for 黑) are listed as rare characters, and once in the lists the model
+        # composes Japanese spellings from them (図書館 for tushuguan). A new form leaves the Chinese lists
+        # when it is not the Simplified form of its old form and no Chinese word uses it with that reading.
+        new_forms = []
+        for line in KANJI_PINYIN.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("#"):
+                kanji, sy, _route, old = line.split("\t")
+                if old and old != kanji:
+                    new_forms.append((kanji, sy, old))
+        old_simplified = simplified_forms(converter, sorted({o for _, _, old in new_forms for o in old}))
+        for kanji, sy, old in new_forms:
+            if any(old_simplified[o] == kanji for o in old):
+                continue
+            for best, word_mass in ((trad_best, trad_word_mass), (simp_best, simp_word_mass)):
+                if kanji in best.get(sy, {}) and word_mass[sy][kanji] == 0.0:
+                    del best[sy][kanji]
+                    word_mass[sy].pop(kanji, None)
 
         # Exclude strictly Simplified-only variants (e.g. `学` from `學/学`, `国` from `國/国`)
         # whose Traditional word-mass is negligible (< 0.5% of Simplified mass), while keeping
