@@ -150,9 +150,14 @@ impl Session {
                 && (5..=MAX_INPUT).contains(&self.input.len())
                 && !has_exact_match(&self.lexicon, &self.input)
             {
+                // Input no Pinyin could continue (`yueliangki`) makes its typo correction (`ki` -> `li`) a
+                // guess: a reviewed Japanese reading of the tail outranks it, as it outranks a lone leading
+                // character. Input that still reads as unfinished Pinyin (`nihap`) keeps its correction first.
                 let only_fallback = self.ranked_work.is_empty()
                     || (self.ranked_work.score_kind[0] == CandidateScoreKind::Fallback as u32
-                        && self.ranked_work.consumed[0] < self.input.len());
+                        && (self.ranked_work.consumed[0] < self.input.len()
+                            || (self.ranked_work.kind[0] == CandidateKind::Correction as u32
+                                && !crate::nano::segment::is_pinyin_prefix(&nano.tables, &self.input))));
                 unfinished_japanese_prefix_into(
                     &self.lexicon,
                     &self.japanese,

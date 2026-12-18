@@ -608,6 +608,34 @@ fn last_parsed_syllable_start(tables: &NanoTables, b: &[u8]) -> usize {
     (1..=n).rev().find(|&j| reach[j] != usize::MAX).map_or(0, |j| reach[j])
 }
 
+/// Whether more letters could still make `raw` plain Pinyin: whole syllables, then at most the start of one
+/// (`nihap` yes, `yueliangki` no). Input with separators or tone digits counts as Pinyin.
+pub fn is_pinyin_prefix(tables: &NanoTables, raw: &str) -> bool {
+    let b = raw.as_bytes();
+    if !b.iter().all(u8::is_ascii_lowercase) {
+        return true;
+    }
+    let n = b.len();
+    let mut reach = vec![false; n + 1];
+    reach[0] = true;
+    for i in 0..n {
+        if !reach[i] {
+            continue;
+        }
+        let rest = &raw[i..];
+        let at = tables.valid_syls_sorted.partition_point(|s| s.as_str() < rest);
+        if tables.valid_syls_sorted.get(at).is_some_and(|s| s.starts_with(rest)) {
+            return true;
+        }
+        for len in 1..=6.min(n - i) {
+            if tables.is_valid_syl(&raw[i..i + len]) {
+                reach[i + len] = true;
+            }
+        }
+    }
+    reach[n]
+}
+
 fn push_top_k(list: &mut Vec<(u32, Vec<SegUnit>)>, cost: u32, path: Vec<SegUnit>, k: usize) {
     if list.iter().any(|(_, existing)| existing.len() == path.len() && existing.iter().zip(&path).all(|(a, b)| a.token == b.token && a.tone == b.tone)) {
         return;
