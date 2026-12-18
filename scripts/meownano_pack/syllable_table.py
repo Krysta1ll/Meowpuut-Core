@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import struct
+import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -72,6 +73,7 @@ class SyllableTable:
         cls,
         native_pinyin_tsv: Path,
         char2id: dict[str, int],
+        converter: Path,
         min_weight: int = 0,
     ) -> "SyllableTable":
         trad_best: dict[str, dict[str, int]] = defaultdict(dict)
@@ -124,6 +126,20 @@ class SyllableTable:
                     multi_rows.append((bare, numbered, hant, hans, w))
 
         valid_syls = set(trad_best) | set(simp_best)
+        # Some rows pair a Simplified word with a different Traditional word of the same meaning
+        # (骑行环岛 / 單車環島, 矯形鞋墊 / 矯正鞋墊): the reading is the Simplified word's. A Traditional
+        # character takes a syllable only when the platform converter (scripts/ConvertScript.swift)
+        # turns it into the Simplified character beside it, or the data's own single-character rows
+        # pair the two or give it that reading; otherwise 車 lands under `xing` and 正 too.
+        differing = sorted({t for _, _, hant, hans, _ in multi_rows for t, s in zip(hant, hans) if t != s})
+        converted = subprocess.run(
+            [str(converter)], input="\n".join(differing) + "\n", text=True, capture_output=True, check=True
+        ).stdout.splitlines()
+        if len(converted) != len(differing):
+            raise ValueError(f"converter returned {len(converted)} lines for {len(differing)} characters")
+        to_simplified = dict(zip(differing, converted))
+        single_forms = {ch_t: frozenset(forms) for ch_t, forms in simp_forms_of.items()}
+        single_trad = {sy: frozenset(chs) for sy, chs in trad_best.items()}
         for bare, numbered, hant, hans, w in multi_rows:
             syls = [s for s in tone_split.split(numbered) if s]
             if len(syls) != len(hant) or "".join(syls) != bare:
@@ -132,10 +148,16 @@ class SyllableTable:
                 continue
             mass = math.exp(min(10.0, (w - 3000.0) / 900.0))
             for ch_t, ch_s, sy in zip(hant, hans, syls):
-                if ch_t != ch_s:
+                reads = (
+                    ch_t == ch_s
+                    or to_simplified[ch_t] == ch_s
+                    or ch_s in single_forms.get(ch_t, ())
+                    or ch_t in single_trad.get(sy, ())
+                )
+                if reads and ch_t != ch_s:
                     simp_mapped_chars.add(ch_s)
                     simp_forms_of[ch_t].add(ch_s)
-                if ch_t in char2id and HAN_CHAR.match(ch_t):
+                if reads and ch_t in char2id and HAN_CHAR.match(ch_t):
                     trad_word_chars.add(ch_t)
                     trad_word_mass[sy][ch_t] += mass
                     if ch_t not in trad_best[sy]:
@@ -272,11 +294,13 @@ class SyllableTable:
 
 
 if __name__ == "__main__":
+    import sys
+
     root = Path(__file__).resolve().parents[2]
     nlm_bin = root / ".build/lexicon-v11/mimo_nlm.bin"
     b = nlm_bin.read_bytes()
     _, _, V, *_ = struct.unpack("<12sIIIIfIIII16s", b[:64])
     vocab = struct.unpack(f"<{V}I", b[64 : 64 + 4 * V])
     char2id = {chr(cp): idx for idx, cp in enumerate(vocab) if idx >= 3 and cp > 0}
-    tbl = SyllableTable.from_native_pinyin(root / ".build/lexicon-v11/native-pinyin.tsv", char2id)
+    tbl = SyllableTable.from_native_pinyin(root / ".build/lexicon-v11/native-pinyin.tsv", char2id, Path(sys.argv[1]))
     print(json.dumps(tbl.stats(), indent=2, ensure_ascii=False))

@@ -420,6 +420,7 @@ def main():
     ap.add_argument("--lexicon-src", type=Path, default=ROOT / ".build/lexicon")
     ap.add_argument("--out", type=Path, default=ROOT / ".build/lexicon/mimo_base.bin")
     ap.add_argument("--common-words", type=int, default=40000)
+    ap.add_argument("--converter", type=Path, required=True, help="compiled scripts/ConvertScript.swift")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -429,7 +430,7 @@ def main():
     native_py = args.lexicon_src / "native-pinyin.tsv"
     model_bytes = read_model_bytes(args.model)
     char2id = read_model_char2id(model_bytes)
-    syl = SyllableTable.from_native_pinyin(native_py, char2id)
+    syl = SyllableTable.from_native_pinyin(native_py, char2id, args.converter)
     valid_syls = set(syl.trad) | set(syl.simp)
     t_mask, s_mask = extract_tone_masks(native_py, valid_syls)
 

@@ -15,7 +15,7 @@ python3 scripts/compile-native-lexicon.py "$stage" "$converter/convert-script"
 # Pack unified MEOWNANO-BASE-1 (`mimo_base.bin`, ~8.07 MB: INT4 neural core + MEOWTAB-V3 + Hot-Delta).
 # Replaces legacy mimo_base.bin (91M), mimo_pairs.bin (18M), mimo_trigrams.bin (4.2M),
 # mimo_nlm.bin (5.2M), and mimo_assoc.bin (6.0M)!
-python3 scripts/pack_meownano_base.py --lexicon-src "$stage" --out "$OUT/mimo_base.bin"
+python3 scripts/pack_meownano_base.py --lexicon-src "$stage" --out "$OUT/mimo_base.bin" --converter "$converter/convert-script"
 
 # Copy runtime companion artifacts (excluding legacy 91M/18M/42M/21M tables & 5.9M SQLite!)
 for f in mimo_jp.bin associations.json native-japanese.json native-japanese.tsv; do

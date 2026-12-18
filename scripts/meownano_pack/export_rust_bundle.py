@@ -366,13 +366,14 @@ def main():
     ap.add_argument("--model", type=Path, default=ROOT / ".build/research-neural-ime/meownano_universal_v4_int4.bin")
     ap.add_argument("--pinyin-tsv", type=Path, default=ROOT / ".build/lexicon-v11/native-pinyin.tsv")
     ap.add_argument("--common-words", type=int, default=40000)
+    ap.add_argument("--converter", type=Path, required=True, help="compiled scripts/ConvertScript.swift")
     ap.add_argument("--out", type=Path, default=ROOT / ".build/research-neural-ime/meownano_universal_tables_v2.bin")
     ap.add_argument("--delta-out", type=Path, default=ROOT / ".build/research-neural-ime/meownano_hot_delta_2026w51.bin")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
     dec = MeowNanoV2Decoder.from_binary(args.model)
-    syl = SyllableTable.from_native_pinyin(args.pinyin_tsv, dec.char2id)
+    syl = SyllableTable.from_native_pinyin(args.pinyin_tsv, dec.char2id, args.converter)
     prejt = PhoneticRelativeJumpTable.from_meowpuut_sources(
         ROOT, syl_table=syl, include_names=True, include_terms=True,
         include_common_words=args.common_words, native_pinyin_tsv=args.pinyin_tsv,

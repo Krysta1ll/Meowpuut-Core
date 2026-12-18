@@ -1363,7 +1363,10 @@ pub fn lookup_exact_nano(
                             continue;
                         }
                         if !rows.iter().any(|(t, _, _)| t == &s) {
-                            let w = (9800.0 + c.log_emit * 950.0).clamp(1000.0, 9800.0);
+                            // The packer lists a syllable's characters by how often they are used; the weight
+                            // follows that order. `log_emit` is P(syllable | character), 0 for any character
+                            // with one reading, so it would rank rare 惺 or 騂 above 星 under `xing`.
+                            let w = (9800.0 - 30.0 * rows.len() as f32).max(1000.0);
                             rows.push((s, w, Vec::new()));
                             if rows.len() >= limit {
                                 break;
