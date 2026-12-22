@@ -1,0 +1,277 @@
+{
+  "schema": 1,
+  "id": "sakura_mist",
+  "rev": 1,
+  "names": {
+    "hant": "櫻霧・Sakura Mist",
+    "hans": "樱雾・Sakura Mist",
+    "ja": "桜霧・Sakura Mist",
+    "en": "Sakura Mist"
+  },
+  "base": "current",
+  "festivals": "suppress",
+  "palette": {
+    "light": {
+      "paper": "#FFE8F0",
+      "paper2": "#FAD7E4",
+      "ink": "#543240",
+      "inkSecondary": "#764B5D",
+      "pill": [
+        "#BF4671",
+        "#AE3B64"
+      ],
+      "pillText": "#FFFFFF",
+      "stamp": "#FF8FB3",
+      "accent": "#BF4671"
+    },
+    "dark": {
+      "paper": "#31202A",
+      "paper2": "#271821",
+      "ink": "#FCE3EC",
+      "inkSecondary": "#DCAEC0",
+      "pill": [
+        "#F29CB9",
+        "#E385A6"
+      ],
+      "pillText": "#2D1420",
+      "stamp": "#FF9BBF",
+      "accent": "#BC4670"
+    },
+    "contrastPill": "#9E345A"
+  },
+  "glass": {
+    "shape": "cloud",
+    "lockShape": false,
+    "strength": "soft",
+    "deckTint": 0.12
+  },
+  "keys": {
+    "tint": 0.18,
+    "rim": true,
+    "light": {
+      "character": "#FFEBF2",
+      "utility": "#F9D0DF",
+      "text": "#5A3343"
+    },
+    "dark": {
+      "character": "#462E3C",
+      "utility": "#382330",
+      "text": "#FCE4ED"
+    },
+    "spaceMark": {
+      "image": "space_mark",
+      "size": [
+        22,
+        22
+      ]
+    },
+    "particles": {
+      "kind": "petal",
+      "light": [
+        "#FF86AE",
+        "#FFA5C4",
+        "#FF6B9D",
+        "#FFC0D5"
+      ],
+      "dark": [
+        "#FFA6C4",
+        "#FF80AA",
+        "#FFC8DB",
+        "#F26E9C"
+      ]
+    }
+  },
+  "cats": {
+    "seating": "perched",
+    "sprites": {
+      "mimimo_edge_peek": {
+        "image": "mimimo_peek",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "mimimo_edge_rest": {
+        "image": "mimimo_rest",
+        "size": [
+          72,
+          80
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_edge_peek": {
+        "image": "momo_peek",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_edge_rest": {
+        "image": "momo_rest",
+        "size": [
+          72,
+          80
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_side_hold": {
+        "image": "momo_hold",
+        "size": [
+          64,
+          88
+        ],
+        "anchor": [
+          0.126,
+          0.567
+        ]
+      },
+      "mimimo_edge_lounge": {
+        "image": "mimimo_lounge",
+        "size": [
+          112,
+          72
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_edge_lounge": {
+        "image": "momo_lounge",
+        "size": [
+          112,
+          72
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "mimimo_grab": {
+        "image": "mimimo_grab",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.24
+        ]
+      },
+      "mimimo_happy": {
+        "image": "mimimo_happy",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.88
+        ]
+      },
+      "mimimo_sleep": {
+        "image": "mimimo_sleep",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.88
+        ]
+      },
+      "momo_grab": {
+        "image": "momo_grab",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.24
+        ]
+      },
+      "momo_happy": {
+        "image": "momo_happy",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.88
+        ]
+      },
+      "momo_sleep": {
+        "image": "momo_sleep",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.88
+        ]
+      }
+    },
+    "ends": {
+      "left": {
+        "image": "left",
+        "size": [
+          24,
+          24
+        ]
+      },
+      "right": {
+        "image": "right",
+        "size": [
+          24,
+          24
+        ]
+      }
+    }
+  },
+  "sounds": {
+    "files": {
+      "key": [
+        "key-1",
+        "key-2",
+        "key-3",
+        "key-4"
+      ],
+      "space": [
+        "space-1",
+        "space-2",
+        "space-3"
+      ],
+      "delete": [
+        "delete-1",
+        "delete-2",
+        "delete-3"
+      ],
+      "pick": [
+        "pick-1",
+        "pick-2",
+        "pick-3"
+      ],
+      "return": [
+        "return-1"
+      ]
+    },
+    "gainDb": 0
+  }
+}

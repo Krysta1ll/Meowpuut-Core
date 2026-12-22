@@ -1,0 +1,88 @@
+@meow 8.0 for deco.wallpaper
+
+// 雪站: 雪落在小站的雨棚上，莫莫等車，米米莫靠在候車椅旁。
+// 雪山的字景當遠山與林；電線、飄雪、月台與雨棚、候車椅、號誌以 Mew 繪圖疊在其上。
+
+cart {
+  needs: cats draw kit
+}
+
+kit {
+  deck: #ECE8DC / #151413
+  ink: #46443F / #BBB8AE
+  inkSoft: #70818A / #8597B8
+  accent: #C4402A / #E2573A
+}
+
+// 宿主每一幀以時鐘（秒）重烘這個 view（字景同樣依時鐘烘焙）；烘焙時不能讀 time，所以由參數帶入。
+params {
+  secs: num = 0
+}
+
+view {
+  draw.clear(kit.deck)
+
+  // 0 手機與鍵盤條、1 筆電、2 大螢幕
+  let cls = box.w < 600 ? 0 : (box.w < 2200 ? 1 : 2)
+  let k = cls == 2 ? 3.5 : (cls == 1 ? 2.5 : 1)
+  let u = cls == 2 ? 2 : 1
+  let px = cls == 0 ? 2 : 3
+  let w = box.w
+  let h = box.h
+
+  draw.push()
+  draw.scale(k, k)
+  draw.field("winter-platform", 0, 0, w / k, h / k, {cell: 6, passes: 2})
+  draw.pop()
+
+  // 月台：字景的雪原以下留給站台
+  let edge = h * (cls == 0 ? 0.85 : (cls == 1 ? 0.87 : 0.88))
+  draw.rect(0, edge, w, h - edge, kit.deck)
+  draw.rect(0, edge, w, 2 * u, kit.ink)
+  draw.rect(0, edge + 5 * u, w, 2 * u, kit.ink)
+
+  // 兩條電線：點狀的懸鏈
+  let wire = h * (cls == 0 ? 0.25 : (cls == 1 ? 0.22 : 0.23))
+  let dip = h * 0.047
+  draw.bezier(vec2(0, wire + dip * 0.1), vec2(w * 0.3, wire + dip * 1.5), vec2(w, wire + dip * 0.1), kit.ink,
+    {c2: vec2(w * 0.7, wire + dip * 1.5), width: 2 * u})
+  draw.bezier(vec2(0, wire + dip * 0.1 + 7 * u), vec2(w * 0.3, wire + dip * 1.5 + 7 * u), vec2(w, wire + dip * 0.1 + 7 * u), kit.ink,
+    {c2: vec2(w * 0.7, wire + dip * 1.5 + 7 * u), width: 2 * u})
+
+  // 飄雪：向左下斜落，落到站台後回到頂端；少數是十字雪花。
+  for i in 0..140 {
+    let fall = fract(hash(i * 4 + 2) + secs * (0.05 + 0.04 * hash(i * 4 + 3)))
+    let x = wrap(w * hash(i * 4 + 1) - fall * h * 0.3, 0, w)
+    let y = fall * edge
+    draw.rect(x, y, 2 * u, 2 * u, kit.inkSoft)
+    if hash(i * 4 + 4) > 0.94 {
+      draw.rect(x - 2 * u, y + 2 * u, 6 * u, 2 * u, kit.inkSoft)
+    }
+  }
+
+  // 雨棚、候車椅、號誌
+  let shelter = w * (cls == 0 ? 0.74 : (cls == 1 ? 0.61 : 0.66))
+  let sw = 36 * px
+  draw.rect(shelter, edge - 28 * px, sw, 3 * px, kit.ink)
+  draw.rect(shelter - 2 * px, edge - 31 * px, sw + 4 * px, 3 * px, kit.deck)
+  draw.rect(shelter - 2 * px, edge - 31 * px, sw + 4 * px, 2 * u, kit.ink)
+  draw.rect(shelter + 2 * px, edge - 25 * px, 2 * u, 25 * px, kit.ink)
+  draw.rect(shelter + sw - 4 * px, edge - 25 * px, 2 * u, 25 * px, kit.ink)
+  draw.rect(shelter + 2 * px, edge - 14 * px, sw - 6 * px, 2 * u, kit.ink)
+
+  let bench = w * (cls == 0 ? 0.50 : (cls == 1 ? 0.42 : 0.46))
+  draw.rect(bench, edge - 8 * px, 18 * px, 2 * px, kit.ink)
+  draw.rect(bench, edge - 14 * px, 18 * px, 2 * u, kit.ink)
+  draw.rect(bench + px, edge - 6 * px, 2 * u, 6 * px, kit.ink)
+  draw.rect(bench + 15 * px, edge - 6 * px, 2 * u, 6 * px, kit.ink)
+
+  let signal = w * (cls == 0 ? 0.93 : (cls == 1 ? 0.82 : 0.88))
+  draw.rect(signal, edge - 30 * px, 2 * px, 30 * px, kit.ink)
+  draw.rect(signal - 3 * px, edge - 36 * px, 8 * px, 8 * px, kit.ink)
+  draw.circle(signal + px, edge - 32 * px, 2 * px, kit.accent)
+
+  // 莫莫等車，米米莫靠在候車椅旁
+  let cs = 22 * px
+  draw.cat("momo", "sit", w * (cls == 0 ? 0.10 : (cls == 1 ? 0.20 : 0.22)) + cs / 2, edge - cs / 2, cs)
+  draw.cat("mimimo", "loaf", w * (cls == 0 ? 0.30 : (cls == 1 ? 0.27 : 0.29)) + cs / 2, edge - cs / 2, cs)
+}

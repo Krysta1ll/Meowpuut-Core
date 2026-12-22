@@ -1,0 +1,3 @@
+@meow 8.0
+params { mode: "paper" | "sample.xyz" = "paper" }
+palette { deck: #F0F0F0 }

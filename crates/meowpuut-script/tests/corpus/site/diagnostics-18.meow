@@ -1,0 +1,10 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  frames: num = 0
+}
+
+view {
+  state.frames += 1
+  draw.number(state.frames, 160, 20, {size: 18, color: kit.ink, align: "center"})
+}

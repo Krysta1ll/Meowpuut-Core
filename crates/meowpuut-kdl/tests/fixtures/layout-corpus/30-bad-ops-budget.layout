@@ -1,0 +1,5 @@
+// 30-bad-ops-budget
+// expect: E-LAY-009
+// ops_per_key: 2000
+layout {
+}

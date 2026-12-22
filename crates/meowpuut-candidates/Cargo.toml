@@ -1,0 +1,9 @@
+[package]
+name = "meowpuut-candidates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The desktop candidate window's state, keys and layout, shared by the macOS and Windows input methods"
+
+[lints]
+workspace = true

@@ -69,11 +69,13 @@ struct StackSpanCache {
     arena_len: usize,
     count: usize,
     decodes: usize,
+    /// The spans of one input begin alike, so their decodes share the model states.
+    nano: crate::nano::NanoScratch,
 }
 
 impl StackSpanCache {
     fn new() -> Self {
-        Self { keys: [(0, 0); 64], entries: [SpanEntry { off: 0, len: 0, weight: 0 }; 64], arena: [0u8; 4096], arena_len: 0, count: 0, decodes: 0 }
+        Self { keys: [(0, 0); 64], entries: [SpanEntry { off: 0, len: 0, weight: 0 }; 64], arena: [0u8; 4096], arena_len: 0, count: 0, decodes: 0, nano: crate::nano::NanoScratch::new() }
     }
 
     #[inline]
@@ -128,7 +130,6 @@ impl StackSpanCache {
                 let sp = crate::nano::segment::segment_pinyin_strict(&nano.tables, part, 1);
                 if !sp.is_empty() {
                     self.decodes += 1;
-                    let mut nws = crate::nano::NanoScratch::new();
                     crate::nano::decode_nano_with_opts(
                         &nano.model,
                         &nano.tables,
@@ -140,7 +141,7 @@ impl StackSpanCache {
                         false,
                         8,
                         None,
-                        &mut nws,
+                        &mut self.nano,
                         &mut sc.aux_decoded,
                     );
                     if !sc.aux_decoded.is_empty()
@@ -174,6 +175,17 @@ impl StackSpanCache {
     }
 }
 
+/// The weight of a Japanese word listed under the Pinyin of its kanji (音楽 under `yinyue`): the letters say nothing about
+/// the language, so such a word never competes with the Chinese one by weight. It is written where a whole stretch
+/// beside a Japanese word is those letters (好き + `yinyue`); in `neko` + `heyinyue` the stretch is Chinese.
+pub(crate) const PINYIN_ALIAS: i32 = 3500;
+
+/// A part of a mixed sentence; a Chinese one knows the letters it reads.
+struct Piece {
+    text: String,
+    reading: Option<(usize, usize)>,
+}
+
 /// Decodes a mixed Chinese-Pinyin + Japanese-Romaji sentence into `out`.
 pub fn mixed_pinyin_into(
     lexicon: &Lexicon,
@@ -197,7 +209,7 @@ pub fn mixed_pinyin_into(
     for j in 0..japanese.len() {
         let reading = japanese.reading(j);
         let weight = japanese.weight[j];
-        if weight == 3500 && reading.len() <= 2 {
+        if weight == PINYIN_ALIAS {
             continue;
         }
         let mut search_from = 0usize;
@@ -245,18 +257,13 @@ pub fn mixed_pinyin_into(
 
     let mut cache = StackSpanCache::new();
     let mut best_score = -1i32;
+    let mut best: Vec<Piece> = Vec::new();
 
     let mut consider = |first: Match,
                         second: Option<Match>,
                         third: Option<Match>,
                         sc: &mut DecoderScratchSoA,
-                        best_out: &mut String| {
-        if first.weight == 3500
-            && second.map_or(true, |s| s.weight == 3500)
-            && third.map_or(true, |t| t.weight == 3500)
-        {
-            return;
-        }
+                        best: &mut Vec<Piece>| {
         let end = third.map_or_else(|| second.map_or(first.end, |s| s.end), |t| t.end);
         if first.start == 0
             && end == input.len()
@@ -382,18 +389,15 @@ pub fn mixed_pinyin_into(
 
         if score > best_score {
             best_score = score;
-            best_out.clear();
-            best_out.push_str(cache.text(before));
-            best_out.push_str(japanese.text(first.word_idx));
-            best_out.push_str(cache.text(middle));
-            if let Some(s) = second {
-                best_out.push_str(japanese.text(s.word_idx));
+            best.clear();
+            let mut at = 0;
+            for (chinese, word) in [(before, Some(first)), (middle, second), (middle2, third)] {
+                let Some(word) = word else { break };
+                best.push(Piece { text: cache.text(chinese).to_owned(), reading: Some((at, word.start)) });
+                best.push(Piece { text: japanese.text(word.word_idx).to_owned(), reading: None });
+                at = word.end;
             }
-            best_out.push_str(cache.text(middle2));
-            if let Some(t) = third {
-                best_out.push_str(japanese.text(t.word_idx));
-            }
-            best_out.push_str(cache.text(after));
+            best.push(Piece { text: cache.text(after).to_owned(), reading: Some((at, input.len())) });
         }
     };
 
@@ -401,18 +405,40 @@ pub fn mixed_pinyin_into(
     for i in 0..matches_len {
         if combinations >= 384 { break; }
         combinations += 1;
-        consider(matches[i], None, None, scratch, out);
+        consider(matches[i], None, None, scratch, &mut best);
         for j in (i + 1)..matches_len {
             if combinations >= 384 { break; }
             if matches[j].start < matches[i].end { continue; }
             combinations += 1;
-            consider(matches[i], Some(matches[j]), None, scratch, out);
+            consider(matches[i], Some(matches[j]), None, scratch, &mut best);
             for k in (j + 1)..matches_len {
                 if combinations >= 384 { break; }
                 if matches[k].start < matches[j].end { continue; }
                 combinations += 1;
-                consider(matches[i], Some(matches[j]), Some(matches[k]), scratch, out);
+                consider(matches[i], Some(matches[j]), Some(matches[k]), scratch, &mut best);
             }
         }
+    }
+
+    for piece in &mut best {
+        let Some((start, end)) = piece.reading else { continue };
+        if let Some(alias) = (0..japanese.len()).find(|&j| japanese.weight[j] == PINYIN_ALIAS && japanese.reading(j) == &input[start..end]) {
+            *piece = Piece { text: japanese.text(alias).to_owned(), reading: None };
+        }
+    }
+
+    // A lone character is the most used one of its syllable only where nothing is around it: between two Japanese words
+    // `he` is 和, not 合.
+    for at in 1..best.len() {
+        let Some((start, end)) = best[at].reading else { continue };
+        let Some(nano) = lexicon.nano().filter(|_| utf8_char_count(&best[at].text) == 1) else { continue };
+        let joined = |pieces: &[Piece]| pieces.iter().map(|piece| piece.text.as_str()).collect::<String>();
+        let (before, after) = (joined(&best[..at]), joined(&best[at + 1..]));
+        if let Some(fitting) = crate::nano::character_between(&nano.model, &nano.tables, &before, &input[start..end], &after, simplified, &mut cache.nano) {
+            best[at].text = fitting;
+        }
+    }
+    for piece in &best {
+        out.push_str(&piece.text);
     }
 }

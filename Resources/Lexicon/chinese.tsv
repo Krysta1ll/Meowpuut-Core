@@ -625,3 +625,18 @@
 #outranks-ok
 早上好|早上好|zao3 shang4 hao3|6000
 飯店|饭店|fan4 dian4|6600
+# Sentence-final particles in the neutral tone, as Taiwan types them (是喔 ㄕˋㄛ˙, 好耶 ㄏㄠˇㄧㄝ˙). The imported
+# readings list these characters with a full tone only.
+喔|喔|o5|6190
+噢|噢|o5|4100
+欸|欸|ei5|4200
+誒|诶|ei5|4100
+耶|耶|ye5|6500
+囉|啰|luo5|5980
+咧|咧|lie5|4300
+唷|唷|yo5|4640
+喲|哟|yo5|4640
+阿嬤|阿嬷|a1 ma4|5360
+# Taiwan reads the conjunction so; compounds (和平) keep he2. The row only lists the reading: its weight comes from
+# how little it is used.
+和|和|han4|1

@@ -1,0 +1,151 @@
+@meow 8.0 for keyboard.theme
+// 星夜琉璃 · 極光手碟（Starlit Aurora）：暮光遠山與極光流霞交織，礦物晶釉鍵帽奏出絨槌空靈手碟旋律。
+
+params {
+  aurora: num = 0.75 in 0..1 step 0.25
+  stardust: num = 0.50 in 0..1 step 0.25
+}
+
+surface {
+  material: holographic 68%
+  glass: wave vivid
+  barStyle: capsule
+  deckShaderLayer: overBackdrop
+  overlayLayer: belowPopup
+}
+
+palette light {
+  deck: #EDE8FC -> #D9CEF6 @ 180deg
+  bar: #F6F3FE ink #211638 / #5C4B7D
+  pill: #6D28D9 -> #5B21B6 text #FCFAFF
+  keys: #FAF8FF util #E4DCF9 text #201536 border #B2A0DC accent #6D28D9
+}
+
+palette dark {
+  deck: #0F0C20 -> #070512 @ 180deg
+  bar: #17132E ink #F2EEFF / #A59AC9
+  pill: #7C3AED -> #5B21B6 text #FFFFFF
+  keys: #1E193B util #141029 text #F3EFFF border #3A316B accent #7C3AED
+}
+
+keycap {
+  style: shape squircle rim glow profile convex r 10 opacity 80% shadow 30% border 0.5pt press glow
+  sculpt: depth 2.4pt skirt #B8A8E3 / #0D0A1C light 135deg legend glowing
+  spatial: gradient vertical [#FCFAFF, #ECE5FC] / [#251F48, #171230] 50% zone vowels #FCE7F3 / #321C40
+}
+
+effects {
+  popups: on
+  scene: constellation 0.65x react 0.65x #8B5CF6 / #C4B5FD
+  keyLight: radialWave #8B5CF6 / #5EEAD4 0.50x 480ms
+  triggers: return burst space energyBar
+  kinematics: stiffness 165 damping 0.48 sink 2.4pt ripple 72% tilt 2.6deg
+  sound: mechanical pitch 0.94x vol 78% bell chime scale hangDrum attack softTick body hollowBox
+  cats: perched sculpted
+}
+
+feel {
+  haptic: tap 0 0.48 0.44 0.02 buzz 0.03 0.14 0.20 0.04
+  haptic: tap 0 0.74 0.62 0.03 buzz 0.04 0.24 0.26 0.05
+  cue: letter role character haptic 0
+  cue: space haptic 0
+  cue: return haptic 1
+}
+
+layout {
+  bar: float 94%
+}
+
+fn hashStar(p: vec2) -> num {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
+}
+
+fn auroraCurtain(uv: vec2, time: num, dark: num, accent: vec3) -> vec4 {
+  let grain = abs(hashStar(floor(uv * vec2(200.0, 140.0))) - 0.5)
+
+  let wave = sin(uv.x * 5.2 + time * 0.035) * 0.11 + cos(uv.x * 8.6 - time * 0.025) * 0.05
+  let ribbon = exp(-abs(uv.y - (0.38 + wave)) * 5.2) * aurora
+
+  let cell = floor(uv * vec2(16.0, 11.0))
+  let local = fract(uv * vec2(16.0, 11.0))
+  let rnd = hashStar(cell + vec2(7.3, 19.7))
+  let pos = vec2(0.2 + 0.6 * hashStar(cell + vec2(3.1, 5.9)), 0.2 + 0.6 * hashStar(cell + vec2(8.7, 2.3)))
+  let tw = 0.65 + 0.35 * sin(time * 0.06 + rnd * 9.42)
+  let star = step(0.83, rnd) * (1.0 - smoothstep(0.03, 0.17, length(local - pos))) * tw * stardust
+
+  let teal = dark > 0.5 ? vec3(0.32, 0.92, 0.82) : vec3(0.36, 0.28, 0.85)
+  let violet = dark > 0.5 ? vec3(0.68, 0.48, 1.0) : vec3(0.58, 0.34, 0.92)
+  let ribbonCol = mix(violet, teal, clamp(uv.x, 0.0, 1.0))
+  let starCol = dark > 0.5 ? vec3(0.98, 0.93, 0.76) : vec3(0.45, 0.28, 0.82)
+
+  var outRgb = mix(ribbonCol, accent, 0.14) * ribbon * 0.68
+  outRgb += starCol * (star * 0.74 + grain * 0.20)
+  let a = clamp(grain * 0.09 + ribbon * 0.20 + star * 0.22, 0.0, 0.28)
+  return vec4(outRgb, a)
+}
+
+fn amethystVelvetCap(keyUV: vec2, deckUV: vec2, isUtil: num, keyColor: vec3, accent: vec3, dark: num) -> vec4 {
+  let c = keyUV - vec2(0.5, 0.5)
+  let rim = smoothstep(0.54, 0.98, max(abs(c.x), abs(c.y)) * 2.0)
+  let speck = hashStar(floor(deckUV * vec2(240.0, 165.0))) - 0.5
+  let shD = length((keyUV - vec2(0.24, 0.22)) * vec2(0.9, 1.3))
+  let sheen = 1.0 - smoothstep(0.05, 0.56, shD)
+
+  let tint = dark > 0.5 ? vec3(0.50, 0.36, 0.94) : vec3(0.56, 0.44, 0.88)
+  var outRgb = mix(tint, accent, 0.18) * rim * (isUtil > 0.5 ? 0.54 : 0.38)
+  outRgb += mix(keyColor, vec3(0.95, 0.92, 1.0), 0.75) * (sheen * 0.26 + abs(speck) * 0.12)
+  let a = clamp(rim * 0.22 + sheen * 0.14 + abs(speck) * 0.06, 0.0, 0.32)
+  return vec4(outRgb, a)
+}
+
+deckShader @ 32% { use auroraCurtain }
+capShader @ 28% { use amethystVelvetCap }
+
+view backdrop {
+  let isDark = device.scheme == "dark"
+  // 暮夜極光遠山剪影（三次貝茲重疊山巒＋柔和星雲氣霧）
+  draw.radialGrad(box.w * 0.55, box.h * 0.45, box.w * 0.48, box.h * 0.36,
+    alpha(scheme(#C9BAF4, #2B1F5C), 0.30),
+    alpha(scheme(#EDE8FC, #070512), 0.0))
+
+  draw.path(alpha(scheme(#B8A4EA, #171236), 0.45), {to: alpha(scheme(#DDD2F8, #0B081D), 0.18), angle: 90deg}) {
+    path.move(0, box.h)
+    path.line(0, box.h * 0.72)
+    path.cubic(box.w * 0.24, box.h * 0.58, box.w * 0.48, box.h * 0.80, box.w * 0.72, box.h * 0.64)
+    path.cubic(box.w * 0.86, box.h * 0.55, box.w * 0.94, box.h * 0.66, box.w, box.h * 0.62)
+    path.line(box.w, box.h)
+    path.close()
+  }
+}
+
+view overlay {
+  let isDark = device.scheme == "dark"
+  // 觀星露台石欄邊
+  draw.path(scheme(#DDD2F7, #15102E), {to: scheme(#EDE7FC, #0D0A1E), angle: 90deg}) {
+    path.move(0, 0)
+    path.line(box.w, 0)
+    path.line(box.w, 26)
+    path.cubic(box.w * 0.70, 29, box.w * 0.35, 22, 0, 27)
+    path.close()
+  }
+  draw.bezier(vec2(0, 26.8), vec2(box.w * 0.36, 22.0), vec2(box.w * 0.74, 28.5), scheme(#A592D9, #392E6E), {width: 1.2, c2: vec2(box.w, 25.0)})
+
+  // 右側弦月與呼吸金輝光暈（以真實新月貝茲曲線繪製，不用雙圓生硬遮蓋）
+  let mx = box.w * 0.775
+  let my = 16.5
+  draw.push()
+  draw.ambient("pulse", {speed: 0.30, amp: 0.08})
+  draw.radialGrad(mx, my, 24, 24, alpha(#FDE68A, isDark ? 0.44 : 0.24), alpha(#F59E0B, 0.0))
+  draw.pop()
+  draw.path(scheme(#D97706, #FDE047), {to: scheme(#FBBF24, #FFFBEB), angle: 135deg}) {
+    path.move(mx - 1.5, my - 7.5)
+    path.cubic(mx - 8.2, my - 6.0, mx - 8.2, my + 6.0, mx - 1.5, my + 7.5)
+    path.cubic(mx + 2.5, my + 7.2, mx + 5.8, my + 4.5, mx + 6.5, my + 1.5)
+    path.cubic(mx + 2.0, my + 3.2, mx - 2.5, my + 0.5, mx - 2.2, my - 3.8)
+    path.cubic(mx - 2.0, my - 5.5, mx - 0.5, my - 6.8, mx - 1.5, my - 7.5)
+    path.close()
+  }
+
+  // 右下細緻星盤弧線（取代硬環）
+  draw.bezier(vec2(box.w * 0.85, box.h * 0.86), vec2(box.w * 0.90, box.h * 0.78), vec2(box.w * 0.95, box.h * 0.82), alpha(scheme(#7C3AED, #C4B5FD), 0.34), {width: 0.9})
+}

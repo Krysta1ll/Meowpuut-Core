@@ -1,0 +1,7 @@
+{
+  "about": "Acceptance numbers of the keyboard parity program (PLAN C7a: SSIM >= 0.98, no more than 0.5 % of pixels over deltaE00 3, worst frame). M0's baselines are not in yet; when they are, put them here per mode and the report starts to use them.",
+  "default": {"ssim": 0.98, "shareOver3": 0.005, "geometryPx": 0.5, "a11yPx": 0.5},
+  "platforms": {},
+  "pins": {},
+  "surfaces": {}
+}

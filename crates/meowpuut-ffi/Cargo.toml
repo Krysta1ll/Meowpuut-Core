@@ -6,27 +6,60 @@ license.workspace = true
 description = "C ABI for the Meowpuut engine (the only crate permitted to contain unsafe code)"
 
 [lib]
-crate-type = ["staticlib", "cdylib", "rlib"]
+# rlib only: Cargo builds a dependency with every crate type it declares, so a
+# wrapper library (the apps' C library links this crate) would pay a fat LTO
+# per extra type. A C library is built on demand:
+#   cargo rustc --locked --release -p meowpuut-ffi --crate-type staticlib   (or cdylib)
+crate-type = ["rlib"]
 
 [features]
+default = []
 # Custom skins (`mps_*`, include/meowpuut.h under MEOWPUUT_SKIN). For the
 # Android app and settings only; never for a keyboard extension.
 skin = ["dep:meowpuut-skin"]
+# Compile and bake imported scripts (and `pet.pattern` garments) in the
+# containing app only.
+# With `kdl` it also packs motion posters (`mpl_poster_motion_pack`, image-webp's lossless encoder).
+script = ["skin", "dep:meowpuut-theme-import", "script-vm", "dep:serde_json", "dep:meowpuut-garment", "meowpuut-kdl?/motion-poster"]
+# Execute verified `MBC1` bytecode in the deterministic Mew VM.
+script-vm = ["dep:meowpuut-script", "meowpuut-script/png"]
+# Shared static key styles, usable in the iOS keyboard extension.
+theme-render = []
 # Debug/Lab builds: also trust the published test root and `test-` kids.
 # A release build must not enable it (it fails to compile when the
 # environment variable MEOWPUUT_RELEASE_BUILD is set).
 skin-test-keys = ["skin", "meowpuut-skin/test-keys"]
-# The 字景 candidate strip of the PC (`mp_glyph_strip_*`, include/meowpuut.h under
+# The candidate window of the PC (`mp_cand_*`), the skin packages it can wear (`mp_cand_skin_*`) and the 字景 strip (`mp_glyph_strip_*`, include/meowpuut.h under
 # MEOWPUUT_GLYPH). For the macOS input method and the Windows TSF DLL only; the
 # phone libraries leave it out (a cdylib keeps every exported symbol).
-glyph = ["dep:meowpuut-glyph"]
+glyph = ["dep:meowpuut-glyph", "dep:meowpuut-candidates", "dep:meowpuut-kdl", "meowpuut-kdl/strip", "dep:meowpuut-script", "dep:meowpuut-skin", "dep:serde_json"]
+# Mew MDL1 keyboard draw lists (`mkd_*`, include/meowpuut.h under MEOWPUUT_KDL):
+# builder, validator, animation math, damage, atlases and the reference raster.
+# Both apps and the keyboard extensions.
+# The visual studio's JSON surface (`mkd_studio_*`, include/meowpuut.h under MEOWPUUT_STUDIO): a draft with undo, the
+# stateless edit/parts/diagnose/catalog/replay ops. For the apps' studio screens (main app only).
+studio = ["kdl", "dep:meowpuut-studio-api"]
+kdl = ["dep:meowpuut-kdl", "dep:meowpuut-script", "meowpuut-script/png", "dep:serde_json"]
+# The main app reads a theme's `motionBg` gif/webp when it compiles it (flicker measured from the frames, the rest frame made
+# a still): gif and image-webp, pure Rust. Never for a keyboard extension, whose build must not carry a decoder.
+motion-decode = ["kdl", "meowpuut-kdl/motion-decode"]
+# Android only: decode the zstd lexicon assets once into filesDir
+# (`mp_lexicon_zstd_decode_fd`, include/meowpuut.h under MEOWPUUT_LEXICON_ZSTD).
+lexicon-zstd = ["dep:zstd"]
 
 [dependencies]
-meowpuut-activity = { path = "../meowpuut-activity" }
+meowpuut-candidates = { path = "../meowpuut-candidates", optional = true }
 meowpuut-core = { path = "../meowpuut-core" }
+meowpuut-flags = { path = "../meowpuut-flags" }
+meowpuut-garment = { path = "../meowpuut-garment", optional = true }
 meowpuut-glyph = { path = "../meowpuut-glyph", optional = true }
-meowpuut-pets = { path = "../meowpuut-pets" }
+meowpuut-kdl = { path = "../meowpuut-kdl", optional = true }
+meowpuut-script = { path = "../meowpuut-script", optional = true }
 meowpuut-skin = { path = "../meowpuut-skin", optional = true }
+meowpuut-studio-api = { path = "../meowpuut-studio-api", optional = true }
+meowpuut-theme-import = { path = "../meowpuut-theme-import", optional = true }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"], optional = true }
+zstd = { version = "0.14", default-features = false, optional = true }
 
 [dev-dependencies]
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }

@@ -264,7 +264,10 @@ impl<'a> DecodeCtx<'a> {
                 );
             }
         }
-        if slice.len() == 1 && breaks.is_empty() && (whole || (initial && span.start >= 2)) {
+        // A locked letter is one exact letter, so unlike a digit (3-4 letters) it is cheap to read as an
+        // initial anywhere; backspacing inside a locked syllable leaves one mid-input (`HOU`+BS -> `HO94364`).
+        let locked = slice[0].is_ascii_uppercase();
+        if slice.len() == 1 && breaks.is_empty() && (whole || locked || (initial && span.start >= 2)) {
             let per_letter = if whole { 16 } else { 6 };
             for &letter in key_letters(slice[0]) {
                 for row in lexicon

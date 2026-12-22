@@ -1,0 +1,9 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  scene: "hills" | "sea" | "street" | "bamboo" | "snow" | "moon" | "fuji" | "hong-kong" | "volcano" | "desert" | "maple" | "lunar" = "sea"
+}
+
+view backdrop {
+  draw.field(scene, 0, 0, box.w, box.h, {cell: 4, passes: 2})
+}

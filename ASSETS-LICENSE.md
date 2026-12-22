@@ -16,6 +16,7 @@
 ## 範圍
 
 - `Tests/skin-vectors/` 裡的圖片
+- 米米莫和莫莫的像素圖與其程式內的資料表示：`crates/meowpuut-glyph/src/cats/`，以及 `crates/meowpuut-zijing/presets/scenes/` 用 `draw.cat` 畫出的角色和這些程式畫出的畫面
 
 ---
 
@@ -27,4 +28,4 @@ It is the character art of Mimimo (米米莫) and Momo (莫莫) and the illustra
 
 You may build this repository and run its tests, which read this artwork, and you may copy and change these files to report a problem or to contribute to this project. Any other use, such as in other apps, websites, merchandise, publications or promotion, needs written permission first.
 
-The scope is the images under `Tests/skin-vectors/`.
+The scope is the images under `Tests/skin-vectors/` and the pixel art of Mimimo and Momo with its in-code data (`crates/meowpuut-glyph/src/cats/`, the characters `draw.cat` draws in `crates/meowpuut-zijing/presets/scenes/`) and what they render.

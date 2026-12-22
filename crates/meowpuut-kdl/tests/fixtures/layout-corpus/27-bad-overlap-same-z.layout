@@ -1,0 +1,9 @@
+// 27-bad-overlap-same-z
+// expect: E-LAY-002, E-LAY-005
+// warn: W-LAY-010
+layout {
+  for page 0 {
+    place slot=0.0: 10% 40% 12% 1row
+    place slot=0.1: 14% 40% 12% 1row
+  }
+}

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Vertex AI Gemini 3.1 Flash-Lite live synthesis with strict cumulative <= $24.50 USD budget cap."""
+"""Vertex AI Gemini 3.1 Flash-Lite live synthesis with a cumulative spend cap (--max-budget-usd).
+
+The Google Cloud project is read from MEOWPUUT_GCP_PROJECT.
+"""
 import argparse
 import hashlib
 import json
 import lzma
+import os
 import re
 import ssl
 import subprocess
@@ -21,11 +25,9 @@ import blocked_terms  # noqa: E402
 import colab_lexicon_mine as mine  # noqa: E402
 from vertex_prompts import build_term_prompts, corpus_prompt  # noqa: E402
 
-VERTEX_PROJECT = "gen-lang-client-0285872710"
 VERTEX_MODEL = "gemini-3.1-flash-lite"
 INPUT_USD_PER_M = 0.25
 OUTPUT_USD_PER_M = 1.50
-HARD_CAP_USD = 24.50  # Strictly below cumulative $25.00 USD limit ($15 initial + $10 Wave-2).
 DEFAULT_LEDGER = ROOT / ".build/colab-corpus/spend_ledger.json"
 
 HAN = re.compile(r"[㐀-䶿一-鿿]")
@@ -43,7 +45,7 @@ def make_ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context(cafile=str(pem)) if pem.exists() else ssl.create_default_context()
 
 
-def vertex_endpoint(project: str = VERTEX_PROJECT, model: str = VERTEX_MODEL) -> str:
+def vertex_endpoint(project: str, model: str = VERTEX_MODEL) -> str:
     return (
         f"https://aiplatform.googleapis.com/v1/projects/{project}/locations/global/"
         f"publishers/google/models/{model}:generateContent"
@@ -84,8 +86,8 @@ class BudgetLedger:
     """Thread-safe cumulative spend tracker & hard circuit breaker across all runs."""
 
     def __init__(self, path: Path, max_budget_usd: float):
-        if max_budget_usd <= 0.0 or max_budget_usd > HARD_CAP_USD:
-            raise SystemExit(f"ABORT: --max-budget-usd ({max_budget_usd:.2f}) must be in (0, {HARD_CAP_USD:.2f}]")
+        if max_budget_usd <= 0.0:
+            raise SystemExit(f"ABORT: --max-budget-usd ({max_budget_usd:.2f}) must be positive")
         self.path = path
         self.cap = max_budget_usd
         self.lock = threading.Lock()
@@ -116,7 +118,7 @@ class BudgetLedger:
 
 
 class VertexClient:
-    def __init__(self, project: str = VERTEX_PROJECT, model: str = VERTEX_MODEL):
+    def __init__(self, project: str, model: str = VERTEX_MODEL):
         self.url = vertex_endpoint(project, model)
         self.ssl_ctx = make_ssl_context()
         self._tok_lock = threading.Lock()
@@ -358,9 +360,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("smoke", "gen-terms", "gen-corpus"):
         p = sub.add_parser(name)
-        p.add_argument("--project", default=VERTEX_PROJECT)
         p.add_argument("--model", default=VERTEX_MODEL)
-        p.add_argument("--max-budget-usd", type=float, default=13.50)
+        p.add_argument("--max-budget-usd", type=float, required=True)
         p.add_argument("--ledger", default=str(DEFAULT_LEDGER))
         if name == "gen-terms":
             p.add_argument("--workers", type=int, default=16)
@@ -379,6 +380,10 @@ def main():
     pi.add_argument("--prefix", default="modern")
     pi.add_argument("--batch-num", default="3")
     args = ap.parse_args()
+    if args.cmd != "ingest-corpus":
+        args.project = os.environ.get("MEOWPUUT_GCP_PROJECT")
+        if not args.project:
+            raise SystemExit("ERROR: set MEOWPUUT_GCP_PROJECT to the Google Cloud project that runs Vertex AI")
     handlers = {
         "smoke": cmd_smoke, "gen-terms": cmd_gen_terms,
         "gen-corpus": cmd_gen_corpus, "ingest-corpus": cmd_ingest_corpus,

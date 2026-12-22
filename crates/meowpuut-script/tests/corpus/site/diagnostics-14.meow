@@ -1,0 +1,5 @@
+@meow 8.0 for deco.widget
+
+view small {
+  draw.text("電量 " + battery.level, 12, 24, {size: 14, color: kit.ink})
+}

@@ -1,0 +1,11 @@
+@meow 8.0 for keyboard.canvas
+
+view {
+  draw.clear(kit.deck)
+  draw.push()
+  draw.translate(160, 80)
+  draw.rotate(15deg)
+  draw.rect(-20, -20, 40, 40, kit.accent)
+  draw.pop()
+  a11y(L.cat)
+}

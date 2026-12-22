@@ -5,3 +5,7 @@
 /DataSources/MimoNormalization/conversions-icu78.2.tsv.gz binary
 
 /DataSources/UniDic/UNIDIC-COPYING.txt whitespace=-trailing-space,-blank-at-eof
+
+# Import fixtures preserve the bytes a user pasted or uploaded.
+/Tests/import_corpus/paste/nbpscrlf.md -text whitespace=cr-at-eol
+/Tests/import_corpus/paste/invalid-utf8.meow binary

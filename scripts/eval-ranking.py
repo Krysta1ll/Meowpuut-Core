@@ -287,7 +287,7 @@ def main():
     arguments = parser.parse_args()
     lib = Path(arguments.lib) if arguments.lib else default_lib()
     if not lib.exists():
-        sys.exit(f"eval-ranking: {lib} not found (build it with cargo build --release -p meowpuut-ffi)")
+        sys.exit(f"eval-ranking: {lib} not found (build it with cargo rustc --release -p meowpuut-ffi --crate-type cdylib)")
     rows = read_sentences(arguments.file)
     engine = Engine(
         load_core(lib),

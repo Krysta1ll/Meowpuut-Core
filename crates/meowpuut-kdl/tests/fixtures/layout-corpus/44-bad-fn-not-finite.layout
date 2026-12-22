@@ -1,0 +1,6 @@
+// 44-bad-fn-not-finite
+// expect: E-LAY-008
+layout keys(k) {
+  let x = 1 / (k.row - k.row)
+  legend: x
+}

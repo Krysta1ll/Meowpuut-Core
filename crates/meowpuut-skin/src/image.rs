@@ -154,6 +154,151 @@ pub fn decode_bounded(bytes: &[u8], max_width: u32, max_height: u32) -> Result<R
     decode(bytes, w, h)
 }
 
+/// Walks the chunk list for flexible UGC PNG import: accepts standard bit depths
+/// (`1/2/4/8/16`), colour types (`0/2/3/4/6` including `PLTE`), and interlacing,
+/// while still enforcing IHDR-first, at most one PLTE, no unknown critical chunk,
+/// and IEND before decoding.
+pub fn check_chunks_flexible_for_ugc(bytes: &[u8]) -> Result<(u32, u32)> {
+    if bytes.len() < 8 + 25 || bytes[..8] != SIGNATURE {
+        return Err(bad("not a PNG"));
+    }
+    let ihdr = &bytes[8..33];
+    if ihdr[..8] != [0, 0, 0, 13, b'I', b'H', b'D', b'R'] {
+        return Err(bad("IHDR is not the first chunk"));
+    }
+    let width = u32::from_be_bytes([ihdr[8], ihdr[9], ihdr[10], ihdr[11]]);
+    let height = u32::from_be_bytes([ihdr[12], ihdr[13], ihdr[14], ihdr[15]]);
+    let (depth, color, comp, filter, interlace) = (ihdr[16], ihdr[17], ihdr[18], ihdr[19], ihdr[20]);
+    let valid_depth_color = matches!(
+        (color, depth),
+        (0, 1 | 2 | 4 | 8 | 16) | (2, 8 | 16) | (3, 1 | 2 | 4 | 8) | (4, 8 | 16) | (6, 8 | 16)
+    );
+    if width == 0 || height == 0 || !valid_depth_color || comp != 0 || filter != 0 || interlace > 1 {
+        return Err(bad("unsupported PNG IHDR"));
+    }
+    let mut at = 8usize;
+    let mut chunks = 0;
+    let mut idat = false;
+    let mut plte = false;
+    loop {
+        chunks += 1;
+        if chunks > 4096 {
+            return Err(bad("too many chunks"));
+        }
+        let head = bytes.get(at..at + 8).ok_or_else(|| bad("truncated"))?;
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let kind: [u8; 4] = [head[4], head[5], head[6], head[7]];
+        if !kind.iter().all(u8::is_ascii_alphabetic) {
+            return Err(bad("chunk type"));
+        }
+        let end = at.checked_add(12).and_then(|v| v.checked_add(len)).ok_or_else(|| bad("chunk length"))?;
+        if end > bytes.len() {
+            return Err(bad("truncated"));
+        }
+        match &kind {
+            b"IHDR" if at != 8 => return Err(bad("second IHDR")),
+            b"IHDR" => {}
+            b"PLTE" if plte || idat => return Err(bad("PLTE order")),
+            b"PLTE" => plte = true,
+            b"IDAT" => idat = true,
+            b"IEND" => break,
+            _ if kind[0].is_ascii_uppercase() => return Err(bad("unknown critical chunk")),
+            _ => {}
+        }
+        at = end;
+    }
+    if !idat {
+        return Err(bad("no IDAT"));
+    }
+    Ok((width, height))
+}
+
+/// Decodes a PNG that must be `width` × `height`, normalizing standard RGB,
+/// Grayscale, Indexed (`PLTE`), and 16-bit inputs into canonical 8-bit `Rgba`.
+pub fn decode_flexible_for_ugc(bytes: &[u8], width: u32, height: u32) -> Result<Rgba> {
+    let (w, h) = check_chunks_flexible_for_ugc(bytes)?;
+    if (w, h) != (width, height) {
+        return Err(bad(format!("{w}×{h} pixels, expected {width}×{height}")));
+    }
+    decode_flexible_inner(bytes, width, height)
+}
+
+/// Decodes any standard PNG within `1..=max_width` × `1..=max_height`, normalizing to 8-bit `Rgba`.
+pub fn decode_bounded_flexible_for_ugc(bytes: &[u8], max_width: u32, max_height: u32) -> Result<Rgba> {
+    let (w, h) = check_chunks_flexible_for_ugc(bytes)?;
+    if w == 0 || h == 0 || w > max_width || h > max_height {
+        return Err(bad(format!("{w}×{h} pixels outside 1..={max_width}×1..={max_height}")));
+    }
+    decode_flexible_inner(bytes, w, h)
+}
+
+fn decode_flexible_inner(bytes: &[u8], width: u32, height: u32) -> Result<Rgba> {
+    let pixel_count = (width as usize).checked_mul(height as usize).ok_or_else(|| bad("size"))?;
+    let need = pixel_count.checked_mul(4).ok_or_else(|| bad("size"))?;
+    if need > limits::PNG_DECODER / 2 {
+        return fail(Code::TooLarge, "image");
+    }
+    let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), png::Limits { bytes: limits::PNG_DECODER });
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|e| bad(format!("decoder: {e}")))?;
+    let info = reader.info();
+    if (info.width, info.height) != (width, height) {
+        return Err(bad("decoder disagrees with IHDR"));
+    }
+    let Some(out_len) = reader.output_buffer_size() else {
+        return fail(Code::TooLarge, "image");
+    };
+    if out_len > limits::PNG_DECODER {
+        return fail(Code::TooLarge, "image");
+    }
+    let mut raw = vec![0u8; out_len];
+    let frame = reader.next_frame(&mut raw).map_err(|e| bad(format!("decoder: {e}")))?;
+    if frame.width != width || frame.height != height || frame.bit_depth != png::BitDepth::Eight {
+        return Err(bad("frame format"));
+    }
+    let src = &raw[..frame.buffer_size()];
+    let pixels = match frame.color_type {
+        png::ColorType::Rgba => {
+            if src.len() != need {
+                return Err(bad("frame size"));
+            }
+            src.to_vec()
+        }
+        png::ColorType::Rgb => {
+            if src.len() != pixel_count * 3 {
+                return Err(bad("frame size"));
+            }
+            let mut out = Vec::with_capacity(need);
+            for rgb in src.chunks_exact(3) {
+                out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+            out
+        }
+        png::ColorType::GrayscaleAlpha => {
+            if src.len() != pixel_count * 2 {
+                return Err(bad("frame size"));
+            }
+            let mut out = Vec::with_capacity(need);
+            for ga in src.chunks_exact(2) {
+                out.extend_from_slice(&[ga[0], ga[0], ga[0], ga[1]]);
+            }
+            out
+        }
+        png::ColorType::Grayscale => {
+            if src.len() != pixel_count {
+                return Err(bad("frame size"));
+            }
+            let mut out = Vec::with_capacity(need);
+            for &g in src {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        png::ColorType::Indexed => return Err(bad("unexpected indexed frame after EXPAND")),
+    };
+    Ok(Rgba { width, height, pixels })
+}
+
 /// Re-encodes an image as IHDR, IDAT and IEND only (see the module documentation).
 pub fn encode(image: &Rgba) -> Result<Vec<u8>> {
     if image.pixels.len() != image.width as usize * image.height as usize * 4 || image.width == 0 || image.height == 0 {
@@ -202,5 +347,53 @@ mod tests {
         assert!(types[1..types.len() - 1].iter().all(|t| t == b"IDAT"));
         assert_eq!(decode(&png, 9, 7).unwrap(), img);
         assert_eq!(encode(&img).unwrap(), png);
+    }
+
+    fn encode_custom(color: png::ColorType, depth: png::BitDepth, w: u32, h: u32, data: &[u8], plte: Option<&[u8]>, trns: Option<&[u8]>) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, w, h);
+        encoder.set_color(color);
+        encoder.set_depth(depth);
+        if let Some(p) = plte {
+            encoder.set_palette(p.to_vec());
+        }
+        if let Some(t) = trns {
+            encoder.set_trns(t.to_vec());
+        }
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(data).unwrap();
+        writer.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn ugc_flexible_decoder_normalizes_rgb_gray_indexed_and_16bit_while_strict_rejects() {
+        // 1. 24-bit RGB PNG (Android opaque JPEG compressed to PNG)
+        let rgb_png = encode_custom(png::ColorType::Rgb, png::BitDepth::Eight, 2, 2, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], None, None);
+        assert_eq!(decode_bounded(&rgb_png, 10, 10).unwrap_err().code, Code::Image);
+        let rgba = decode_bounded_flexible_for_ugc(&rgb_png, 10, 10).unwrap();
+        assert_eq!(rgba.pixels, vec![10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255]);
+        assert!(decode_bounded(&encode(&rgba).unwrap(), 10, 10).is_ok());
+
+        // 2. 16-bit RGBA PNG (iOS Display P3 / HDR renderer output)
+        let rgba16 = [0x12u8, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xFF, 0xFF, 0x00, 0x01, 0x80, 0x00, 0x40, 0x00, 0xFF, 0x00];
+        let p16 = encode_custom(png::ColorType::Rgba, png::BitDepth::Sixteen, 2, 1, &rgba16, None, None);
+        assert_eq!(decode(&p16, 2, 1).unwrap_err().code, Code::Image);
+        let rgba = decode_flexible_for_ugc(&p16, 2, 1).unwrap();
+        assert_eq!(rgba.pixels, vec![0x12, 0x56, 0x9A, 0xFF, 0x00, 0x80, 0x40, 0xFF]);
+
+        // 3. Indexed PLTE + tRNS PNG
+        let plte = [255, 0, 0, 0, 255, 0];
+        let trns = [255, 128];
+        let idx = encode_custom(png::ColorType::Indexed, png::BitDepth::Eight, 2, 1, &[0, 1], Some(&plte), Some(&trns));
+        assert_eq!(decode(&idx, 2, 1).unwrap_err().code, Code::Image);
+        let rgba = decode_flexible_for_ugc(&idx, 2, 1).unwrap();
+        assert_eq!(rgba.pixels, vec![255, 0, 0, 255, 0, 255, 0, 128]);
+
+        // 4. Grayscale + GrayscaleAlpha
+        let gray = encode_custom(png::ColorType::Grayscale, png::BitDepth::Eight, 2, 1, &[42, 200], None, None);
+        assert_eq!(decode_flexible_for_ugc(&gray, 2, 1).unwrap().pixels, vec![42, 42, 42, 255, 200, 200, 200, 255]);
+        let ga = encode_custom(png::ColorType::GrayscaleAlpha, png::BitDepth::Eight, 1, 1, &[77, 99], None, None);
+        assert_eq!(decode_flexible_for_ugc(&ga, 1, 1).unwrap().pixels, vec![77, 77, 77, 99]);
     }
 }

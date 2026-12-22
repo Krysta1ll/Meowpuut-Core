@@ -1,0 +1,14 @@
+@meow 8.0 for keyboard.canvas
+
+sprite snack 7x5 [kit.accent, kit.deck] {
+  .11..1.
+  1111.11
+  1211111
+  1111.11
+  .11..1.
+}
+
+view {
+  draw.clear(kit.deck)
+  draw.sprite(snack, 160, 80, {scale: 3})
+}

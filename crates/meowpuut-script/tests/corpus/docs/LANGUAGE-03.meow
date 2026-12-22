@@ -1,0 +1,23 @@
+@meow 8.0 for deco.widget
+
+cart {
+  needs: battery draw kit
+  sizes: small
+  refresh: 15min
+}
+
+kit {
+  deck: #F6F1E7 / #1B1F24
+  ink: #2B2A28 / #ECE7DC
+  accent: #D98E5F / #F0A878
+}
+
+view small {
+  draw.rrect(0, 0, box.w, box.h, kit.radius, kit.deck)
+  for i in 0..5 {
+    let lit = battery.level > i * 0.2 + 0.05
+    draw.circle(18 + i * 11, 18, 3.5, lit ? kit.accent : alpha(kit.ink, 0.3))
+  }
+  draw.clock(14, box.h - 18, {size: 24, color: kit.ink})
+  a11y(L.battery, {value: round(battery.level * 100)})
+}

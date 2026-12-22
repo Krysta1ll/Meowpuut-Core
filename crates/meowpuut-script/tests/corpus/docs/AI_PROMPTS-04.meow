@@ -1,0 +1,35 @@
+@meow 8.0 for deco.widget
+
+cart {
+  needs: battery cats clock draw kit
+  sizes: small
+  refresh: 30min
+}
+
+kit {
+  deck: #F6F1E7 / #1B1F24
+  deck2: #EDE5D6 / #12161B
+  ink: #2B2A28 / #ECE7DC
+  accent: #D98E5F / #F0A878
+  radius: 18pt
+}
+
+params {
+  pips: num = 5 in 3..8 step 1
+}
+
+fn pipColor(i: num, level: num) -> color {
+  return level > (i + 0.5) / pips ? kit.accent : alpha(kit.ink, 0.25)
+}
+
+view small {
+  let night = clock.hour < 6 || clock.hour >= 19
+  draw.rrect(0, 0, box.w, box.h, kit.radius, night ? kit.deck2 : kit.deck)
+  let spacing = (box.w - 28) / pips
+  for i in 0..pips {
+    draw.circle(14 + spacing * (i + 0.5), 22, 3.5, pipColor(i, battery.level))
+  }
+  draw.clock(14, box.h - 18, {size: 24, color: kit.ink})
+  draw.cat("momo", night ? "sleep" : "loaf", box.w - 26, box.h - 24, 22)
+  a11y(L.battery, {value: round(battery.level * 100)})
+}

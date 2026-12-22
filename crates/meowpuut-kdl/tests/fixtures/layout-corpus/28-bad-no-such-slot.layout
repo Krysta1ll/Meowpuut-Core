@@ -1,0 +1,7 @@
+// 28-bad-no-such-slot
+// expect: E-LAY-001
+layout {
+  for page 0 {
+    place slot=7.20: 10% 40% 12% 1row
+  }
+}

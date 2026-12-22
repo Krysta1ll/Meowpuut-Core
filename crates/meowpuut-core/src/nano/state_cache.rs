@@ -12,10 +12,16 @@ use std::collections::HashMap;
 
 use meowpuut_nano_kernels::{shared_pool, EngineWorkspace, NanoModel};
 
+use super::segment::MAX_SYLLABLE_LETTERS;
+
 /// Parent of the node made by the first token (`bos`).
 pub const ROOT: u32 = u32::MAX;
-/// Nodes kept between keystrokes; over this, only the nodes the previous keystroke used stay.
-const CAP_NODES: usize = 1024;
+/// Nodes kept between keystrokes; over this, only recently used nodes stay (`keep_recent`).
+pub(super) const CAP_NODES: usize = 1024;
+/// Keystrokes whose nodes are worth keeping: how an input splits depends on where in a syllable it ends, so a
+/// keystroke reads the sentence the way the one a syllable earlier did, not always as the one just before it
+/// (every third key of `su3cl3…` ends in a bare initial and takes the second reading of the whole sentence again).
+const KEEP_KEYSTROKES: u32 = MAX_SYLLABLE_LETTERS as u32;
 /// New nodes stepped in one model call, which bounds the full-vocabulary logits scratch.
 const STEP_CHUNK: usize = 32;
 
@@ -31,6 +37,8 @@ pub struct StateCache {
     head_hi: Vec<i8>,
     head_sx: Vec<f32>,
     epoch: u32,
+    /// Nodes used by each of the last `KEEP_KEYSTROKES` keystrokes, at `epoch % KEEP_KEYSTROKES`.
+    uses: [usize; KEEP_KEYSTROKES as usize],
     /// `(node, parent, token)` queued by `node_for`, in id order.
     pending: Vec<(u32, u32, u32)>,
     step_tids: Vec<usize>,
@@ -49,28 +57,45 @@ impl StateCache {
         self.states.capacity() + self.head_lo.capacity() + self.logits.capacity() + self.step_states.capacity()
     }
 
-    /// Starts one keystroke's decode. Node ids handed out earlier are invalid afterwards.
-    pub fn begin_keystroke(&mut self, model: &NanoModel) {
+    /// Starts one keystroke's decode. Node ids handed out earlier are invalid afterwards. Up to `cap` nodes stay, or
+    /// as many as one recent keystroke used if that is more.
+    pub fn begin_keystroke(&mut self, model: &NanoModel, cap: usize) {
+        let uses = self.used.iter().filter(|&&e| e == self.epoch).count();
+        self.uses[(self.epoch % KEEP_KEYSTROKES) as usize] = uses;
         self.epoch = self.epoch.wrapping_add(1);
-        if self.len() > CAP_NODES {
-            self.keep_previous_keystroke(model);
+        if self.len() > cap {
+            self.keep_recent(model, cap);
         }
     }
 
-    /// Drops every node the previous keystroke did not use. A used node's ancestors were used
-    /// too (it was reached through them), and ids only grow, so one forward pass renumbers.
-    fn keep_previous_keystroke(&mut self, model: &NanoModel) {
+    /// Keeps the nodes of the last `KEEP_KEYSTROKES` keystrokes, the most recently used first, and no more than the
+    /// largest of those keystrokes needed by itself, so the cache holds no more than it already had to. A used
+    /// node's ancestors were used at least as recently (it was reached through them) and ids only grow, so one
+    /// forward pass renumbers, and cutting the oldest nodes short cuts sequences at their ends.
+    fn keep_recent(&mut self, model: &NanoModel, cap: usize) {
         let (ld, hd, ng) = (model.l * model.d, model.d / 2, model.d / 32);
-        let prev = self.epoch.wrapping_sub(1);
+        let epoch = self.epoch;
+        let age = |used: u32| epoch.wrapping_sub(used) as usize;
+        // How many nodes of each age stay.
+        let mut room = self.uses.iter().copied().fold(cap, usize::max);
+        let mut stay = [0usize; KEEP_KEYSTROKES as usize + 1];
+        for &used in &self.used {
+            if let Some(count) = stay.get_mut(age(used)) {
+                *count += 1;
+            }
+        }
+        for count in &mut stay {
+            *count = room.min(*count);
+            room -= *count;
+        }
         let mut remap = vec![ROOT; self.len()];
         let mut kept = 0usize;
         self.index.clear();
         for n in 0..self.len() {
             let parent = self.parent[n];
-            let parent_kept = parent == ROOT || remap[parent as usize] != ROOT;
-            if self.used[n] != prev || !parent_kept {
-                continue;
-            }
+            let Some(left) = stay.get_mut(age(self.used[n])).filter(|left| **left > 0) else { continue };
+            *left -= 1;
+            debug_assert!(parent == ROOT || remap[parent as usize] != ROOT);
             let new_parent = if parent == ROOT { ROOT } else { remap[parent as usize] };
             remap[n] = kept as u32;
             self.parent[kept] = new_parent;

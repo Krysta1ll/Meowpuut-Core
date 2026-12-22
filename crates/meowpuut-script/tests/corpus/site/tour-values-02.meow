@@ -1,0 +1,21 @@
+@meow 8.0 for keyboard.canvas
+
+let center = vec2(160, 80)
+
+state {
+  mood: "walk" | "sit" | "sleep" = "sit"
+}
+
+fn glow() -> color {
+  return scheme(alpha(kit.accent, 0.3), alpha(kit.accent, 0.6))
+}
+
+on press(p) {
+  state.mood = state.mood == "sit" ? "walk" : "sit"
+}
+
+view {
+  draw.clear(kit.deck)
+  draw.circle(center.x, center.y, 30, glow())
+  draw.cat("momo", state.mood, center.x, center.y, 40)
+}

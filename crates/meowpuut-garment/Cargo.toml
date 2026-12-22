@@ -1,0 +1,18 @@
+[package]
+name = "meowpuut-garment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Mew sewing patterns (pet.pattern) to deterministic 3D garments: meshing, VBD drape with offset contact, skinning, LODs, MGA1 (OUTFITS §2)"
+
+[dependencies]
+meowpuut-script = { path = "../meowpuut-script" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+# wasm32 has one thread; the bake is the same bits for any thread count
+# (OUTFITS §2.3 rule 3), so it simply runs the colours in order there.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1.10"
+
+[lints]
+workspace = true

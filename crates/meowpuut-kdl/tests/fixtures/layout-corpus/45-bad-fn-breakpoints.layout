@@ -1,0 +1,6 @@
+// 45-bad-fn-breakpoints
+// expect: E-LIM-004
+layout keys(k) {
+  breakpoints 300 320 340 360 380 400 420
+  legend: 0.5
+}

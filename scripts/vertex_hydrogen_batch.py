@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Cost-optimized Vertex AI Gemini 4 Hydrogen Batch corpus pipeline (HARD CAP <= $100 USD).
+"""Cost-optimized Vertex AI Gemini 4 Hydrogen Batch corpus pipeline (spend cap: --max-budget-usd).
 
 Cost-reduction design:
   1. Global endpoint Batch Prediction: 50% Batch discount + 10% global discount ($0.75 in / $3.75 out per 1M).
   2. Zero thinking-token waste: thinkingLevel=LOW + explicit no-analysis directive (empirically 0 thought tokens).
   3. Dense packing (260 lines/req, 10-24 chars, zero numbering/headers/blank lines): <0.5% input overhead.
   4. Shared compact systemInstruction per script for implicit prefix caching.
-  5. Hard budget guard calibrated from real pilot token counts so spend stays strictly <= $100 USD.
+  5. Hard budget guard calibrated from real pilot token counts so spend stays within --max-budget-usd.
+
+`submit` reads the Google Cloud project from MEOWPUUT_GCP_PROJECT.
 """
 import argparse
 import hashlib
@@ -25,14 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import blocked_terms  # noqa: E402
 
-PROJECT = "gen-lang-client-0285872710"
 LOCATION = "global"
 MODEL = "publishers/google/models/gemini-4-hydrogen"
-BUCKET = "meowpuut-hk-kb-private-0285872710"
 
 BATCH_IN_PER_M = 0.75
 BATCH_OUT_PER_M = 3.75
-HARD_CAP_USD = 100.0
 
 SYS_TW = (
     "你是中文輸入法語料編寫員。全句自然台灣繁體中文與台灣日常用語，"
@@ -219,8 +218,8 @@ def cost_estimate(n_reqs: int, avg_in: int, avg_out: int, max_out: int) -> dict:
 
 
 def cmd_build(args):
-    if args.max_budget_usd <= 0 or args.max_budget_usd > HARD_CAP_USD:
-        raise SystemExit(f"ABORT: --max-budget-usd must be in (0, {HARD_CAP_USD}]")
+    if args.max_budget_usd <= 0:
+        raise SystemExit("ABORT: --max-budget-usd must be positive")
     per_req_max = (args.avg_in * BATCH_IN_PER_M + args.max_out * BATCH_OUT_PER_M) / 1e6
     per_req_exp = (args.avg_in * BATCH_IN_PER_M + args.avg_out * BATCH_OUT_PER_M) / 1e6
     if args.strict_worst_case:
@@ -230,8 +229,8 @@ def cmd_build(args):
     if args.limit:
         n_reqs = min(n_reqs, args.limit)
     est = cost_estimate(n_reqs, args.avg_in, args.avg_out, args.max_out)
-    if est["worst_case_usd"] > HARD_CAP_USD + 0.01 and args.strict_worst_case:
-        raise SystemExit(f"ABORT: worst_case {est['worst_case_usd']} > {HARD_CAP_USD}")
+    if est["worst_case_usd"] > args.max_budget_usd + 0.01 and args.strict_worst_case:
+        raise SystemExit(f"ABORT: worst_case {est['worst_case_usd']} > {args.max_budget_usd}")
     reqs = build_requests(n_reqs, args.lines_per_req, args.max_out, args.seed)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +244,7 @@ def cmd_build(args):
 
 
 def cmd_submit(args):
-    url = f"https://aiplatform.googleapis.com/v1/projects/{PROJECT}/locations/{LOCATION}/batchPredictionJobs"
+    url = f"https://aiplatform.googleapis.com/v1/projects/{args.project}/locations/{LOCATION}/batchPredictionJobs"
     body = {
         "displayName": args.display_name,
         "model": MODEL,
@@ -351,7 +350,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     pb = sub.add_parser("build")
-    pb.add_argument("--max-budget-usd", type=float, default=96.0)
+    pb.add_argument("--max-budget-usd", type=float, required=True)
     pb.add_argument("--lines-per-req", type=int, default=260)
     pb.add_argument("--avg-in", type=int, default=145)
     pb.add_argument("--avg-out", type=int, default=4450)
@@ -374,6 +373,10 @@ def main():
     pi.add_argument("--out-prefix", default="")
 
     args = ap.parse_args()
+    if args.cmd == "submit":
+        args.project = os.environ.get("MEOWPUUT_GCP_PROJECT")
+        if not args.project:
+            raise SystemExit("ERROR: set MEOWPUUT_GCP_PROJECT to the Google Cloud project that runs Vertex AI")
     {"build": cmd_build, "submit": cmd_submit, "status": cmd_status, "ingest": cmd_ingest}[args.cmd](args)
 
 

@@ -717,8 +717,9 @@ impl English {
     }
 
     /// Completions of `prefix` (as typed: its capitals set the casing), the
-    /// typed word itself first when it is the likeliest; `before` is the text
-    /// before the word (only read). Never a `NO_SUGGEST` word unless typed in full.
+    /// typed word itself first unless a longer one is far likelier; `before` is
+    /// the text before the word (only read). Never a `NO_SUGGEST` word unless
+    /// typed in full.
     pub fn complete(&self, prefix: &str, before: &str, flags: u32, out: &mut Suggestions) {
         out.clear();
         let mut key = [0u8; LONGEST];
@@ -727,25 +728,34 @@ impl English {
         let left = self.left_id(before);
         let case = Case::of_typed(prefix, flags);
         let mut best = Best::new();
+        // A longer word costs what a letter left out does: tea comes before teacher, but the before th.
+        let score = |row: usize| {
+            let missing = match self.key(row).len() == len {
+                false => INSERT,
+                true if self.spelling(row).as_bytes() == key => 0.0,
+                true => SAME_KEY,
+            };
+            self.context_score(left, row) - missing
+        };
         let (lo, hi) = self.prefix_range(key);
         if hi - lo <= SCAN {
             for row in lo..hi {
                 let exact = self.key(row).len() == len;
                 if exact || self.offered(row) {
                     let kind = if exact { Kind::Exact } else { Kind::Completion };
-                    best.push(row, self.context_score(left, row), kind);
+                    best.push(row, score(row), kind);
                 }
             }
         } else {
             for row in self.first_letter(key[0]).filter(|&r| self.key(r).starts_with(key)) {
                 let kind = if self.key(row).len() == len { Kind::Exact } else { Kind::Completion };
-                best.push(row, self.context_score(left, row), kind);
+                best.push(row, score(row), kind);
             }
         }
         if let Some(l) = left {
             for row in self.next_words(l).filter(|&r| self.key(r).starts_with(key)) {
                 let kind = if self.key(row).len() == len { Kind::Exact } else { Kind::Completion };
-                best.push(row, self.context_score(left, row), kind);
+                best.push(row, score(row), kind);
             }
         }
         for &item in best.as_slice() {
@@ -778,11 +788,16 @@ impl English {
             self.edits(&key[..len], 0.0, left, &mut best);
         }
         if best.len == 0 && len > 0 {
-            // Two edits: two letters dropped (helllloo), or a neighbouring key and
-            // one more edit; at most `TWO_EDITS` lookups (spec 10.4: under 1 ms).
+            // Two edits: a letter doubled and one more edit (tommorow), two letters dropped
+            // (helllloo), or a neighbouring key and one more edit; at most `TWO_EDITS`
+            // lookups (spec 10.4: under 1 ms).
             best.budget = TWO_EDITS;
             let mut first = [0u8; LONGEST];
             let typed = &key[..len];
+            for i in (1..len).filter(|&i| typed[i] == typed[i - 1]) {
+                let single = remove(typed, i, &mut first);
+                self.edits(&first[..single], DOUBLE, left, &mut best);
+            }
             for i in 0..len {
                 let deleted = remove(typed, i, &mut first);
                 self.deletions(&first[..deleted], DELETE, left, &mut best);

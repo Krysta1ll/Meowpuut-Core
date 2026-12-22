@@ -1,0 +1,13 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  lives: num = 3
+}
+
+on press(p) {
+  if state.lives { state.lives -= 1 }
+}
+
+view {
+  draw.number(state.lives, 160, 20, {size: 18, color: kit.ink, align: "center"})
+}

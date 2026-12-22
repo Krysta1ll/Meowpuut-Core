@@ -1,0 +1,74 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  needs: cats draw kit pads rand save sfx time
+  rate: 30
+  pads: one
+}
+
+struct Lantern { x: num, gapY: num, passed: bool }
+
+let W = 320
+let H = 160
+let CAT_X = 84
+let GRAVITY = 420
+let PUFF = -150
+
+save { best: num = 0 }
+
+state {
+  phase: "ready" | "flying" | "over" = "ready"
+  y: num = 80
+  vy: num = 0
+  score: num = 0
+  lanterns: list<Lantern, 4>
+}
+
+fn reset() {
+  state.phase = "ready"
+  state.y = 80
+  state.vy = 0
+  state.score = 0
+  state.lanterns.clear()
+}
+
+on start { reset() }
+
+on press(p) {
+  if state.phase == "over" { reset() } else {
+    state.phase = "flying"
+    state.vy = PUFF
+    sfx.play("pop")
+  }
+}
+
+on tick {
+  if state.phase != "flying" { return }
+  state.vy += GRAVITY * time.dt
+  state.y += state.vy * time.dt
+  if time.every(1.4) {
+    state.lanterns.push({x: W + 20, gapY: rand.range(48, 112), passed: false})
+  }
+  for l in state.lanterns {
+    l.x -= 96 * time.dt
+    if !l.passed && l.x < CAT_X {
+      l.passed = true
+      state.score += 1
+    }
+    if l.x < -30 { state.lanterns.remove(l) }
+  }
+  if state.y < 8 || state.y > H - 8 {
+    state.phase = "over"
+    if state.score > save.best { save.best = state.score }
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+  for l in state.lanterns {
+    draw.rrect(l.x, l.gapY - 60, 22, 30, 8, kit.accent)
+  }
+  draw.cat("mimimo", state.vy < 0 ? "puff" : "glide", CAT_X, state.y, 24)
+  draw.number(state.score, W / 2, 20, {size: 18, color: kit.ink, align: "center"})
+  a11y(L.score, {value: state.score})
+}

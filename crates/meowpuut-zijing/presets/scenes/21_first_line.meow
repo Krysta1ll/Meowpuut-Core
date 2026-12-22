@@ -1,0 +1,276 @@
+@meow 8.0 for deco.wallpaper
+
+cart { needs: cats draw kit }
+
+// 第一行: the two cats stop where a path forks three ways; 注音, 全鍵拼音 and 九鍵拼音 each
+// have a signpost. The hills are the field (the 山野 place), shifted so its horizon meets ours;
+// the path and the signs are ours. A live host has no free text, so the labels are drawn as
+// pixel rectangles (Cubic 11, 12-point em). Everything is in field points, scaled by `z`.
+
+// 注 (Cubic 11), 14 cells of `s` points from (x, y).
+fn zhu(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 7 * s, y + 1 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 3 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 4 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 1 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 6 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 7 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 8 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 3 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 11 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 11 * s, 7 * s, 1 * s, c)
+}
+
+// 音 (Cubic 11), 12 cells of `s` points from (x, y).
+fn yin(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 6 * s, y + 1 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 2 * s, 9 * s, 1 * s, c)
+  draw.rect(x + 4 * s, y + 3 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 8 * s, y + 3 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 1 * s, y + 5 * s, 11 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 7 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 8 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 8 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 9 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 11 * s, 7 * s, 1 * s, c)
+}
+
+// 全 (Cubic 11), 14 cells of `s` points from (x, y).
+fn quan(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 2 * s, y + 1 * s, 6 * s, 1 * s, c)
+  draw.rect(x + 4 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 4 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 10 * s, y + 4 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 5 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 11 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 6 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 3 * s, y + 8 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 9 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 1 * s, y + 11 * s, 11 * s, 1 * s, c)
+}
+
+// 鍵 (Cubic 11), 29 cells of `s` points from (x, y).
+fn jian(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 3 * s, y + 1 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 1 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 2 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 2 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 11 * s, y + 3 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 4 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 4 * s, 6 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 11 * s, y + 5 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 6 * s, 6 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 6 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 7 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 7 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 7 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 8 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 3 * s, y + 8 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 8 * s, 6 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 9 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 6 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 10 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 11 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 7 * s, y + 11 * s, 5 * s, 1 * s, c)
+}
+
+// 拼 (Cubic 11), 17 cells of `s` points from (x, y).
+fn pin(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 2 * s, y + 1 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 6 * s, y + 1 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 10 * s, y + 1 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 3 * s, 3 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 3 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 4 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 6 * s, y + 4 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 10 * s, y + 4 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 2 * s, y + 7 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 7 * s, 7 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 8 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 8 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 10 * s, y + 8 * s, 1 * s, 4 * s, c)
+  draw.rect(x + 2 * s, y + 9 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 5 * s, y + 10 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 1 * s, y + 11 * s, 2 * s, 1 * s, c)
+}
+
+// 九 (Cubic 11), 9 cells of `s` points from (x, y).
+fn jiu(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 5 * s, y + 1 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 1 * s, y + 3 * s, 8 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 4 * s, 1 * s, 4 * s, c)
+  draw.rect(x + 8 * s, y + 4 * s, 1 * s, 7 * s, c)
+  draw.rect(x + 4 * s, y + 8 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 11 * s, y + 9 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 3 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 11 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 11 * s, 3 * s, 1 * s, c)
+}
+
+// ㄅ (Cubic 11), 5 cells of `s` points from (x, y).
+fn bo(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 3 * s, y + 2 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 2 * s, y + 4 * s, 9 * s, 1 * s, c)
+  draw.rect(x + 10 * s, y + 5 * s, 1 * s, 5 * s, c)
+  draw.rect(x + 9 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 11 * s, 3 * s, 1 * s, c)
+}
+
+// ㄆ (Cubic 11), 14 cells of `s` points from (x, y).
+fn po(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 3 * s, y + 2 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 3 * s, y + 3 * s, 8 * s, 1 * s, c)
+  draw.rect(x + 10 * s, y + 4 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 5 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 3 * s, y + 6 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 5 * s, y + 7 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 7 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 7 * s, y + 8 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 6 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 8 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 4 * s, y + 10 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 9 * s, y + 10 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 11 * s, 2 * s, 1 * s, c)
+  draw.rect(x + 10 * s, y + 11 * s, 1 * s, 1 * s, c)
+}
+
+// ㄇ (Cubic 11), 3 cells of `s` points from (x, y).
+fn mo(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 2 * s, y + 3 * s, 9 * s, 1 * s, c)
+  draw.rect(x + 2 * s, y + 4 * s, 1 * s, 8 * s, c)
+  draw.rect(x + 10 * s, y + 4 * s, 1 * s, 8 * s, c)
+}
+
+// a (Cubic 11), 6 cells of `s` points from (x, y).
+fn la(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 1 * s, y + 5 * s, 3 * s, 1 * s, c)
+  draw.rect(x + 4 * s, y + 6 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 7 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 0 * s, y + 8 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 4 * s, y + 8 * s, 1 * s, 2 * s, c)
+  draw.rect(x + 1 * s, y + 10 * s, 4 * s, 1 * s, c)
+}
+
+// b (Cubic 11), 5 cells of `s` points from (x, y).
+fn lb(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 0 * s, y + 2 * s, 1 * s, 3 * s, c)
+  draw.rect(x + 0 * s, y + 5 * s, 4 * s, 1 * s, c)
+  draw.rect(x + 0 * s, y + 6 * s, 1 * s, 4 * s, c)
+  draw.rect(x + 4 * s, y + 6 * s, 1 * s, 4 * s, c)
+  draw.rect(x + 0 * s, y + 10 * s, 4 * s, 1 * s, c)
+}
+
+// c (Cubic 11), 5 cells of `s` points from (x, y).
+fn lc(x: num, y: num, s: num, c: color) {
+  draw.rect(x + 1 * s, y + 5 * s, 3 * s, 1 * s, c)
+  draw.rect(x + 0 * s, y + 6 * s, 1 * s, 4 * s, c)
+  draw.rect(x + 4 * s, y + 6 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 4 * s, y + 9 * s, 1 * s, 1 * s, c)
+  draw.rect(x + 1 * s, y + 10 * s, 3 * s, 1 * s, c)
+}
+
+// One signpost at `x` whose post stands on `ground`: a paper board `w` x `h` with an ink rim.
+fn board(x: num, ground: num, w: num, h: num, ink: color, paper: color) -> num {
+  let top = floor(ground - h - 22)
+  draw.rect(x - 1, top + h, 3, ground - top - h, ink)
+  draw.rect(x - w / 2 - 2, top - 2, w + 4, h + 4, ink)
+  draw.rect(x - w / 2, top, w, h, paper)
+  return top
+}
+
+view {
+  let dark = kit.dark
+  let ink = kit.ink
+  let cool = kit.inkSoft
+  let paper = kit.deck
+  let z = box.w >= 2000 ? 4 : (box.w * box.h >= 250000 ? 2 : 1)
+  let fw = box.w / z
+  let fh = box.h / z
+  let small = fw < 500
+  let hz = floor(fh * (fh > fw ? 0.58 : 0.48))
+  // The field's horizon is 46 points down a box wider than tall (every box here is).
+  let top = hz - 46
+
+  draw.push()
+  draw.scale(z, z)
+  draw.clear(paper)
+  draw.linearGrad(0, 0, fw, hz, mix(paper, cool, dark ? 0.20 : 0.14), paper, {angle: 90deg})
+  draw.field("first-line", 0, top, fw, fh - top, {cell: 6, passes: 2})
+
+  // The path: one road near the viewer, three far off, eased apart (the web edition's `way`).
+  let f0 = small ? 66 / 392 : (fw >= 1000 ? 0.22 : 0.26)
+  let f2 = small ? 326 / 392 : (fw >= 1000 ? 0.83 : 0.74)
+  let f1 = fw >= 1000 ? 0.52 : 0.5
+  // Twenty bands from the horizon down; each road is an ink band with a paper one inside it.
+  let bh = ceil((fh - hz) / 20)
+  for i in 0..20 {
+    let y = hz + i * bh
+    let g = (i + 0.5) / 20
+    let t = clamp((0.66 - g) / 0.66, 0, 1)
+    let fork = t * t * (3 - 2 * t)
+    let half = floor(7 + 28 * g * g + 12 * g)
+    for end in [f0, f1, f2] {
+      let cx = floor(fw / 2 + (end - 0.5) * fw * fork)
+      draw.rect(cx - half - 1, y, half * 2 + 2, bh, ink)
+      draw.rect(cx - half, y, half * 2, bh, paper)
+    }
+  }
+
+  // The signs, at the far ends of the three paths.
+  let w = small ? 49 : 69
+  let h = small ? 29 : 38
+  let ground = hz + 2
+  let x0 = floor(f0 * fw)
+  let t0 = board(x0, ground, w, h, ink, paper)
+  bo(x0 - 18, t0 + 1, 1, ink)
+  po(x0 - 6, t0 + 1, 1, ink)
+  mo(x0 + 6, t0 + 1, 1, ink)
+  zhu(x0 - 12, t0 + h - 14, 1, ink)
+  yin(x0, t0 + h - 14, 1, ink)
+  let x1 = floor(f1 * fw)
+  let t1 = board(x1, ground, w, h, ink, paper)
+  la(x1 - 10, t1 - 2, 1, ink)
+  lb(x1 - 3, t1 - 2, 1, ink)
+  lc(x1 + 4, t1 - 2, 1, ink)
+  quan(x1 - 24, t1 + h - 14, 1, ink)
+  jian(x1 - 12, t1 + h - 14, 1, ink)
+  pin(x1, t1 + h - 14, 1, ink)
+  yin(x1 + 12, t1 + h - 14, 1, ink)
+  let x2 = floor(f2 * fw)
+  let t2 = board(x2, ground, w, h, ink, paper)
+  for row in 0..3 {
+    for col in 0..3 {
+      draw.rect(x2 - 5 + 4 * col, t2 + 3 + 4 * row, 2, 2, ink)
+    }
+  }
+  jiu(x2 - 24, t2 + h - 14, 1, ink)
+  jian(x2 - 12, t2 + h - 14, 1, ink)
+  pin(x2, t2 + h - 14, 1, ink)
+  yin(x2 + 12, t2 + h - 14, 1, ink)
+
+  // The cats wait where the road splits.
+  let cy = hz + (fh - hz) * 0.62
+  let cs = small ? 44 : 54
+  draw.cat("momo", "sit", fw / 2 - cs * 0.45, cy, cs)
+  draw.cat("mimimo", "sit", fw / 2 + cs * 0.45, cy, cs * 0.9)
+  draw.pop()
+}

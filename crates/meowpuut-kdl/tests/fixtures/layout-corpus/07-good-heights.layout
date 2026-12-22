@@ -1,0 +1,7 @@
+// 07-good-heights
+// expect: ok
+layout {
+  height: 104% min 90% max 130%
+  height nineKey: 112%
+  height float: 92% max 110%
+}

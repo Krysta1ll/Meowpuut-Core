@@ -1,0 +1,19 @@
+[package]
+name = "meowpuut-zijing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared deterministic fixed-point 字景 scene core for Web, iOS keyboard and Android keyboard"
+
+[dependencies]
+# strip.rs: 字景 keyboard compositions are Mew views lowered to MDL1 through the shared field emitter.
+meowpuut-glyph = { path = "../meowpuut-glyph" }
+meowpuut-kdl = { path = "../meowpuut-kdl" }
+meowpuut-script = { path = "../meowpuut-script" }
+
+[dev-dependencies]
+# Reference raster + PNG encoder for the scene render frames.
+meowpuut-kdl = { path = "../meowpuut-kdl", features = ["png-export"] }
+
+[lints]
+workspace = true

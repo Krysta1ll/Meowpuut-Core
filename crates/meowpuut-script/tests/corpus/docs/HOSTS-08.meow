@@ -1,0 +1,46 @@
+@meow 8.0 for deco.wallpaper
+
+cart {
+  needs: cats clock draw kit rand time
+  rate: 12
+  poster: 60
+}
+
+struct Mote { x: num, y: num, drift: num, glow: num }
+
+state {
+  motes: list<Mote, 24>
+}
+
+fn haze(uv: vec2, time: num, accent: vec3) -> vec4 {
+  let wave = sin(uv.x * 5.0 + time * 0.2) * 0.5 + 0.5
+  let lift = smoothstep(0.0, 1.0, uv.y)
+  return vec4(mix(accent, vec3(1.0), 0.4 * wave), 0.22 * lift)
+}
+
+on start {
+  for i in 0..24 {
+    state.motes.push({x: rand.next(), y: rand.next(), drift: rand.range(0.01, 0.04), glow: rand.next()})
+  }
+}
+
+on tick {
+  for m in state.motes {
+    m.y -= m.drift * time.dt
+    if m.y < -0.05 {
+      m.y = 1.05
+      m.x = rand.next()
+    }
+  }
+}
+
+view {
+  let night = clock.hour < 6 || clock.hour >= 19
+  draw.rect(0, 0, box.w, box.h, kit.deck, {to: kit.deck2, angle: 180deg})
+  draw.shade(0, box.h * 0.5, box.w, box.h * 0.5, haze)
+  for m in state.motes {
+    let tw = 0.5 + 0.5 * sin(time.t * 1.3 + m.glow * 6.28)
+    draw.circle(m.x * box.w, m.y * box.h, 2 + 2 * tw, alpha(kit.accent, night ? 0.25 + 0.5 * tw : 0.12))
+  }
+  draw.cat("mimimo", night ? "sleep" : "sit", box.w * 0.72, box.h * 0.86, 96)
+}

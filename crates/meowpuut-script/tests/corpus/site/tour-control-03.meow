@@ -1,0 +1,23 @@
+@meow 8.0 for keyboard.canvas
+
+let N = 12
+
+state {
+  hits: [num; 12]
+}
+
+on press(p) {
+  for i in 0..N {
+    if state.hits[i] > 0 { continue }
+    state.hits[i] = 1
+    break
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+  for i in 0..N {
+    let lit = state.hits[i] > 0
+    draw.circle(20 + i * 24, 80, lit ? 8 : 4, lit ? kit.accent : kit.inkSoft)
+  }
+}

@@ -1,0 +1,9 @@
+// 12-good-fn-and-rules
+// expect: ok
+layout {
+  key class=space: span 4u
+}
+layout keys(k) {
+  if k.half == right { fill: @right }
+  if k.class == delete { shape: pill }
+}

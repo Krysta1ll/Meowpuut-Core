@@ -1,0 +1,5 @@
+// 38-bad-fn-loop-too-long
+// expect: E-BND-002
+layout keys(k) {
+  for i in 0..5000 { nudge: 1u, 0row }
+}

@@ -1,0 +1,233 @@
+{
+  "calls": {
+    "create": {
+      "c": "mpl_vm_create(source, len, host, caps_mask, seed, NULL, &err) -> rc in err (Core clamps caps_mask to the host profile; UINT32_MAX is equivalent)",
+      "jni": "NativeEngine.mplVmCreate(source, host, capsMask, seed, errOut)"
+    },
+    "render_view": {
+      "c": "mpl_vm_render_view(vm, view, buf, cap, &len)",
+      "jni": "NativeEngine.mplVmRenderView(handle, viewId, mdlOut, lenOut) -> rc, lenOut[0] = len"
+    },
+    "set_env": {
+      "c": "mpl_vm_set_env(vm, &env) with env = env_base overlaid with patch",
+      "jni": "NativeEngine.mplVmSetEnv(handle, boxW, boxH, rate, packedFlags, clockHm, dateYmd, kitRgba, kitRadius, kitStroke, padsMask, touchesXY) for low_power/reduce_motion; NativeEngine.mplVmSetMotion(handle, gx, gy, gz, on) for gravity_q/motion_on"
+    },
+    "sprite": {
+      "c": "mpl_vm_sprite(vm, idx, rgba, MPL_VM_SPRITE_MAX_BYTES, &w, &h) -> straight-alpha RGBA8[w * h * 4]",
+      "jni": "NativeEngine.mplVmSprite(handle, idx, whOut: IntArray(2)) -> ByteArray? (RGBA8; null past the table), whOut = [w, h]"
+    },
+    "step": {
+      "c": "mpl_vm_step(vm, &event, 1, &out) (one event per call)",
+      "jni": "NativeEngine.mplVmStep(handle, kind, padIndex, touchId, phase, x, y, outEvents) -> outEvents = [status, save_dirty, fuel_used, sfx_count, haptic_count, sfx0..7, hap0..7, wake_lo, wake_hi]"
+    }
+  },
+  "env_base": {
+    "battery_charging": 0,
+    "battery_level": 1.0,
+    "box_h": 160.0,
+    "box_w": 320.0,
+    "clock_hour": 12,
+    "clock_minute": 0,
+    "date_day": 4,
+    "date_day_of_year": 338,
+    "date_month": 12,
+    "date_weekday": 5,
+    "date_year": 2026,
+    "gravity_q": [
+      0,
+      0,
+      0
+    ],
+    "kit_font": 0,
+    "kit_radius": 8.0,
+    "kit_rgba": [
+      4143048703,
+      3974486527,
+      3974486527,
+      724183295,
+      1936681471,
+      3789213183,
+      3587031039,
+      724183295,
+      3649986559,
+      3309447679,
+      4294834687,
+      3907114495,
+      724183295,
+      3351229183
+    ],
+    "kit_stroke": 1.0,
+    "locale": 0,
+    "low_power": 0,
+    "motion_on": 0,
+    "pad_layout": 1,
+    "rate": 30.0,
+    "reduce_motion": 0,
+    "scheme": 0,
+    "session_ends_at": 0.0,
+    "session_kind": 0,
+    "session_minutes": 25,
+    "session_started_at": 0.0,
+    "session_state": 0,
+    "session_step": 0,
+    "session_steps": 1
+  },
+  "format": "mew-vm-vector/1",
+  "name": "sprite_table",
+  "note": "sprite 0 fish 7x5 [accent, ink], sprite 1 star 5x5 [pill, accent2, border] (25 cells: odd, so the packed table has a spare nibble); kit_a = the default env kit, then set_env kit_rgba = kit_b (dark, translucent border #6C6488CC); idx 2 is past the table. The view's MDL1 does not depend on the kit (fnv equal before and after)",
+  "ops": [
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "create",
+      "seed": 1
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "kit_rgba": [
+          4143048703,
+          3974486527,
+          3974486527,
+          724183295,
+          1936681471,
+          3789213183,
+          3587031039,
+          724183295,
+          3649986559,
+          3309447679,
+          4294834687,
+          3907114495,
+          724183295,
+          3351229183
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xa1e36c24a05aefd0",
+        "h": 5,
+        "rc": 0,
+        "rgba_hex": "00000000d98e5fffd98e5fffd98e5fffd98e5fff00000000d98e5fffd98e5fff2b2a28ffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fffd98e5fff0000000000000000d98e5fffd98e5fffd98e5fffd98e5fff00000000d98e5fff0000000000000000d98e5fff00000000000000000000000000000000",
+        "w": 7
+      },
+      "idx": 0,
+      "op": "sprite"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x108a88827832d290",
+        "h": 5,
+        "rc": 0,
+        "rgba_hex": "0000000000000000e1dacdff000000000000000000000000e1dacdffc54229ffe1dacdff00000000e1dacdffc7bfb2ffc7bfb2ffc7bfb2ffe1dacdff00000000e1dacdffc54229ffe1dacdff000000000000000000000000e1dacdff0000000000000000",
+        "w": 5
+      },
+      "idx": 1,
+      "op": "sprite"
+    },
+    {
+      "expect": {
+        "h": 0,
+        "rc": -2,
+        "w": 0
+      },
+      "idx": 2,
+      "op": "sprite"
+    },
+    {
+      "event": {
+        "kind": 0,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 0,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 0
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x29005fca881ddf66",
+        "len": 168,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "kit_rgba": [
+          505097983,
+          707150079,
+          707150079,
+          4075742975,
+          3098724607,
+          976509183,
+          1245999359,
+          4075742975,
+          2144451071,
+          4066335999,
+          774522111,
+          606092031,
+          4075742975,
+          1818527948
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xcd7321497376ae8e",
+        "h": 5,
+        "rc": 0,
+        "rgba_hex": "000000007fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff000000007fd1b9ff7fd1b9fff2eee6ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff00000000000000007fd1b9ff7fd1b9ff7fd1b9ff7fd1b9ff000000007fd1b9ff00000000000000007fd1b9ff00000000000000000000000000000000",
+        "w": 7
+      },
+      "idx": 0,
+      "op": "sprite"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x104ab8d3149e11d1",
+        "h": 5,
+        "rc": 0,
+        "rgba_hex": "00000000000000003a3458ff0000000000000000000000003a3458fff25f5cff3a3458ff000000003a3458ff6c6488cc6c6488cc6c6488cc3a3458ff000000003a3458fff25f5cff3a3458ff0000000000000000000000003a3458ff0000000000000000",
+        "w": 5
+      },
+      "idx": 1,
+      "op": "sprite"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x29005fca881ddf66",
+        "len": 168,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    }
+  ],
+  "program": {
+    "caps_mask": 442365,
+    "host": 1,
+    "host_id": "keyboard.canvas",
+    "source": "@meow 8.0 for keyboard.canvas\nsprite fish 7x5 [kit.accent, kit.ink] {\n  .1111.1\n  1211111\n  111111.\n  .1111.1\n  ..1....\n}\nsprite star 5x5 [kit.pill, kit.accent2, kit.border] {\n  ..1..\n  .121.\n  13331\n  .121.\n  ..1..\n}\nview {\n  draw.clear(#101018)\n  draw.sprite(fish, 40, 40, {scale: 4})\n  draw.sprite(fish, 110, 40, {scale: 4, flipX: true})\n  draw.sprite(star, 180, 40, {scale: 6, rot: 0.6})\n  draw.sprite(fish, 260, 40, {scale: 3, rot: -1.2, flipX: true})\n  draw.sprite(star, 60, 115, {scale: 2.5})\n  draw.sprite(fish, 170, 115, {scale: 8})\n}\n"
+  },
+  "row": "SPRITE"
+}

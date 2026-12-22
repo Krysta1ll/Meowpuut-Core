@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Zero-HashMap Compact Production Tables (`MEOWTAB-V3`) + Stackable `MEOWDLTA-V1` Hot-Delta
+//! Zero-HashMap Compact Production Tables (`MEOWTAB-V7`) + Stackable `MEOWDLTA-V1` Hot-Delta
 //! for `MeowNano-Universal` (`MEOWNANO-BASE-1`).
 //!
 //! All 8 sections fit inside ~2.6 MB uncompressed disk / ~5.5 MB RAM with <4 ms cold load:
@@ -12,10 +12,11 @@
 //!   Sec6: Front-coded 1-byte-Kana mixed Japanese table (21.4k)
 //!   Sec7: Compact Emoji & Kaomoji association triggers (8,076 triggers)
 
+use super::segment::SegUnit;
 use std::collections::{HashMap, HashSet};
 
 pub const MAGIC_BASE: &[u8; 16] = b"MEOWNANO-BASE-1\0";
-const MAGIC_TAB_V3: &[u8; 12] = b"MEOWTAB-V3\0\0";
+const MAGIC_TAB: &[u8; 12] = b"MEOWTAB-V7\0\0";
 const MAGIC_DELTA_V1: &[u8; 12] = b"MEOWDLTA-V1\0";
 
 #[inline]
@@ -87,7 +88,7 @@ impl<'a> BitReader<'a> {
     }
     #[inline]
     fn skip_entry_list(&mut self) {
-        let cnt = self.read(2);
+        let cnt = self.read(3);
         for _ in 0..cnt {
             self.bit_pos += 4;
             let l = self.read(3);
@@ -97,11 +98,15 @@ impl<'a> BitReader<'a> {
                     self.bit_pos += 10;
                 }
             }
+            if l == 2 && self.read(1) == 1 {
+                let n = self.read(2) + 1;
+                self.bit_pos += n * 6;
+            }
         }
     }
     #[inline]
     fn read_entry_list(&mut self, out: &mut Vec<PrejtEntry>) {
-        let cnt = self.read(2);
+        let cnt = self.read(3);
         for _ in 0..cnt {
             let tier = self.read(4) as f32;
             let l = self.read(3);
@@ -110,7 +115,14 @@ impl<'a> BitReader<'a> {
                 let r = self.read(5);
                 *r_slot = if r == 31 { self.read(10) as u16 } else { r as u16 };
             }
-            out.push(PrejtEntry { tier, len: l as u8, ranks });
+            let mut readings = [0u8; TONED_READINGS];
+            if l == 2 && self.read(1) == 1 {
+                let n = self.read(2) + 1;
+                for reading in &mut readings[..n] {
+                    *reading = self.read(6) as u8;
+                }
+            }
+            out.push(PrejtEntry { tier, len: l as u8, ranks, readings });
         }
     }
 }
@@ -123,11 +135,42 @@ pub struct SylCand {
     pub tone_mask: u8,
 }
 
+/// Place of a character of several tones among those of its syllable with one of them (`SylCand`s of one tone keep the
+/// order of the syllable's list).
+#[derive(Debug, Clone, Copy)]
+struct TonePlace {
+    cid: u16,
+    tone: u8,
+    place: u8,
+    /// log P(tone | character, syllable).
+    log_share: f32,
+}
+
+type SyllableRows = (HashMap<String, Vec<SylCand>>, HashMap<String, Vec<TonePlace>>);
+
+/// `UNTONED` in scripts/meownano_pack/prejt.py.
+const UNTONED_ENTRIES: usize = 3;
+
+/// `MAX_TONED_READINGS` in scripts/meownano_pack/export_rust_bundle.py.
+const TONED_READINGS: usize = 4;
+
 #[derive(Debug, Clone, Copy)]
 pub struct PrejtEntry {
     pub tier: f32,
     pub len: u8,
     pub ranks: [u16; 8],
+    /// The tones a word of two characters is read with, three bits each, 0 past the last reading. All 0 when every
+    /// tone its characters can have is a reading of the word, and for longer words, which need no telling apart.
+    readings: [u8; TONED_READINGS],
+}
+
+impl PrejtEntry {
+    /// Whether the word itself is read so, not only each of its characters in some other word (打 ㄉㄚˊ and 倒 ㄉㄠˋ do
+    /// not make 打倒 ㄉㄚˊㄉㄠˋ). `accepts` says whether the `k`th syllable typed can have a tone.
+    pub fn read_so(&self, accepts: impl Fn(usize, u8) -> bool) -> bool {
+        self.readings[0] == 0
+            || self.readings.iter().take_while(|r| **r != 0).any(|r| accepts(0, r & 7) && accepts(1, r >> 3))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -201,8 +244,15 @@ impl PrejtV2 {
         self.bucket_key_off.len() * 4 + self.bucket_data_off.len() * 4 + self.suffixes.len() + self.payloads.len()
     }
 
+    /// The heaviest words read `py_key`, whatever their tones.
     #[inline]
     pub fn lookup(&self, hans: bool, py_key: &str, out: &mut Vec<PrejtEntry>) {
+        self.lookup_any_tone(hans, py_key, out);
+        out.truncate(UNTONED_ENTRIES);
+    }
+
+    /// Those, then the heaviest of the other tone patterns: for input that has tones to choose them by.
+    pub fn lookup_any_tone(&self, hans: bool, py_key: &str, out: &mut Vec<PrejtEntry>) {
         out.clear();
         let h40 = fnv1a_40(py_key.as_bytes(), self.salt);
         let bid = (h40 >> 24) as usize;
@@ -250,6 +300,9 @@ pub struct JianpinWord {
     pub text: String,
     pub weight: u16,
 }
+
+/// `ABBREVIATED_WORDS` in scripts/pack_meownano_base.py.
+pub(super) const ABBREVIATED_WORDS: usize = 6;
 
 #[derive(Debug, Clone)]
 pub struct JianpinTable {
@@ -311,7 +364,15 @@ impl JianpinTable {
     }
 
     #[inline]
+    /// The heaviest words abbreviated `key`.
     pub fn lookup(&self, key: &str, hans: bool, out: &mut Vec<JianpinWord>) {
+        self.lookup_any_symbol(key, hans, out);
+        out.truncate(ABBREVIATED_WORDS);
+    }
+
+    /// Those, then the heaviest of each other sequence of Zhuyin first symbols the letters stand for (`zs` is ㄗㄙ,
+    /// ㄗㄕ, ㄓㄙ or ㄓㄕ): for input that says which.
+    pub fn lookup_any_symbol(&self, key: &str, hans: bool, out: &mut Vec<JianpinWord>) {
         out.clear();
         let h40 = fnv1a_40(key.as_bytes(), self.salt);
         let bid = (h40 >> 27) as usize;
@@ -378,6 +439,8 @@ pub struct ZhuyinMap {
     pub full: HashMap<String, String>,
     pub init: [Option<&'static str>; 128],
     pub init_dyn: HashMap<u8, String>,
+    /// Pinyin syllable -> the first key it is typed with.
+    first_key: HashMap<String, u8>,
 }
 
 impl ZhuyinMap {
@@ -389,6 +452,7 @@ impl ZhuyinMap {
         let n_init = raw[2] as usize;
         let mut off = 3usize;
         let mut full = HashMap::with_capacity(n_full);
+        let mut first_key = HashMap::with_capacity(n_full);
         for _ in 0..n_full {
             let zl = *raw.get(off)? as usize;
             let pl = *raw.get(off + 1)? as usize;
@@ -397,6 +461,7 @@ impl ZhuyinMap {
             off += zl;
             let p = std::str::from_utf8(raw.get(off..off + pl)?).ok()?.to_owned();
             off += pl;
+            first_key.insert(p.clone(), *z.as_bytes().first()?);
             full.insert(z, p);
         }
         let mut init_dyn = HashMap::with_capacity(n_init);
@@ -411,7 +476,7 @@ impl ZhuyinMap {
         if off != raw.len() {
             return None;
         }
-        Some(Self { full, init: [None; 128], init_dyn })
+        Some(Self { full, init: [None; 128], init_dyn, first_key })
     }
 
     #[inline]
@@ -423,6 +488,11 @@ impl ZhuyinMap {
     pub fn init_to_pinyin(&self, zkey: u8) -> Option<&str> {
         self.init_dyn.get(&zkey).map(String::as_str)
     }
+
+    #[inline]
+    pub fn first_key(&self, syllable: &str) -> Option<u8> {
+        self.first_key.get(syllable).copied()
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -431,8 +501,51 @@ pub struct NoSuggestV3 {
     sub_hashes: Vec<u64>,
     whole_hashes: Vec<u64>,
     keep_hashes: Vec<u64>,
-    exact_by_py: HashMap<u64, Vec<(String, String)>>, // bare_py_hash -> [(hant, hans)]
-    exact_text_py: HashMap<u64, Vec<u64>>,             // text_hash -> [bare_py_hash]
+    spelled: HashMap<u64, Vec<MarkedWord>>, // letters of a reading (hash) -> the marked words read so
+}
+
+/// A never-volunteer word with one of its own readings. Its tones decide, not those its characters can have: one read
+/// several ways (長) has the others in other words.
+#[derive(Debug, Clone)]
+struct MarkedWord {
+    reading: Box<str>, // zhong1guo2
+    hant: Box<str>,
+    hans: Box<str>,
+}
+
+impl MarkedWord {
+    /// Whether `units` are its syllables, each with its tone or with none.
+    fn read_as(&self, units: &[SegUnit]) -> bool {
+        let mut rest = &*self.reading;
+        for u in units {
+            let Some(after) = rest.strip_prefix(u.token.as_str()) else { return false };
+            let tone = after.bytes().next().filter(u8::is_ascii_digit).map_or(0, |b| b - b'0');
+            if tone == 0 && !after.is_empty() || u.tone != 0 && u.tone != tone {
+                return false;
+            }
+            rest = &after[usize::from(tone != 0)..];
+        }
+        rest.is_empty()
+    }
+}
+
+fn letters_hash(reading: &str) -> u64 {
+    let letters: Vec<u8> = reading.bytes().filter(u8::is_ascii_lowercase).collect();
+    fnv1a_64(&letters)
+}
+
+#[cfg(test)]
+impl NoSuggestV3 {
+    /// A list of these words alone, `(reading with tones, Traditional, Simplified)`, so tests name no listed word.
+    pub(crate) fn marking(words: &[(&str, &str, &str)]) -> Self {
+        let mut list = Self::default();
+        for &(reading, hant, hans) in words {
+            list.whole_hashes.extend([hant, hans].map(|text| fnv1a_64(text.as_bytes())));
+            list.spelled.entry(letters_hash(reading)).or_default().push(MarkedWord { reading: reading.into(), hant: hant.into(), hans: hans.into() });
+        }
+        list.whole_hashes.sort_unstable();
+        list
+    }
 }
 
 impl NoSuggestV3 {
@@ -462,32 +575,27 @@ impl NoSuggestV3 {
         let whole_hashes = read_vec(&mut off, n_whole)?;
         let keep_hashes = read_vec(&mut off, n_keep)?;
 
-        let mut exact_by_py: HashMap<u64, Vec<(String, String)>> = HashMap::with_capacity(n_exact);
-        let mut exact_text_py: HashMap<u64, Vec<u64>> = HashMap::with_capacity(n_exact * 2);
+        let mut spelled: HashMap<u64, Vec<MarkedWord>> = HashMap::with_capacity(n_exact);
         for _ in 0..n_exact {
-            let ph = read_u64(raw, off)?;
-            let htl = *raw.get(off + 8)? as usize;
-            let hsl = *raw.get(off + 9)? as usize;
-            off += 10;
-            let ht = std::str::from_utf8(raw.get(off..off + htl)?).ok()?.to_owned();
-            off += htl;
-            let hs = std::str::from_utf8(raw.get(off..off + hsl)?).ok()?.to_owned();
-            off += hsl;
-            exact_text_py.entry(fnv1a_64(ht.as_bytes())).or_default().push(ph);
-            if hs != ht {
-                exact_text_py.entry(fnv1a_64(hs.as_bytes())).or_default().push(ph);
-            }
-            exact_by_py.entry(ph).or_default().push((ht, hs));
+            let lengths = raw.get(off..off + 3)?;
+            off += 3;
+            let mut text = |len: u8| -> Option<Box<str>> {
+                let part = std::str::from_utf8(raw.get(off..off + usize::from(len))?).ok()?;
+                off += usize::from(len);
+                Some(part.into())
+            };
+            let word = MarkedWord { reading: text(lengths[0])?, hant: text(lengths[1])?, hans: text(lengths[2])? };
+            spelled.entry(letters_hash(&word.reading)).or_default().push(word);
         }
         if off != raw.len() {
             return None;
         }
-        Some(Self { bloom, sub_hashes, whole_hashes, keep_hashes, exact_by_py, exact_text_py })
+        Some(Self { bloom, sub_hashes, whole_hashes, keep_hashes, spelled })
     }
 
     pub fn mem_bytes(&self) -> usize {
         256 + (self.sub_hashes.len() + self.whole_hashes.len() + self.keep_hashes.len()) * 8
-            + self.exact_by_py.len() * 64
+            + self.spelled.len() * 64
     }
 
     #[inline]
@@ -499,6 +607,11 @@ impl NoSuggestV3 {
     #[inline]
     fn is_keep(&self, text: &str) -> bool {
         self.keep_hashes.binary_search(&fnv1a_64(text.as_bytes())).is_ok()
+    }
+
+    #[inline]
+    pub fn is_keep_text(&self, text: &str) -> bool {
+        self.is_keep(text)
     }
 
     #[inline]
@@ -515,23 +628,17 @@ impl NoSuggestV3 {
         if self.sub_hashes.is_empty() || self.is_keep(text) {
             return false;
         }
-        let mut starts = [0usize; 65];
-        let mut n = 0usize;
-        for (idx, _) in text.char_indices() {
-            if n < 64 {
-                starts[n] = idx;
-                n += 1;
+        for (start, ch) in text.char_indices() {
+            if !self.may_start_with(ch) {
+                continue;
             }
-        }
-        starts[n] = text.len();
-        for i in 0..n {
-            if let Some(ch) = text[starts[i]..].chars().next() {
-                if !self.may_start_with(ch) {
-                    continue;
+            let tail = &text[start..];
+            for (n_chars, (off, next_ch)) in tail.char_indices().enumerate().skip(1) {
+                let char_len = n_chars + 1;
+                if char_len > 8 {
+                    break;
                 }
-            }
-            for j in (i + 2)..=n.min(i + 8) {
-                let sub = &text[starts[i]..starts[j]];
+                let sub = &tail[..off + next_ch.len_utf8()];
                 if self.sub_hashes.binary_search(&fnv1a_64(sub.as_bytes())).is_ok() {
                     return true;
                 }
@@ -540,20 +647,15 @@ impl NoSuggestV3 {
         false
     }
 
-    /// True if `bare_input` (with `'` and digits stripped) matches the full spelling of `text`.
-    pub fn spells_exact(&self, raw_keys: &str, text: &str) -> bool {
-        let bare: String = raw_keys.bytes().filter(|b| b.is_ascii_alphabetic()).map(|b| (b as char).to_ascii_lowercase()).collect();
-        let ph = fnv1a_64(bare.as_bytes());
-        let th = fnv1a_64(text.as_bytes());
-        self.exact_text_py.get(&th).is_some_and(|list| list.contains(&ph))
-    }
-
-    pub fn exact_words_for_bare(&self, bare: &str, hans: bool) -> Vec<&str> {
-        let ph = fnv1a_64(bare.as_bytes());
-        self.exact_by_py
-            .get(&ph)
-            .map(|list| list.iter().map(|(ht, hs)| if hans { hs.as_str() } else { ht.as_str() }).collect())
-            .unwrap_or_default()
+    /// The marked words `units` spell in full: every syllable, and every tone typed is the word's own.
+    pub fn spelled_by<'a>(&'a self, units: &'a [SegUnit], hans: bool) -> impl Iterator<Item = &'a str> {
+        let letters: String = units.iter().map(|u| u.token.as_str()).collect();
+        self.spelled
+            .get(&fnv1a_64(letters.as_bytes()))
+            .into_iter()
+            .flatten()
+            .filter(|word| word.read_as(units))
+            .map(move |word| if hans { &*word.hans } else { &*word.hant })
     }
 }
 
@@ -612,11 +714,15 @@ pub fn ascii_to_t9_digit(b: u8) -> u8 {
     }
 }
 
-/// All unified companion tables loaded from `MEOWTAB-V3` + stacked `MEOWDLTA-V1` overlays.
+/// All unified companion tables loaded from `MEOWTAB-V7` + stacked `MEOWDLTA-V1` overlays.
 #[derive(Debug, Clone)]
 pub struct NanoTables {
     pub syl_trad: HashMap<String, Vec<SylCand>>,
     pub syl_simp: HashMap<String, Vec<SylCand>>,
+    trad_tone_places: HashMap<String, Vec<TonePlace>>,
+    simp_tone_places: HashMap<String, Vec<TonePlace>>,
+    trad_by_initial: HashMap<String, Vec<u16>>,
+    simp_by_initial: HashMap<String, Vec<u16>>,
     /// Vocabulary ids of Traditional forms listed in `syl_simp` (`們` under `men`): reachable in Simplified mode,
     /// but candidates holding one rank after the rest.
     pub simp_trad_forms: HashSet<u16>,
@@ -636,7 +742,7 @@ pub struct NanoTables {
 
 impl NanoTables {
     pub fn from_bytes(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 44 || &raw[0..12] != MAGIC_TAB_V3 {
+        if raw.len() < 44 || &raw[0..12] != MAGIC_TAB {
             return None;
         }
         let mut lens = [0usize; 8];
@@ -663,10 +769,11 @@ impl NanoTables {
         // Sec0: SyllableTable (+ 5-bit tone mask; bit 7 marks a Traditional form in a Simplified list)
         let mut p = 0usize;
         let mut simp_trad_forms = HashSet::new();
-        let mut parse_syl = |p: &mut usize| -> Option<HashMap<String, Vec<SylCand>>> {
+        let mut parse_syl = |p: &mut usize| -> Option<SyllableRows> {
             let n_syl = read_u16(s0, *p)? as usize;
             *p += 2;
             let mut m = HashMap::with_capacity(n_syl);
+            let mut toned = HashMap::new();
             for _ in 0..n_syl {
                 let slen = *s0.get(*p)? as usize;
                 let nrows = read_u16(s0, *p + 1)? as usize;
@@ -674,6 +781,7 @@ impl NanoTables {
                 let s = std::str::from_utf8(s0.get(*p..*p + slen)?).ok()?.to_owned();
                 *p += slen;
                 let mut rows = Vec::with_capacity(nrows);
+                let mut places = Vec::new();
                 for _ in 0..nrows {
                     let cid = read_u16(s0, *p)?;
                     let q_le = *s0.get(*p + 2)? as i8;
@@ -682,14 +790,39 @@ impl NanoTables {
                     if flags & 0x80 != 0 {
                         simp_trad_forms.insert(cid);
                     }
-                    rows.push(SylCand { cid, log_emit: f32::from(q_le) / 20.0, tone_mask: flags & 0x1F });
+                    let tone_mask = flags & 0x1F;
+                    if tone_mask.count_ones() > 1 {
+                        for tone in (1..=5u8).filter(|tone| tone_mask & (1 << (tone - 1)) != 0) {
+                            let log_share = f32::from(*s0.get(*p + 1)? as i8) / 20.0;
+                            places.push(TonePlace { cid, tone, place: *s0.get(*p)?, log_share });
+                            *p += 2;
+                        }
+                    }
+                    rows.push(SylCand { cid, log_emit: f32::from(q_le) / 20.0, tone_mask });
                 }
+                toned.insert(s.clone(), places);
                 m.insert(s, rows);
+            }
+            Some((m, toned))
+        };
+        let (syl_trad, trad_tone_places) = parse_syl(&mut p)?;
+        let (syl_simp, simp_tone_places) = parse_syl(&mut p)?;
+        let parse_initials = |p: &mut usize| -> Option<HashMap<String, Vec<u16>>> {
+            let mut m = HashMap::new();
+            let n = *s0.get(*p)?;
+            *p += 1;
+            for _ in 0..n {
+                let len = usize::from(*s0.get(*p)?);
+                let initial = std::str::from_utf8(s0.get(*p + 1..*p + 1 + len)?).ok()?.to_owned();
+                *p += 1 + len;
+                let chars = usize::from(*s0.get(*p)?);
+                m.insert(initial, (0..chars).map(|k| read_u16(s0, *p + 1 + 2 * k)).collect::<Option<_>>()?);
+                *p += 1 + 2 * chars;
             }
             Some(m)
         };
-        let syl_trad = parse_syl(&mut p)?;
-        let syl_simp = parse_syl(&mut p)?;
+        let trad_by_initial = parse_initials(&mut p)?;
+        let simp_by_initial = parse_initials(&mut p)?;
         let mut valid_syls_sorted: Vec<String> = syl_simp.keys().cloned().collect();
         valid_syls_sorted.sort();
 
@@ -796,6 +929,10 @@ impl NanoTables {
         Some(Self {
             syl_trad,
             syl_simp,
+            trad_tone_places,
+            simp_tone_places,
+            trad_by_initial,
+            simp_by_initial,
             simp_trad_forms,
             valid_syls_sorted,
             prejt,
@@ -819,7 +956,7 @@ impl NanoTables {
         let n_zh = read_u32(raw, 12)? as usize;
         let n_en = read_u32(raw, 16)? as usize;
         let mut off = 36usize;
-        let mut loaded_zh = 0usize;
+        let mut pending_zh: Vec<(u64, DeltaWord)> = Vec::new();
         for _ in 0..n_zh {
             let smask = *raw.get(off)?;
             let plen = *raw.get(off + 1)? as usize;
@@ -844,29 +981,39 @@ impl NanoTables {
                 }
             }
             if ok && !cids.is_empty() {
-                let kh = fnv1a_40(py, 0);
-                self.hot_deltas.entry(kh).or_default().push(DeltaWord {
+                pending_zh.push((fnv1a_40(py, 0), DeltaWord {
                     script_mask: smask,
                     tier,
                     word,
                     cids,
-                });
-                loaded_zh += 1;
+                }));
             }
         }
-        let mut loaded_en = 0usize;
+        let mut pending_en: Vec<(String, f32)> = Vec::new();
         for _ in 0..n_en {
             let wlen = *raw.get(off)? as usize;
             let q_sc = *raw.get(off + 1)?;
             off += 2;
             let w = std::str::from_utf8(raw.get(off..off + wlen)?).ok()?.to_owned();
             off += wlen;
-            let sc = f32::from(q_sc) / 16.0;
+            if self.no_suggest.mentions_no_suggest(&w) {
+                continue;
+            }
+            pending_en.push((w, f32::from(q_sc) / 16.0));
+        }
+        if off != raw.len() {
+            return None;
+        }
+        let loaded_zh = pending_zh.len();
+        let loaded_en = pending_en.len();
+        for (kh, dw) in pending_zh {
+            self.hot_deltas.entry(kh).or_default().push(dw);
+        }
+        for (w, sc) in pending_en {
             let entry = self.en_words.entry(w).or_insert(0.0);
             if sc > *entry {
                 *entry = sc;
             }
-            loaded_en += 1;
         }
         self.hot_delta_count += loaded_zh;
         Some((loaded_zh, loaded_en))
@@ -890,6 +1037,44 @@ impl NanoTables {
     pub fn syl_cands(&self, hans: bool, syl: &str) -> Option<&[SylCand]> {
         let m = if hans { &self.syl_simp } else { &self.syl_trad };
         m.get(syl).map(Vec::as_slice)
+    }
+
+    /// The characters of a syllable by how much they are used for it; with a tone, those that have it, by how much they
+    /// are used in that tone (研 and 沿 come late in `yan4`, not where `yan2` puts them).
+    pub(super) fn characters_by_use(&self, hans: bool, syl: &str, tone: u8) -> Vec<SylCand> {
+        let Some(cands) = self.syl_cands(hans, syl) else { return Vec::new() };
+        if tone == 0 {
+            return cands.to_vec();
+        }
+        let places = if hans { &self.simp_tone_places } else { &self.trad_tone_places };
+        let mut placed: Vec<(u8, SylCand)> = Vec::new();
+        let mut ordered: Vec<SylCand> = Vec::with_capacity(cands.len());
+        for cand in cands.iter().filter(|c| super::decode::tone_matches(**c, tone)) {
+            match places[syl].iter().find(|p| p.cid == cand.cid && p.tone == tone) {
+                Some(p) => placed.push((p.place, *cand)),
+                None => ordered.push(*cand),
+            }
+        }
+        placed.sort_by_key(|(place, _)| *place);
+        for (place, cand) in placed {
+            ordered.insert(usize::from(place).min(ordered.len()), cand);
+        }
+        ordered
+    }
+
+    /// The characters that begin with a Pinyin initial, most used first.
+    pub(super) fn most_used_by_initial(&self, hans: bool, initial: &str) -> &[u16] {
+        let by_initial = if hans { &self.simp_by_initial } else { &self.trad_by_initial };
+        by_initial.get(initial).map_or(&[], Vec::as_slice)
+    }
+
+    /// For each of `syl_cands`, how much of its use in the syllable has the tone, as a logarithm; `None` when it has no
+    /// such reading. 同 is tong4 only in 胡同, so a `tong4` in a sentence is hardly ever 同.
+    pub(super) fn log_tone_shares(&self, hans: bool, syl: &str, tone: u8) -> Vec<Option<f32>> {
+        let Some(cands) = self.syl_cands(hans, syl) else { return Vec::new() };
+        let places = if hans { &self.simp_tone_places } else { &self.trad_tone_places };
+        let share = |cand: &SylCand| places[syl].iter().find(|p| p.cid == cand.cid && p.tone == tone).map_or(0.0, |p| p.log_share);
+        cands.iter().map(|cand| super::decode::tone_matches(*cand, tone).then(|| if tone == 0 { 0.0 } else { share(cand) })).collect()
     }
 
     #[inline]

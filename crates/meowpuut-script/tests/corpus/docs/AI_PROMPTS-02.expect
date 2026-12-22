@@ -1,0 +1,4 @@
+source: docs/mew/AI_PROMPTS.md:433
+kind: valid
+nested: inside a ```text block
+note: flagship example of the reactive-theme prompt template

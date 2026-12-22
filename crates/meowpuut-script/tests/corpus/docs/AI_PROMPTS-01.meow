@@ -1,0 +1,79 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.48 in 0..1
+  peaks: num = 4 in 2..6 step 1
+  drift: num = 0.3 in 0.1..0.8
+}
+
+let paperL = hsl(hue, 0.28, 0.92)
+let paperD = hsl(hue, 0.22, 0.12)
+let inkL = hsl(hue, 0.30, 0.15)
+let inkD = hsl(hue, 0.20, 0.90)
+let pillL = hsl(hue, 0.38, 0.26)
+let pillD = hsl(hue, 0.34, 0.62)
+let tint = scheme(hsl(hue, 0.38, 0.32), hsl(hue, 0.36, 0.58))
+
+surface {
+  material: enamel 72%
+  glass: cloud soft
+  barStyle: scroll
+}
+
+palette light {
+  deck: ${paperL} -> ${shade(paperL, -0.06)} @ 180deg
+  bar: ${shade(paperL, 0.03)} ink ${inkL} / ${mix(inkL, paperL, 0.35)}
+  pill: ${pillL} -> ${shade(pillL, -0.08)} text ${ensureContrast(paperL, pillL, 4.5)}
+  keys: ${shade(paperL, 0.04)} util ${shade(paperL, -0.08)} text ${inkL} border ${mix(inkL, paperL, 0.7)} accent ${pillL}
+}
+
+palette dark {
+  deck: ${paperD} -> ${shade(paperD, -0.04)} @ 180deg
+  bar: ${shade(paperD, 0.04)} ink ${inkD} / ${mix(inkD, paperD, 0.4)}
+  pill: ${pillD} -> ${shade(pillD, -0.10)} text ${ensureContrast(paperD, pillD, 4.5)}
+  keys: ${shade(paperD, 0.08)} util ${shade(paperD, 0.03)} text ${inkD} border ${mix(inkD, paperD, 0.65)} accent ${pillD}
+}
+
+keycap {
+  style: shape squircle rim double profile concave r 9 opacity 95% shadow 48% border 0.7pt press scale
+  sculpt: depth 3.2pt skirt #B7CCC9 / #121D1E light 315deg legend debossed subsurface 55%
+  artisan space { motif mountainRange accent #5B8A86 / #7DB3AE resin 82% }
+}
+
+motifs {
+  for i in 0..peaks {
+    mountainRange at ${(i + 0.5) / peaks * 100}% 82% scale ${0.9 + 0.25 * (i % 2)}x rot 0deg ${tint} @ 24%
+  }
+  if peaks <= 4 {
+    moonPhase at 84% 20% scale 0.75x rot -12deg #C9A96E / #DFC189 @ 32%
+  }
+}
+
+fn mist(uv: vec2, time: num, accent: vec3) -> vec4 {
+  var v = 0.0
+  for i in 0..3 {
+    let k = 1.7 + i * 1.3
+    v += sin(uv.x * k + time * drift + cos(uv.y * k * 0.8)) / k
+  }
+  return vec4(mix(accent, vec3(1.0), 0.2 + 0.2 * v), 0.4)
+}
+
+deckShader @ 38% { use mist }
+
+effects {
+  popups: on
+  press: ripple #6B9E9A / #82B8B3 0.85x 300ms
+  sound: glass pitch 1.04x vol 82% bell chime scale guzheng attack pluck body porcelain
+  kinematics: stiffness 210 damping 0.52 sink 2.8pt ripple 58% tilt 3.5deg
+  cats: perched
+}
+
+layout {
+  metrics: height +0pt gap 5pt / 9pt margin 5pt bottom 4pt
+  row: symbols toggleLang comma space period return
+  marks: ， 。 ？ ！ 、
+}
+
+type {
+  font: serif regular auto scale 100% / 90% / 102%
+}

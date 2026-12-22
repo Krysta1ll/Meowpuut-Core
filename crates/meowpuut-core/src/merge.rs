@@ -23,10 +23,15 @@ pub const GUESS_PENALTY: f64 = 1.7;
 const EDGE_LIMIT: f64 = 1.0;
 
 /// Lattice score of word `index` as the whole input: the word cost of the
-/// decoder plus the clause start and end terms.
+/// decoder plus the clause start and end terms. A single character gets no
+/// terms: one syllable is typed as often for one character of a longer text
+/// as for a whole clause, and the terms took two nats from every character
+/// mostly written inside words, one from one the pair table never saw (璃 at
+/// 17 for li2 below 蟸 at 14; 激 at 15 for ji1 below 唧).
 pub fn whole_word_score(lexicon: &Lexicon, index: usize) -> f64 {
     let base = f64::from(lexicon.words.weight(index)) / 700.0 - 19.0;
     match lexicon.pairs() {
+        Some(_) if lexicon.words.text(&lexicon.storage, index, false).chars().count() == 1 => base,
         Some(p) => {
             let id = lexicon.index.word_ids.ids.get(index);
             let term = |v: i32| (f64::from(v) / STEP).clamp(-EDGE_LIMIT, EDGE_LIMIT);
@@ -176,10 +181,12 @@ pub fn mixed_rows(lexicon: &Lexicon, span: &str, rows: &mut [u32; MIXED_ROWS]) -
         }
         // Full keys start with everything up to the first initial.
         let first = units.iter().position(|u| !u.full).unwrap_or(0);
+        let initial_count = units.iter().filter(|u| !u.full).count();
+        let max_key_len = b.len() + initial_count * 5;
         let prefix = &span[..usize::from(units[first].end)];
         let mut bucket = lexicon.lower_bound_bucket(prefix);
         let mut scanned = 0;
-        while bucket < lexicon.buckets.len() && scanned < 256 {
+        while bucket < lexicon.buckets.len() && scanned < 1024 {
             scanned += 1;
             let key = lexicon.buckets.key(&lexicon.storage, bucket);
             if !key.starts_with(prefix) {
@@ -187,7 +194,7 @@ pub fn mixed_rows(lexicon: &Lexicon, span: &str, rows: &mut [u32; MIXED_ROWS]) -
             }
             let (lo, hi) = lexicon.buckets.range(bucket);
             bucket += 1;
-            if lo == hi || !fits(lexicon.words.reading(&lexicon.storage, lo).as_bytes(), b, units) {
+            if lo == hi || key.len() > max_key_len || !fits(lexicon.words.reading(&lexicon.storage, lo).as_bytes(), b, units) {
                 continue;
             }
             for index in lo..hi {
@@ -261,6 +268,114 @@ fn fits(reading: &[u8], b: &[u8], units: &[Unit]) -> bool {
         }
     }
     syllables.next().is_none()
+}
+
+/// Nats taken off a multi-syllable word whose final syllable is still being
+/// typed (xihua -> 喜歡, shangba -> 上班).
+pub const PREFIX_COMPLETE_PENALTY: f64 = 3.0;
+const PREFIX_COMPLETE_MIN_WEIGHT: i32 = 5500;
+const PREFIX_COMPLETE_ROWS: usize = 4;
+
+/// Whether `reading` (e.g. `xi3huan1`) has at least two syllables and `typed_len`
+/// ends strictly inside its final syllable (never on a syllable boundary).
+fn ends_inside_last_syllable(reading: &[u8], typed_len: usize) -> bool {
+    let mut sounds = 0usize;
+    let mut prev_boundary = 0usize;
+    let mut last_boundary = 0usize;
+    let mut syllables = 0usize;
+    for &b in reading {
+        if crate::reading::is_tone(b, true) {
+            prev_boundary = last_boundary;
+            last_boundary = sounds;
+            syllables += 1;
+        } else {
+            sounds += 1;
+        }
+    }
+    syllables >= 2 && last_boundary == sounds && typed_len > prev_boundary && typed_len < sounds
+}
+
+/// Pushes common multi-syllable words whose final syllable is partially typed
+/// (`xihu`/`xihua` -> 喜欢, `shangba` -> 上班, `shuiji` -> 睡觉). When `spelled_whole`
+/// already matched an exact lexicon word, completions cap just below the best exact
+/// word so exact readings stay first while the completion appears immediately next.
+pub fn push_prefix_whole(lexicon: &Lexicon, input: &str, hans: bool, spelled_whole: bool, out: &mut DecodeOutputSoA) {
+    let b = input.as_bytes();
+    if !lexicon.pinyin || !(4..=16).contains(&b.len()) || !b.iter().all(u8::is_ascii_lowercase) {
+        return;
+    }
+    let exact_cap = if spelled_whole {
+        (0..out.len())
+            .filter(|&i| out.kind[i] == CandidateKind::Exact as u32)
+            .map(|i| out.score[i])
+            .fold(f64::NEG_INFINITY, f64::max)
+    } else {
+        f64::INFINITY
+    };
+    let mut rows = [0u32; PREFIX_COMPLETE_ROWS];
+    let mut scores = [f64::NEG_INFINITY; PREFIX_COMPLETE_ROWS];
+    let mut count = 0usize;
+    let mut bucket = lexicon.lower_bound_bucket(input);
+    let mut scanned = 0usize;
+    while bucket < lexicon.buckets.len() && scanned < 512 {
+        scanned += 1;
+        let key = lexicon.buckets.key(&lexicon.storage, bucket);
+        if !key.starts_with(input) {
+            break;
+        }
+        let extra = key.len() - input.len();
+        let (lo, hi) = lexicon.buckets.range(bucket);
+        bucket += 1;
+        if extra == 0 || extra > 3 || lo == hi {
+            continue;
+        }
+        if !ends_inside_last_syllable(lexicon.words.reading(&lexicon.storage, lo).as_bytes(), input.len()) {
+            continue;
+        }
+        for index in lo..hi {
+            if !lexicon.words.is_fully_spelled(index) || lexicon.words.is_no_suggest(index) {
+                continue;
+            }
+            if lexicon.words.weight(index) < PREFIX_COMPLETE_MIN_WEIGHT {
+                break;
+            }
+            let text = lexicon.words.text(&lexicon.storage, index, hans);
+            if (0..count).any(|k| lexicon.words.text(&lexicon.storage, rows[k] as usize, hans) == text) {
+                continue;
+            }
+            let sc = whole_word_score(lexicon, index) - PREFIX_COMPLETE_PENALTY;
+            let slot = if count < PREFIX_COMPLETE_ROWS {
+                count
+            } else {
+                (0..PREFIX_COMPLETE_ROWS).min_by(|&a, &b| scores[a].total_cmp(&scores[b])).unwrap_or(0)
+            };
+            if count < PREFIX_COMPLETE_ROWS || sc > scores[slot] {
+                rows[slot] = index as u32;
+                scores[slot] = sc;
+                count = (count + 1).min(PREFIX_COMPLETE_ROWS);
+            }
+        }
+    }
+    for i in 1..count {
+        let mut j = i;
+        while j > 0 && scores[j - 1] < scores[j] {
+            scores.swap(j - 1, j);
+            rows.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+    for k in 0..count {
+        let index = rows[k] as usize;
+        let text = lexicon.words.text(&lexicon.storage, index, hans);
+        if !out.contains_text(text) && out.len() < CANDIDATE_LIMIT {
+            let capped = if spelled_whole && exact_cap.is_finite() {
+                scores[k].min(exact_cap - 0.01 - 0.001 * (k as f64))
+            } else {
+                scores[k]
+            };
+            out.push(text, input.len(), CandidateKind::Correction as u32, CandidateScoreKind::Lexicon as u32, capped);
+        }
+    }
 }
 
 /// Pushes the words the whole input spells as full syllables mixed with

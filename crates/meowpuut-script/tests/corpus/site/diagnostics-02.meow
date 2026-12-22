@@ -1,0 +1,5 @@
+@meow 8.0 for widgets
+
+view small {
+  draw.clear(kit.deck)
+}

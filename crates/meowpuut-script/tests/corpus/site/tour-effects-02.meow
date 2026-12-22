@@ -1,0 +1,9 @@
+@meow 8.0 for keyboard.canvas
+
+on press(p) {
+  draw.circle(p.x, p.y, 8, kit.accent)
+}
+
+view {
+  draw.clear(kit.deck)
+}

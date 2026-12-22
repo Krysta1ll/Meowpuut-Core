@@ -1,0 +1,16 @@
+@meow 8.0
+
+surface {
+  material: enamel 72%
+  glass: cloud soft
+}
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+  bar: #E7F0EE ink #1F3332 / #556E6C
+  pill: #3E6B68 -> #2E5250 text #F7FBFA
+  keys: #EAF2F0 util #D4E2DF text #1C2F2E border #A9C1BE accent #3E6B68
+}
+
+layout { }
+type { }

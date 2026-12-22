@@ -93,3 +93,27 @@ fn zhuyin_abbreviations_stay_near_the_end() {
     let list = first(&mut s, "scscscscscscscscscsc", 5);
     assert!(list.iter().all(|c| c.chars().count() < 20), "{list:?}");
 }
+
+#[test]
+fn pinyin_partial_final_syllable_completions_offer_common_words_without_displacing_exact() {
+    let mut s = session(true);
+    s.set_simplified(true);
+    for (keys, expected) in [
+        ("youx", "游戏"),
+        ("xihu", "喜欢"),
+        ("xihua", "喜欢"),
+        ("shangba", "上班"),
+        ("chifa", "吃饭"),
+        ("zhida", "知道"),
+        ("rugu", "如果"),
+        ("kaixi", "开心"),
+        ("xianza", "现在"),
+    ] {
+        let top4 = first(&mut s, keys, 4);
+        assert!(top4.iter().any(|c| c == expected), "{keys}: {expected} missing from {top4:?}");
+    }
+    // Exact common words keep slot 0.
+    assert_eq!(first(&mut s, "xihu", 1), ["西湖"]);
+    assert_eq!(first(&mut s, "chifa", 1), ["吃法"]);
+    assert_eq!(first(&mut s, "zhida", 1), ["直达"]);
+}

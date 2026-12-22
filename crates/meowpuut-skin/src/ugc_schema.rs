@@ -10,11 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Map, Value};
 
 use crate::codec::canonical_json;
-use crate::image::{decode, decode_bounded, encode as encode_png};
-use crate::manifest::{contrast, parse_color, EDGE_SPRITES, ROLES, SCALE};
+use crate::image::{decode_bounded_flexible_for_ugc, decode_flexible_for_ugc, encode as encode_png};
+use crate::manifest::{contrast, luminance, parse_color, EDGE_SPRITES, ROLES, SCALE};
 use crate::names::{is_display_name, is_name, ugc_file_name, FileKind};
 use crate::sound;
-use crate::ugc_safety::{check_metadata_text, check_quick_mark};
+use crate::ugc_safety::{check_metadata_text, check_no_flag, check_quick_mark};
 use crate::{fail, limits, Code, Error, Result};
 
 /// Schema version for open UGC themes (v2.1 is backward-compatible with v2).
@@ -26,8 +26,8 @@ pub const MAX_VECTOR_LAYERS: usize = 16;
 pub const MAX_SHAPE_PRIMITIVES: usize = 8;
 /// Maximum opacity for decorative vector layers (keeps them subtle background atmosphere).
 pub const MAX_VECTOR_OPACITY: f64 = 0.65;
-/// Maximum per-key/per-row style overrides per theme (`a`..=`z`, `0`..=`9`, utility & row targets).
-pub const MAX_KEY_OVERRIDES: usize = 48;
+/// Maximum per-key/per-row style overrides per theme (`a`..=`z`, `0`..=`9`, Zhuyin/CJK keys, `r<row>c<col>`, utility & row targets).
+pub const MAX_KEY_OVERRIDES: usize = 64;
 /// Maximum number of sculpted Artisan Keycaps per theme.
 pub const MAX_ARTISAN_CAPS: usize = 16;
 /// Maximum background image width in pixels (keeps decoded RGBA bounded for iOS extensions).
@@ -123,9 +123,9 @@ pub const RETURN_TRIGGERS: [&str; 4] = ["none", "carriageSweep", "burst", "flash
 pub const SPACE_TRIGGERS: [&str; 3] = ["none", "wideRipple", "energyBar"];
 pub const SOUND_PROFILES: [&str; 7] = ["none", "typewriter", "mechanical", "wood", "glass", "bubble", "retro8bit"];
 pub const RETURN_BELLS: [&str; 3] = ["off", "ding", "chime"];
-pub const OVERRIDE_TARGETS: [&str; 13] = [
+pub const OVERRIDE_TARGETS: [&str; 17] = [
     "space", "return", "shift", "delete", "symbols", "toggleLang", "emoji", "comma", "period",
-    "row0", "row1", "row2", "row3",
+    "numberPad", "segment", "retype", "row0", "row1", "row2", "row3", "row4",
 ];
 pub const POPUP_SHAPES: [&str; 4] = ["teardrop", "rounded", "pill", "pixel"];
 pub const DECK_MODES: [&str; 6] = [
@@ -243,7 +243,7 @@ impl<'a> AssetBank<'a> {
             FileKind::Png => "png",
             FileKind::Wav => "wav",
             FileKind::Json => "json",
-            FileKind::Font | FileKind::Motion => return Err(err(path, "use take_raw_file for font/motion")),
+            FileKind::Font | FileKind::Motion | FileKind::Mew | FileKind::Webp => return Err(err(path, "use take_raw_file for font/motion")),
         };
         let fname = format!("{stem}.{ext}");
         let data = *self.entries.get(fname.as_str()).ok_or_else(|| err(path, format!("missing asset {fname:?}")))?;
@@ -275,7 +275,7 @@ impl<'a> AssetBank<'a> {
     fn take_png_keycap(&mut self, stem_val: &Value, path: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<String> {
         let (fname, raw) = self.take_stem(stem_val, FileKind::Png, path)?;
         if raw.len() > limits::FILE { return fail(Code::TooLarge, path); }
-        let rgba = decode_bounded(raw, 512, 512)?;
+        let rgba = decode_bounded_flexible_for_ugc(raw, 512, 512)?;
         self.decoded_rgba = self.decoded_rgba.saturating_add(rgba.bytes());
         if self.decoded_rgba > MAX_THEME_DECODED_RGBA { return fail(Code::TooLarge, "decoded images"); }
         out.push((fname, encode_png(&rgba)?));
@@ -285,7 +285,7 @@ impl<'a> AssetBank<'a> {
     fn take_png_exact(&mut self, stem_val: &Value, wh_pt: (u32, u32), path: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<String> {
         let (fname, raw) = self.take_stem(stem_val, FileKind::Png, path)?;
         if raw.len() > limits::FILE { return fail(Code::TooLarge, path); }
-        let rgba = decode(raw, wh_pt.0 * SCALE, wh_pt.1 * SCALE)?;
+        let rgba = decode_flexible_for_ugc(raw, wh_pt.0 * SCALE, wh_pt.1 * SCALE)?;
         self.decoded_rgba = self.decoded_rgba.saturating_add(rgba.bytes());
         if self.decoded_rgba > MAX_THEME_DECODED_RGBA { return fail(Code::TooLarge, "decoded images"); }
         out.push((fname, encode_png(&rgba)?));
@@ -295,7 +295,7 @@ impl<'a> AssetBank<'a> {
     fn take_png_bg(&mut self, stem_val: &Value, path: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<(String, u32, u32)> {
         let (fname, raw) = self.take_stem(stem_val, FileKind::Png, path)?;
         if raw.len() > MAX_BG_FILE_BYTES { return fail(Code::TooLarge, path); }
-        let rgba = decode_bounded(raw, MAX_BG_WIDTH, MAX_BG_HEIGHT)?;
+        let rgba = decode_bounded_flexible_for_ugc(raw, MAX_BG_WIDTH, MAX_BG_HEIGHT)?;
         self.decoded_rgba = self.decoded_rgba.saturating_add(rgba.bytes());
         if self.decoded_rgba > MAX_THEME_DECODED_RGBA { return fail(Code::TooLarge, "decoded images"); }
         let (w, h) = (rgba.width, rgba.height);
@@ -327,6 +327,67 @@ impl<'a> AssetBank<'a> {
     }
 }
 
+/// `palette.light` / `palette.dark`, written canonically. A colour pair under 2.2:1 is refused unless a background
+/// image is under it (`has_bg`); under 4.5:1 is a warning.
+fn validate_palette(palette: &Value, has_bg: bool, warnings: &mut Vec<String>) -> Result<Map<String, Value>> {
+    let pal = obj(palette, "palette", &["light", "dark"], &[])?;
+    let mut pal_out = Map::new();
+    for mode in ["light", "dark"] {
+        let p = format!("palette.{mode}");
+        let pm = obj(&pal[mode], &p, &["deck", "barBg", "ink", "inkSecondary", "pill", "pillText", "accent", "keyChar", "keyUtility", "keyText", "keyBorder"], &["deckAngle", "contrastPill"])?;
+        let deck = color_list(&pm["deck"], &format!("{p}.deck"), 1, 3)?;
+        let angle = pm.get("deckAngle").map(|v| num(v, &format!("{p}.deckAngle"), 0.0, 360.0)).transpose()?.unwrap_or(180.0);
+        let (bar_bg, bar_bg_s) = hex_color(&pm["barBg"], &format!("{p}.barBg"))?;
+        let (ink, ink_s) = hex_color(&pm["ink"], &format!("{p}.ink"))?;
+        let (_, ink2_s) = hex_color(&pm["inkSecondary"], &format!("{p}.inkSecondary"))?;
+        let pill = color_list(&pm["pill"], &format!("{p}.pill"), 2, 2)?;
+        let (pill_t, pill_t_s) = hex_color(&pm["pillText"], &format!("{p}.pillText"))?;
+        let (accent, accent_s) = hex_color(&pm["accent"], &format!("{p}.accent"))?;
+        if let Some(cp) = pm.get("contrastPill").filter(|v| !v.is_null()) {
+            let _ = hex_color(cp, &format!("{p}.contrastPill"))?;
+        }
+        let contrast_pill_s = derive_contrast_pill(pill[1].0, accent);
+        let (kchar, kchar_s) = hex_color(&pm["keyChar"], &format!("{p}.keyChar"))?;
+        let (kutil, kutil_s) = hex_color(&pm["keyUtility"], &format!("{p}.keyUtility"))?;
+        let (ktxt, ktxt_s) = hex_color(&pm["keyText"], &format!("{p}.keyText"))?;
+        let (_, kbdr_s) = hex_color(&pm["keyBorder"], &format!("{p}.keyBorder"))?;
+        let check_c = |label: &str, a: [u8; 3], b: [u8; 3], warnings: &mut Vec<String>| -> Result<()> {
+            let r = contrast(a, b);
+            if !has_bg && r < 2.2 {
+                return Err(err(&p, format!("{label} contrast {r:.2} < 2.2 (unreadable)")));
+            }
+            if r < 4.5 {
+                warnings.push(format!("{p}.{label}: contrast {r:.2} < 4.5"));
+            }
+            Ok(())
+        };
+        check_c("ink/barBg", ink, bar_bg, warnings)?;
+        check_c("keyText/keyChar", ktxt, kchar, warnings)?;
+        check_c("keyText/keyUtility", ktxt, kutil, warnings)?;
+        check_c("pillText/pill", pill_t, pill[0].0, warnings)?;
+        check_c("pillText/accent", pill_t, accent, warnings)?;
+        pal_out.insert(mode.into(), json!({
+            "accent": accent_s, "barBg": bar_bg_s, "contrastPill": contrast_pill_s,
+            "deck": deck.into_iter().map(|(_, s)| s).collect::<Vec<_>>(),
+            "deckAngle": angle, "ink": ink_s, "inkSecondary": ink2_s,
+            "keyBorder": kbdr_s, "keyChar": kchar_s, "keyText": ktxt_s, "keyUtility": kutil_s,
+            "pill": [pill[0].1, pill[1].1], "pillText": pill_t_s,
+        }));
+    }
+    Ok(pal_out)
+}
+
+/// The palette check [`validate_and_rewrite`] runs, for a `theme_json` whose assets are not at hand: an edit rebound
+/// into a skin's source is refused for the colour pairs a save refuses. Returns the save's contrast warnings.
+pub fn check_palette(theme_json: &[u8]) -> Result<Vec<String>> {
+    let val: Value = serde_json::from_slice(theme_json).map_err(|e| err("theme.json", e))?;
+    let root = val.as_object().ok_or_else(|| err("theme", "must be an object"))?;
+    let has_bg = root.get("surface").and_then(|s| s.get("background")).is_some_and(|b| !b.is_null());
+    let mut warnings = Vec::new();
+    validate_palette(root.get("palette").unwrap_or(&Value::Null), has_bg, &mut warnings)?;
+    Ok(warnings)
+}
+
 /// Validates `theme_json` and all accompanying binary assets, rewriting everything canonically.
 pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Result<RewrittenTheme> {
     if theme_json.len() > limits::MANIFEST {
@@ -340,10 +401,17 @@ pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Resu
         return Err(err("meta.schema", "must be 2"));
     }
     let id = meta["id"].as_str().filter(|s| is_name(s)).ok_or_else(|| err("meta.id", "invalid theme id"))?.to_string();
+    // A flag is reported as such before the display-name rule, which also refuses it, can call it a length error.
+    if let Some(name) = meta["name"].as_str() {
+        check_no_flag("meta.name", name)?;
+    }
     let name = meta["name"].as_str().filter(|s| is_display_name(s)).ok_or_else(|| err("meta.name", "1..=24 display chars"))?.to_string();
     check_metadata_text("meta.name", &name)?;
     let author = match meta.get("author") {
         Some(v) if !v.is_null() => {
+            if let Some(a) = v.as_str() {
+                check_no_flag("meta.author", a)?;
+            }
             let a = v.as_str().filter(|s| is_display_name(s)).ok_or_else(|| err("meta.author", "1..=24 display chars"))?.to_string();
             check_metadata_text("meta.author", &a)?;
             Some(a)
@@ -409,7 +477,7 @@ pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Resu
         surf_out["shader"] = sh_out;
     }
     if let Some(ds) = surf.get("deckShader").filter(|v| !v.is_null()) {
-        surf_out["deckShader"] = validate_shareable_shader_obj(ds, "surface.deckShader", "meowShader")?;
+        surf_out["deckShader"] = validate_shareable_shader_obj(ds, "surface.deckShader", "meowShader", DECK_SHADER_PARAMS)?;
     }
     if let Some(ci) = surf.get("circadian").filter(|v| !v.is_null()) {
         if let Some(ci_out) = validate_circadian(ci)? {
@@ -441,46 +509,7 @@ pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Resu
         surf_out["layers"] = Value::Array(validate_vector_layers(layers_val)?);
     }
 
-    // Palette (light & dark).
-    let pal = obj(&root["palette"], "palette", &["light", "dark"], &[])?;
-    let mut pal_out = Map::new();
-    for mode in ["light", "dark"] {
-        let p = format!("palette.{mode}");
-        let pm = obj(&pal[mode], &p, &["deck", "barBg", "ink", "inkSecondary", "pill", "pillText", "accent", "keyChar", "keyUtility", "keyText", "keyBorder"], &["deckAngle"])?;
-        let deck = color_list(&pm["deck"], &format!("{p}.deck"), 1, 3)?;
-        let angle = pm.get("deckAngle").map(|v| num(v, &format!("{p}.deckAngle"), 0.0, 360.0)).transpose()?.unwrap_or(180.0);
-        let (bar_bg, bar_bg_s) = hex_color(&pm["barBg"], &format!("{p}.barBg"))?;
-        let (ink, ink_s) = hex_color(&pm["ink"], &format!("{p}.ink"))?;
-        let (_, ink2_s) = hex_color(&pm["inkSecondary"], &format!("{p}.inkSecondary"))?;
-        let pill = color_list(&pm["pill"], &format!("{p}.pill"), 2, 2)?;
-        let (pill_t, pill_t_s) = hex_color(&pm["pillText"], &format!("{p}.pillText"))?;
-        let (_, accent_s) = hex_color(&pm["accent"], &format!("{p}.accent"))?;
-        let (kchar, kchar_s) = hex_color(&pm["keyChar"], &format!("{p}.keyChar"))?;
-        let (kutil, kutil_s) = hex_color(&pm["keyUtility"], &format!("{p}.keyUtility"))?;
-        let (ktxt, ktxt_s) = hex_color(&pm["keyText"], &format!("{p}.keyText"))?;
-        let (_, kbdr_s) = hex_color(&pm["keyBorder"], &format!("{p}.keyBorder"))?;
-        let check_c = |label: &str, a: [u8; 3], b: [u8; 3], warnings: &mut Vec<String>| -> Result<()> {
-            let r = contrast(a, b);
-            if !has_bg && r < 2.2 {
-                return Err(err(&p, format!("{label} contrast {r:.2} < 2.2 (unreadable)")));
-            }
-            if r < 4.5 {
-                warnings.push(format!("{p}.{label}: contrast {r:.2} < 4.5"));
-            }
-            Ok(())
-        };
-        check_c("ink/barBg", ink, bar_bg, &mut warnings)?;
-        check_c("keyText/keyChar", ktxt, kchar, &mut warnings)?;
-        check_c("keyText/keyUtility", ktxt, kutil, &mut warnings)?;
-        check_c("pillText/pill", pill_t, pill[0].0, &mut warnings)?;
-        pal_out.insert(mode.into(), json!({
-            "accent": accent_s, "barBg": bar_bg_s,
-            "deck": deck.into_iter().map(|(_, s)| s).collect::<Vec<_>>(),
-            "deckAngle": angle, "ink": ink_s, "inkSecondary": ink2_s,
-            "keyBorder": kbdr_s, "keyChar": kchar_s, "keyText": ktxt_s, "keyUtility": kutil_s,
-            "pill": [pill[0].1, pill[1].1], "pillText": pill_t_s,
-        }));
-    }
+    let pal_out = validate_palette(&root["palette"], has_bg, &mut warnings)?;
 
     // Keycap geometry, press feel, optional shape, rim craft, 3D profile, 3D physical sculpt, spatial/artisan/capShader/popup & per-key overrides.
     let kc = obj(
@@ -545,7 +574,7 @@ pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Resu
         }
     }
     if let Some(cs) = kc.get("capShader").filter(|v| !v.is_null()) {
-        keycap_out["capShader"] = validate_shareable_shader_obj(cs, "keycap.capShader", "meowCapShader")?;
+        keycap_out["capShader"] = validate_shareable_shader_obj(cs, "keycap.capShader", "meowCapShader", CAP_SHADER_PARAMS)?;
     }
     if let Some(pp) = kc.get("popup").filter(|v| !v.is_null()) {
         if let Some(pp_out) = validate_key_popup(pp)? {
@@ -870,6 +899,14 @@ pub fn validate_and_rewrite(theme_json: &[u8], assets: &[(&str, &[u8])]) -> Resu
         }
     }
 
+    // Resolve effective deck shader precedence once in Core (B-05):
+    // local `assets.customShader` overrides shareable `surface.deckShader`.
+    if assets_out.contains_key("customShader") {
+        if let Some(sm) = surf_out.as_object_mut() {
+            sm.remove("deckShader");
+        }
+    }
+
     let mut canonical = json!({
         "effects": effects_out,
         "keycap": keycap_out,
@@ -1112,9 +1149,37 @@ fn validate_vector_layers(v: &Value) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// Parses canonical slot override target `"r<row>c<col>"` (`row` in `0..=7`, `col` in `0..=23`, no leading zeros).
+pub fn parse_slot_override_target(key: &str) -> Option<(u16, u16)> {
+    let rest = key.strip_prefix('r')?;
+    let (r_str, c_str) = rest.split_once('c')?;
+    if (r_str.len() > 1 && r_str.starts_with('0')) || (c_str.len() > 1 && c_str.starts_with('0')) {
+        return None;
+    }
+    let row = r_str.parse::<u16>().ok()?;
+    let col = c_str.parse::<u16>().ok()?;
+    (row <= 7 && col <= 23).then_some((row, col))
+}
+
 pub fn is_override_target(key: &str) -> bool {
-    OVERRIDE_TARGETS.contains(&key)
-        || (key.len() == 1 && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
+    if OVERRIDE_TARGETS.contains(&key) || parse_slot_override_target(key).is_some() {
+        return true;
+    }
+    let mut chars = key.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) => !ch.is_whitespace() && !ch.is_control() && !matches!(ch, '{' | '}' | '"' | '\\'),
+        _ => false,
+    }
+}
+
+/// Emission tier so general overrides precede specific ones (e.g. `symbols`/`1` before `numberPad`/`segment`/`r<row>c<col>`).
+pub fn override_emit_rank(target: &str) -> u8 {
+    match target {
+        "row0" | "row1" | "row2" | "row3" | "row4" => 0,
+        "numberPad" | "segment" | "retype" => 2,
+        _ if parse_slot_override_target(target).is_some() => 3,
+        _ => 1,
+    }
 }
 
 fn validate_key_popup(v: &Value) -> Result<Option<Value>> {
@@ -1258,10 +1323,14 @@ fn validate_key_overrides(v: &Value) -> Result<Map<String, Value>> {
             entry.insert("cornerRadius".into(), json!(num(cr, &format!("{p}.cornerRadius"), 0.0, 16.0)?));
         }
         if let Some(lbl) = sm.get("label").filter(|v| !v.is_null()) {
+            let path = format!("{p}.label");
+            if let Some(s) = lbl.as_str() {
+                check_no_flag(&path, s)?;
+            }
             let s = lbl.as_str()
                 .filter(|t| is_display_name(t) && t.chars().count() <= 8)
-                .ok_or_else(|| err(&format!("{p}.label"), "1..=8 display chars"))?;
-            check_metadata_text(&format!("{p}.label"), s)?;
+                .ok_or_else(|| err(&path, "1..=8 display chars"))?;
+            check_metadata_text(&path, s)?;
             entry.insert("label".into(), json!(s));
         }
         out.insert(target.clone(), Value::Object(entry));
@@ -1310,9 +1379,327 @@ fn validate_rigs(v: &Value) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// Derives the high-contrast selected-candidate pill background for one appearance (B-07):
+/// starts from the darker of `pill[1]` and `accent` and darkens proportionally until white
+/// `#FFFFFF` reaches at least 4.5:1 WCAG contrast ratio.
+pub fn derive_contrast_pill(pill_bottom: [u8; 3], accent: [u8; 3]) -> String {
+    const WHITE: [u8; 3] = [255, 255, 255];
+    let base = if luminance(pill_bottom) <= luminance(accent) { pill_bottom } else { accent };
+    if contrast(base, WHITE) >= 4.5 {
+        return format!("#{:02X}{:02X}{:02X}", base[0], base[1], base[2]);
+    }
+    let scale_rgb = |s: f64| -> [u8; 3] {
+        [
+            (f64::from(base[0]) * s).floor().clamp(0.0, 255.0) as u8,
+            (f64::from(base[1]) * s).floor().clamp(0.0, 255.0) as u8,
+            (f64::from(base[2]) * s).floor().clamp(0.0, 255.0) as u8,
+        ]
+    };
+    let mut lo = 0.0f64;
+    let mut hi = 1.0f64;
+    let mut best = [0u8; 3];
+    for _ in 0..16 {
+        let mid = (lo + hi) * 0.5;
+        let cand = scale_rgb(mid);
+        if contrast(cand, WHITE) >= 4.5 {
+            best = cand;
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    format!("#{:02X}{:02X}{:02X}", best[0], best[1], best[2])
+}
+
+const DECK_SHADER_PARAMS: &[&str] = &[
+    "float2", "float", "float2", "float", "float", "float", "float", "float3",
+];
+const CAP_SHADER_PARAMS: &[&str] = &[
+    "float2", "float2", "float", "float", "float", "float3", "float3",
+];
+const MAX_ES2_LOOP_ITERS: i64 = 64;
+
+const SHADER_FORBIDDEN_TOKENS: &[&str] = &[
+    "while", "do", "goto", "discard", "sampler", "sampler2D", "texture",
+    "texture2d", "device", "constant", "threadgroup", "kernel", "vertex", "fragment",
+    "static", "inline",
+];
+
+fn strip_shader_comments(src: &str, path: &str) -> Result<String> {
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            out.push(' ');
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            let mut closed = false;
+            while i + 1 < bytes.len() {
+                if bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                    i += 2;
+                    closed = true;
+                    break;
+                }
+                i += 1;
+            }
+            if !closed {
+                return Err(err(path, "E-SHD: unterminated block comment"));
+            }
+            out.push(' ');
+        } else {
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+fn shader_tokens(src: &str) -> Vec<&str> {
+    let bytes = src.as_bytes();
+    let mut toks = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            toks.push(&src[start..i]);
+        } else if b.is_ascii_digit() {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            toks.push(&src[start..i]);
+        } else if i + 1 < bytes.len()
+            && matches!(
+                &src[i..i + 2],
+                "++" | "--" | "+=" | "-=" | "<=" | ">=" | "==" | "!="
+            )
+        {
+            toks.push(&src[i..i + 2]);
+            i += 2;
+        } else {
+            toks.push(&src[i..i + 1]);
+            i += 1;
+        }
+    }
+    toks
+}
+
+fn is_shader_ident(tok: &str) -> bool {
+    let mut bytes = tok.bytes();
+    let Some(first) = bytes.next() else { return false };
+    if !(first.is_ascii_alphabetic() || first == b'_') {
+        return false;
+    }
+    if !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return false;
+    }
+    !matches!(
+        tok,
+        "void" | "bool" | "int" | "uint" | "float" | "half"
+            | "float2" | "float3" | "float4" | "half2" | "half3" | "half4"
+            | "int2" | "int3" | "int4" | "vec2" | "vec3" | "vec4"
+            | "const" | "in" | "out" | "inout" | "return" | "if" | "else"
+            | "for" | "while" | "do" | "break" | "continue" | "static" | "inline"
+    )
+}
+
+fn parse_signed_int(toks: &[&str]) -> Option<i32> {
+    match toks {
+        [n] if n.bytes().all(|b| b.is_ascii_digit()) => n.parse::<i32>().ok(),
+        ["+", n] if n.bytes().all(|b| b.is_ascii_digit()) => n.parse::<i32>().ok(),
+        ["-", n] if n.bytes().all(|b| b.is_ascii_digit()) => n.parse::<i32>().ok().and_then(i32::checked_neg),
+        _ => None,
+    }
+}
+
+fn verify_shader_entry_signature(
+    tokens: &[&str],
+    path: &str,
+    required_fn: &str,
+    expected_params: &[&str],
+) -> Result<()> {
+    let mut found = 0usize;
+    let mut i = 0usize;
+    while i < tokens.len() {
+        if tokens[i] == required_fn && tokens.get(i + 1) == Some(&"(") {
+            if i == 0 || tokens[i - 1] != "float4" {
+                return Err(err(path, format!("E-SHD: `{required_fn}` must have return type `float4`")));
+            }
+            let mut close = None;
+            for (j, &t) in tokens.iter().enumerate().skip(i + 2) {
+                if t == "(" {
+                    return Err(err(path, format!("E-SHD: unexpected nested `(` in `{required_fn}` signature")));
+                }
+                if t == ")" {
+                    close = Some(j);
+                    break;
+                }
+            }
+            let Some(close_idx) = close else {
+                return Err(err(path, format!("E-SHD: unclosed parameter list in `{required_fn}`")));
+            };
+            if tokens.get(close_idx + 1) != Some(&"{") {
+                return Err(err(path, format!("E-SHD: `{required_fn}` must be defined with `{{ ... }}`")));
+            }
+            let param_slice = &tokens[i + 2..close_idx];
+            let params: Vec<&[&str]> = if param_slice.is_empty() {
+                Vec::new()
+            } else {
+                param_slice.split(|&t| t == ",").collect()
+            };
+            if params.len() != expected_params.len() {
+                return Err(err(
+                    path,
+                    format!(
+                        "E-SHD: `{required_fn}` expects {} parameters ({}), got {}",
+                        expected_params.len(),
+                        expected_params.join(", "),
+                        params.len()
+                    ),
+                ));
+            }
+            for (idx, (p, &expected_ty)) in params.iter().zip(expected_params).enumerate() {
+                if p.len() != 2 || p[0] != expected_ty || !is_shader_ident(p[1]) {
+                    return Err(err(
+                        path,
+                        format!(
+                            "E-SHD: `{required_fn}` parameter #{idx} must have exact type `{expected_ty} <name>`"
+                        ),
+                    ));
+                }
+            }
+            found += 1;
+            i = close_idx + 1;
+        } else {
+            i += 1;
+        }
+    }
+    if found != 1 {
+        return Err(err(
+            path,
+            format!(
+                "E-SHD: must define `float4 {required_fn}({})` exactly once",
+                expected_params.join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn verify_es2_for_loops(tokens: &[&str], path: &str, max_loops: Option<usize>) -> Result<()> {
+    let mut loop_count = 0usize;
+    let mut i = 0usize;
+    while i < tokens.len() {
+        if tokens[i] != "for" {
+            i += 1;
+            continue;
+        }
+        loop_count += 1;
+        if let Some(limit) = max_loops {
+            if loop_count > limit {
+                return Err(err(path, format!("E-SHD: at most {limit} bounded `for` loops allowed")));
+            }
+        }
+        if tokens.get(i + 1) != Some(&"(") {
+            return Err(err(path, "E-SHD: `for` must be followed by `(`"));
+        }
+        let mut close = None;
+        for (j, &t) in tokens.iter().enumerate().skip(i + 2) {
+            if t == "(" {
+                return Err(err(path, "E-SHD: ES2 `for` header cannot contain nested parentheses"));
+            }
+            if t == ")" {
+                close = Some(j);
+                break;
+            }
+        }
+        let Some(close_idx) = close else {
+            return Err(err(path, "E-SHD: unclosed `for` loop header"));
+        };
+        let parts: Vec<&[&str]> = tokens[i + 2..close_idx].split(|&t| t == ";").collect();
+        if parts.len() != 3 {
+            return Err(err(path, "E-SHD: ES2 `for` loop must have `init; cond; step`"));
+        }
+        let (init, cond, step) = (parts[0], parts[1], parts[2]);
+        if init.len() < 4 || init[0] != "int" || !is_shader_ident(init[1]) || init[2] != "=" {
+            return Err(err(path, "E-SHD: ES2 `for` init must be `int <var> = <const>`"));
+        }
+        let var = init[1];
+        let Some(start) = parse_signed_int(&init[3..]) else {
+            return Err(err(path, "E-SHD: ES2 `for` init bound must be an integer constant"));
+        };
+        if cond.len() < 3 || cond[0] != var || !matches!(cond[1], "<" | "<=" | ">" | ">=") {
+            return Err(err(path, "E-SHD: ES2 `for` condition must be `<var> (<|<=|>|>=) <const>`"));
+        }
+        let op = cond[1];
+        let Some(bound) = parse_signed_int(&cond[2..]) else {
+            return Err(err(path, "E-SHD: ES2 `for` condition bound must be an integer constant"));
+        };
+        let delta: i32 = match step {
+            ["++", v] | [v, "++"] if *v == var => 1,
+            ["--", v] | [v, "--"] if *v == var => -1,
+            [v, "+=", rest @ ..] if *v == var => match parse_signed_int(rest) {
+                Some(d) if d > 0 => d,
+                _ => return Err(err(path, "E-SHD: ES2 `for` step `+=` requires positive integer constant")),
+            },
+            [v, "-=", rest @ ..] if *v == var => match parse_signed_int(rest) {
+                Some(d) if d > 0 => -d,
+                _ => return Err(err(path, "E-SHD: ES2 `for` step `-=` requires positive integer constant")),
+            },
+            _ => {
+                return Err(err(
+                    path,
+                    "E-SHD: ES2 `for` step must be `++i`, `i++`, `--i`, `i--`, `i += CONST`, or `i -= CONST`",
+                ));
+            }
+        };
+        let iters = match op {
+            "<" | "<=" => {
+                if delta <= 0 {
+                    return Err(err(path, "E-SHD: ascending `for` loop requires positive step"));
+                }
+                let span = i64::from(bound) - i64::from(start) + if op == "<=" { 1 } else { 0 };
+                if span <= 0 { 0 } else { (span + i64::from(delta) - 1) / i64::from(delta) }
+            }
+            ">" | ">=" => {
+                if delta >= 0 {
+                    return Err(err(path, "E-SHD: descending `for` loop requires negative step"));
+                }
+                let step_mag = -i64::from(delta);
+                let span = i64::from(start) - i64::from(bound) + if op == ">=" { 1 } else { 0 };
+                if span <= 0 { 0 } else { (span + step_mag - 1) / step_mag }
+            }
+            _ => unreachable!(),
+        };
+        if iters > MAX_ES2_LOOP_ITERS {
+            return Err(err(
+                path,
+                format!("E-SHD: ES2 `for` loop exceeds max {MAX_ES2_LOOP_ITERS} iterations"),
+            ));
+        }
+        i = close_idx + 1;
+    }
+    Ok(())
+}
+
 /// Validates local-only portable GPU shader formula (`assets.customShader.code`).
-/// Enforces ASCII-only pure math body without preprocessor directives, texture/buffer bindings,
-/// or unbounded `while`/`do` loops so both Apple Metal and Android AGSL compile safely.
+/// Enforces ASCII-only pure math body, exact `meowShader` signature, no `static`/`inline` or
+/// texture/buffer bindings, and strict ES2 constant-bound `for` loops so both Metal and AGSL compile.
 fn validate_custom_shader_code(v: &Value) -> Result<String> {
     let raw = v.as_str().ok_or_else(|| err("assets.customShader.code", "expected string"))?;
     let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
@@ -1331,22 +1718,28 @@ fn validate_custom_shader_code(v: &Value) -> Result<String> {
             return Err(err("assets.customShader.code", "preprocessor directives ('#') are forbidden"));
         }
     }
-    const FORBIDDEN_TOKENS: &[&str] = &[
-        "while", "do", "goto", "discard", "sampler", "sampler2D", "texture",
-        "texture2d", "device", "constant", "threadgroup", "kernel", "vertex", "fragment",
-    ];
     for tok in trimmed.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
-        if FORBIDDEN_TOKENS.contains(&tok) {
+        if SHADER_FORBIDDEN_TOKENS.contains(&tok) {
             return Err(err("assets.customShader.code", format!("forbidden shader token {tok:?}")));
         }
     }
+    let stripped = strip_shader_comments(trimmed, "assets.customShader.code")?;
+    let tokens = shader_tokens(&stripped);
+    verify_shader_entry_signature(&tokens, "assets.customShader.code", "meowShader", DECK_SHADER_PARAMS)?;
+    verify_es2_for_loops(&tokens, "assets.customShader.code", None)?;
     Ok(trimmed.to_string())
 }
 
 /// Validates shareable pure-math GPU shaders (`surface.deckShader` and `keycap.capShader`, `@meow 6.0`).
 /// Enforces ASCII-only pure math without string literals, preprocessor directives, textures,
-/// long phone/account digit runs (>= 7 digits), or > 2 bounded `for` loops.
-fn validate_shareable_shader_obj(v: &Value, path: &str, required_fn: &str) -> Result<Value> {
+/// `static`/`inline`, long digit runs (>= 7 digits), exact entry-point signature, and at most 2
+/// strict ES2 constant-bound `for` loops.
+fn validate_shareable_shader_obj(
+    v: &Value,
+    path: &str,
+    required_fn: &str,
+    expected_params: &[&str],
+) -> Result<Value> {
     let m = obj(v, path, &["code"], &["opacity"])?;
     let code_path = format!("{path}.code");
     let raw = m["code"].as_str().ok_or_else(|| err(&code_path, "expected string"))?;
@@ -1378,25 +1771,15 @@ fn validate_shareable_shader_obj(v: &Value, path: &str, required_fn: &str) -> Re
             digit_run = 0;
         }
     }
-    if !trimmed.contains(&format!("float4 {required_fn}(")) {
-        return Err(err(&code_path, format!("must define `float4 {required_fn}(...)`")));
-    }
-    const FORBIDDEN_TOKENS: &[&str] = &[
-        "while", "do", "goto", "discard", "sampler", "sampler2D", "texture",
-        "texture2d", "device", "constant", "threadgroup", "kernel", "vertex", "fragment",
-    ];
-    let mut for_count = 0usize;
     for tok in trimmed.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
-        if FORBIDDEN_TOKENS.contains(&tok) {
+        if SHADER_FORBIDDEN_TOKENS.contains(&tok) {
             return Err(err(&code_path, format!("forbidden shader token {tok:?}")));
         }
-        if tok == "for" {
-            for_count += 1;
-            if for_count > 2 {
-                return Err(err(&code_path, "at most 2 bounded `for` loops allowed in shareable shaders"));
-            }
-        }
     }
+    let stripped = strip_shader_comments(trimmed, &code_path)?;
+    let tokens = shader_tokens(&stripped);
+    verify_shader_entry_signature(&tokens, &code_path, required_fn, expected_params)?;
+    verify_es2_for_loops(&tokens, &code_path, Some(2))?;
     let opacity = m
         .get("opacity")
         .filter(|x| !x.is_null())

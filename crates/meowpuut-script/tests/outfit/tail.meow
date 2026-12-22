@@ -1,0 +1,19 @@
+@meow 8.0 for pet.outfit
+// tail — 尾巴蝴蝶結: satin ribbon
+outfit {
+  name: "尾巴緞帶"
+  for: mimimo
+}
+fn ribbon(uv: vec2, side: num) -> color { return side > 0.5 ? #D9B24A : #F0CC5C }
+fabric satin {
+  color: use ribbon
+  response: satin
+  shade: 0.55
+}
+wear tail {
+  base: bow.tail
+  shape: loops 0.5 tails 0.6
+  main: satin
+  knot: satin
+  sway: 0.5
+}

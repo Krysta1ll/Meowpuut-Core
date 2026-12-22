@@ -3,13 +3,16 @@
 use std::fs;
 use std::path::PathBuf;
 
+use meowpuut_flags::contains_flag;
+use meowpuut_skin::codec::{hex_encode, sha256};
 use meowpuut_skin::image::{encode as encode_png, Rgba};
 use meowpuut_skin::sound;
 use meowpuut_skin::ugc_package::{
     decode_share_code, encode_share_code, export_installed, install_code, install_dir,
     install_package, list_installed_json, pack_theme, remove_installed, unpack_theme,
-    verify_installed, MAX_UGC_INSTALLED, THEME_MAGIC,
+    verify_installed, verify_installed_json, MAX_UGC_INSTALLED, THEME_MAGIC,
 };
+use meowpuut_skin::ugc_normalize::normalize_lenient_theme;
 use meowpuut_skin::ugc_schema::{default_theme_json, validate_and_rewrite};
 use meowpuut_skin::Code;
 use serde_json::{json, Value};
@@ -174,6 +177,17 @@ fn layout_safety_and_asset_hygiene_invariants() {
         Code::Manifest
     );
 
+    // The return key's legend is pillText on the accent: an unreadable pair there is refused too.
+    let mut faint_return = base.clone();
+    faint_return["palette"]["light"]["accent"] = json!("#777777");
+    faint_return["palette"]["light"]["pillText"] = json!("#787878");
+    faint_return["palette"]["light"]["pill"] = json!(["#FFFFFF", "#F0F0F0"]);
+    let error = validate_and_rewrite(&serde_json::to_vec(&faint_return).unwrap(), &[]).unwrap_err();
+    assert!(error.detail.contains("pillText/accent contrast"), "{}", error.detail);
+    // Lenient import repairs the same pair instead of refusing it.
+    normalize_lenient_theme(&mut faint_return);
+    assert!(validate_and_rewrite(&serde_json::to_vec(&faint_return).unwrap(), &[]).is_ok());
+
     // Unused extra file in archive must be rejected.
     let extra_png = solid_png(24, 24, [1, 2, 3, 255]);
     assert_eq!(
@@ -195,6 +209,95 @@ fn layout_safety_and_asset_hygiene_invariants() {
             .code,
         Code::Image
     );
+}
+
+#[test]
+fn flags_are_refused_in_quick_marks_names_and_key_labels() {
+    // Escaped on purpose: two regional indicators that name no country.
+    const FLAG: &str = "\u{1F1E6}\u{1F1E6}";
+    let base: Value = serde_json::from_str(&default_theme_json("flag_test", "旗幟測試").unwrap()).unwrap();
+    let mut label_ok = base.clone();
+    label_ok["keycap"]["overrides"] = json!({"space": {"label": "喵"}});
+    assert!(validate_and_rewrite(&serde_json::to_vec(&label_ok).unwrap(), &[]).is_ok());
+
+    for (field, path, value) in [
+        ("layout.quickMarks[1]", ["layout", "quickMarks"], json!(["，", FLAG, "。"])),
+        ("meta.name", ["meta", "name"], json!(format!("{FLAG}主題"))),
+        ("meta.author", ["meta", "author"], json!(format!("喵{FLAG}"))),
+        ("keycap.overrides.space.label", ["keycap", "overrides"], json!({"space": {"label": FLAG}})),
+    ] {
+        let mut theme = label_ok.clone();
+        theme[path[0]][path[1]] = value;
+        let error = validate_and_rewrite(&serde_json::to_vec(&theme).unwrap(), &[]).unwrap_err();
+        assert_eq!(error.code, Code::Manifest, "{field}");
+        // Reported as a flag, not as the length error of the display-name rule (round 2 review).
+        assert_eq!(error.detail, format!("{field}: flags are not allowed"));
+    }
+}
+
+/// A theme installed before the flag rule, rewritten on disk as the old rules let it be: the
+/// files still verify, and what verify, list and export hand out has no flag (round 2 review).
+#[test]
+fn installed_themes_lose_their_flags_when_loaded() {
+    // Escaped on purpose: regional indicators that name no country, and crossed flags.
+    const FLAG: &str = "\u{1F1E6}\u{1F1E6}";
+    let dir = temp_dir("installed_flags");
+    let clean: Value = serde_json::from_str(&default_theme_json("old_theme", "舊主題").unwrap()).unwrap();
+    let code = encode_share_code(&serde_json::to_vec(&clean).unwrap()).unwrap();
+    let id = serde_json::from_str::<Value>(&install_code(&code, &dir).unwrap()).unwrap()["id"].as_str().unwrap().to_string();
+    let theme_path = dir.join(&id).join("theme.json");
+    let unflagged: Value = serde_json::from_slice(&fs::read(&theme_path).unwrap()).unwrap();
+    assert_eq!(verify_installed(&dir, &id).unwrap().theme, unflagged, "a theme without flags comes back as stored");
+
+    let mut old = unflagged.clone();
+    old["layout"]["quickMarks"] = json!(["，", FLAG, "。", "\u{1F38C}"]);
+    old["meta"]["name"] = json!(format!("{FLAG}主題"));
+    old["meta"]["author"] = json!(format!("喵{FLAG}"));
+    old["keycap"]["overrides"] = json!({
+        "space": {"label": FLAG},
+        "return": {"label": FLAG, "fill": "#FFFFFF"},
+        "shift": {"label": "喵"},
+    });
+    let old_bytes = serde_json::to_vec(&old).unwrap();
+    fs::write(&theme_path, &old_bytes).unwrap();
+    let integrity_path = dir.join(&id).join("integrity.json");
+    let mut integrity: Value = serde_json::from_slice(&fs::read(&integrity_path).unwrap()).unwrap();
+    for file in integrity["files"].as_array_mut().unwrap() {
+        if file["n"] == "theme.json" {
+            file["len"] = json!(old_bytes.len());
+            file["sha256"] = json!(hex_encode(&sha256(&old_bytes)));
+        }
+    }
+    fs::write(&integrity_path, serde_json::to_vec(&integrity).unwrap()).unwrap();
+
+    let verified = verify_installed(&dir, &id).unwrap();
+    assert_eq!(verified.name, "自訂主題");
+    assert_eq!(verified.author, None);
+    let theme = &verified.theme;
+    assert_eq!(theme["layout"]["quickMarks"], json!(["，", "。"]));
+    assert_eq!(theme["meta"]["name"], "自訂主題");
+    assert!(theme["meta"].get("author").is_none());
+    assert_eq!(theme["keycap"]["overrides"], json!({"return": {"fill": "#FFFFFF"}, "shift": {"label": "喵"}}));
+    assert!(!contains_flag(&serde_json::to_string(theme).unwrap()));
+    assert_eq!(fs::read(&theme_path).unwrap(), old_bytes, "the stored file is not rewritten");
+    // What the cleanup returns is still a valid theme.
+    validate_and_rewrite(&serde_json::to_vec(theme).unwrap(), &[]).unwrap();
+
+    let summary: Value = serde_json::from_str(&verify_installed_json(&dir, &id).unwrap()).unwrap();
+    assert_eq!(summary["name"], "自訂主題");
+    assert!(summary.get("author").is_none());
+    assert!(!contains_flag(&summary.to_string()));
+    let listed: Value = serde_json::from_str(&list_installed_json(&dir).unwrap()).unwrap();
+    assert_eq!(listed["themes"][0]["name"], "自訂主題");
+    assert!(!contains_flag(&listed.to_string()));
+
+    // Export used to fail validation on the flagged quick marks; now it shares the cleaned theme.
+    let package = export_installed(&dir, &id).unwrap();
+    let unpacked = unpack_theme(&package).unwrap();
+    let shared: Value = serde_json::from_slice(&unpacked.files.iter().find(|(n, _)| n == "theme.json").unwrap().1).unwrap();
+    assert_eq!(shared["layout"]["quickMarks"], json!(["，", "。"]));
+    assert!(!contains_flag(&shared.to_string()));
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -267,6 +370,47 @@ fn local_store_install_verify_tamper_export_list_remove_and_cap() {
     let _ = fs::remove_dir_all(&dir2);
     let _ = fs::remove_dir_all(&stage);
     let _ = fs::remove_dir_all(&cap_dir);
+}
+
+/// What `import_slot` hands out is byte for byte what the install writes, so an app can tell its untouched copy from one
+/// the user saved over, and the import goes beside the latter.
+#[test]
+fn an_import_installs_beside_the_copy_the_user_edited() {
+    use meowpuut_skin::ugc_package::{import_slot, inspect_package_summary, read_ai_text, InstalledCopy};
+
+    let dir = temp_dir("slot");
+    let install = |theme_json: &str| {
+        let stage = temp_dir("slot-stage");
+        fs::write(stage.join("theme.json"), theme_json).unwrap();
+        install_dir(&stage, &dir).unwrap();
+        fs::remove_dir_all(stage).unwrap();
+    };
+    let on_disk = |id: &str| fs::read_to_string(dir.join(id).join("theme.json")).unwrap();
+    let code = encode_share_code(default_theme_json("sakura_milk", "櫻花奶茶").unwrap().as_bytes()).unwrap();
+    let import = read_ai_text(&code).unwrap();
+
+    let first = import_slot(&import, None, None, &[]).unwrap();
+    install(&first.theme_json);
+    assert_eq!(on_disk(&first.id), first.theme_json);
+    let installed = [InstalledCopy { id: &first.id, theme_json: &on_disk(&first.id), program: None }];
+    assert!(import_slot(&import, None, None, &installed).unwrap().reuse);
+
+    // Saved from the Studio under its own id, with another key opacity.
+    let mut edited: Value = serde_json::from_str(&first.theme_json).unwrap();
+    edited["keycap"]["opacity"] = json!(0.5);
+    install(&edited.to_string());
+    let edited = on_disk(&first.id);
+    let second = import_slot(&import, None, None, &[InstalledCopy { id: &first.id, theme_json: &edited, program: None }]).unwrap();
+    assert!(!second.reuse && second.id != first.id);
+    install(&second.theme_json);
+    assert_eq!((on_disk(&first.id), on_disk(&second.id)), (edited, second.theme_json));
+
+    // A package's theme, as it is inspected, goes to the slot its install would take.
+    let (package, _) = pack_theme(default_theme_json("sakura_milk", "櫻花奶茶").unwrap().as_bytes(), &[]).unwrap();
+    let inspected: Value = serde_json::from_str(&inspect_package_summary(&package).unwrap()).unwrap();
+    let theme = validate_and_rewrite(inspected["theme"].to_string().as_bytes(), &[]).unwrap();
+    assert_eq!(import_slot(&theme, None, None, &[]).unwrap().id, first.id);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -921,4 +1065,177 @@ type {
     let decoded_code = decode_share_code(&share_code).unwrap();
     let raw_json3 = &decoded_code.files.iter().find(|(n, _)| n == "theme.json").unwrap().1;
     assert_eq!(raw_json, raw_json3);
+}
+
+#[test]
+fn b03_b05_b07_shader_signature_es2_loops_precedence_and_contrast_pill() {
+    use meowpuut_skin::manifest::{contrast, parse_color};
+
+    let mut base: Value = serde_json::from_str(&default_theme_json("audit_core", "核心校驗").unwrap()).unwrap();
+    // B-07: Dreamcore-like bright dark accent (#818CF8, ~2.95:1 on white) must darken to >= 4.5:1.
+    base["palette"]["dark"]["accent"] = json!("#818CF8");
+    base["palette"]["dark"]["pill"] = json!(["#A5B4FC", "#93C5FD"]);
+    base["palette"]["dark"]["pillText"] = json!("#0F172A");
+
+    let valid_deck = "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {\n  float s = 0.0;\n  for (int i = 0; i < 4; i += 2) { s += sin(uv.x + float(i) + time); }\n  for (int j = 2; j > 0; j--) { s += cos(uv.y + float(j)); }\n  return float4(accent * clamp(s, 0.0, 1.0), 0.4);\n}";
+    let valid_custom = "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {\n  return float4(accent * 0.5, 0.5);\n}";
+    let valid_cap = "float4 meowCapShader(float2 keyUV, float2 deckUV, float time, float pressAge, float isUtil, float3 keyColor, float3 accent) {\n  return float4(mix(keyColor, accent, 0.25), 0.5);\n}";
+
+    base["surface"]["deckShader"] = json!({"code": valid_deck, "opacity": 0.6});
+    base["keycap"]["capShader"] = json!({"code": valid_cap, "opacity": 0.45});
+    base["assets"] = json!({"customShader": {"code": valid_custom, "opacity": 0.8}});
+
+    let rewritten = validate_and_rewrite(&serde_json::to_vec(&base).unwrap(), &[]).unwrap();
+    let norm: Value = serde_json::from_slice(&rewritten.files[0].1).unwrap();
+
+    // B-05: assets.customShader overrides surface.deckShader once in Core normalization.
+    assert!(norm["surface"].get("deckShader").is_none());
+    assert_eq!(norm["assets"]["customShader"]["code"], valid_custom);
+    // Re-validation must be idempotent.
+    let rewritten2 = validate_and_rewrite(&rewritten.files[0].1, &[]).unwrap();
+    assert_eq!(rewritten.files[0].1, rewritten2.files[0].1);
+
+    // B-07: contrastPill emitted for both modes and >= 4.5:1 against white.
+    for mode in ["light", "dark"] {
+        let cp = norm["palette"][mode]["contrastPill"].as_str().expect("contrastPill emitted");
+        let rgb = parse_color(cp).expect("valid #RRGGBB contrastPill");
+        assert!(contrast(rgb, [255, 255, 255]) >= 4.5, "{mode}.contrastPill {cp} below 4.5:1");
+    }
+    // Already-dark light pill[1] (#9F2D4E, > 6:1 on white) stays unchanged.
+    assert_eq!(norm["palette"]["light"]["contrastPill"], "#9F2D4E");
+    // Bright dark accent (#818CF8) had to be darkened.
+    assert_ne!(norm["palette"]["dark"]["contrastPill"], "#818CF8");
+
+    // B-03: reject wrong signature arity/type, static/inline, and non-ES2 for loops.
+    let bad_deck_shaders = [
+        // Wrong arity (7 instead of 8)
+        "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float3 accent) { return float4(accent, 0.5); }",
+        // Wrong param type (float3 instead of float2 for uv)
+        "float4 meowShader(float3 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { return float4(accent, 0.5); }",
+        // Forbidden `static`
+        "static float helper(float x) { return x; }\nfloat4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { return float4(accent, helper(0.5)); }",
+        // Forbidden `inline`
+        "inline float helper(float x) { return x; }\nfloat4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { return float4(accent, helper(0.5)); }",
+        // Non-constant loop bound
+        "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { int n = 3; for (int i = 0; i < n; ++i) {} return float4(accent, 0.5); }",
+        // Non-int loop counter
+        "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { for (float i = 0.0; i < 3.0; i += 1.0) {} return float4(accent, 0.5); }",
+        // Wrong loop direction (infinite)
+        "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) { for (int i = 0; i < 4; --i) {} return float4(accent, 0.5); }",
+    ];
+    for code in bad_deck_shaders {
+        let mut bad = base.clone();
+        bad.as_object_mut().unwrap().remove("assets");
+        bad["surface"]["deckShader"]["code"] = json!(code);
+        assert_eq!(
+            validate_and_rewrite(&serde_json::to_vec(&bad).unwrap(), &[]).unwrap_err().code,
+            Code::Manifest,
+            "must reject invalid deckShader: {code}"
+        );
+    }
+    // Wrong capShader arity (6 instead of 7)
+    let mut bad_cap = base.clone();
+    bad_cap.as_object_mut().unwrap().remove("assets");
+    bad_cap["keycap"]["capShader"]["code"] = json!(
+        "float4 meowCapShader(float2 keyUV, float2 deckUV, float time, float pressAge, float3 keyColor, float3 accent) { return float4(accent, 0.5); }"
+    );
+    assert_eq!(
+        validate_and_rewrite(&serde_json::to_vec(&bad_cap).unwrap(), &[]).unwrap_err().code,
+        Code::Manifest
+    );
+}
+
+#[test]
+fn b15_fullwidth_structural_folding_preserves_marks() {
+    use meowpuut_skin::ugc_package::decode_meow_script;
+
+    let script = "＠meow　6.0\nsurface　『\n  material：　glass　90％\n  glass：　capsule　balanced\n』\npalette　light　｛\n  deck：　＃F3EBEF　－＞　＃ECE2E8　＠　180deg\n  bar：　＃FBF6F7　ink　＃2B2226　／　＃6E5E65\n  pill：　＃B83B5E　－＞　＃9F2D4E　text　＃FFFFFF\n  keys：　＃FFFFFF　util　＃E5DCE0　text　＃231B1F　border　＃DDD0D6　accent　＃B83B5E\n｝\nlayout　『\n  marks：　，　。　？　！　、\n』\n";
+    let decoded = decode_meow_script(script).expect("full-width @meow 6.0 script must parse");
+    let norm: Value = serde_json::from_slice(&decoded.files[0].1).unwrap();
+    assert_eq!(norm["surface"]["materialStrength"], 0.9);
+    assert_eq!(norm["layout"]["quickMarks"], json!(["，", "。", "？", "！", "、"]));
+}
+
+#[test]
+fn b16_atomic_swap_orphan_restore_and_b17_streaming_hash() {
+    let themes_dir = temp_dir("b16_b17_store");
+    let stage1 = temp_dir("b16_b17_stage1");
+    let stage2 = temp_dir("b16_b17_stage2");
+
+    // B-17: 192 KiB fake TTF (> 3 x 64 KiB chunks) tests streaming SHA-256 across chunks.
+    let mut big_font = vec![0x42u8; 192 * 1024];
+    big_font[..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]);
+    let mut v1: Value = serde_json::from_str(&default_theme_json("stream_theme", "流式主題一").unwrap()).unwrap();
+    v1["assets"] = json!({"font": {"file": "cjk_font.ttf"}});
+    fs::write(stage1.join("theme.json"), serde_json::to_vec(&v1).unwrap()).unwrap();
+    fs::write(stage1.join("cjk_font.ttf"), &big_font).unwrap();
+    install_dir(&stage1, &themes_dir).unwrap();
+    let verified = verify_installed(&themes_dir, "stream_theme").unwrap();
+    assert_eq!(verified.name, "流式主題一");
+
+    // Flip 1 byte near the tail (> 128 KiB) and verify streaming hash catches it.
+    let font_path = themes_dir.join("stream_theme").join("cjk_font.ttf");
+    let mut tampered = fs::read(&font_path).unwrap();
+    let tail = tampered.len() - 7;
+    tampered[tail] ^= 0x01;
+    fs::write(&font_path, &tampered).unwrap();
+    assert_eq!(verify_installed(&themes_dir, "stream_theme").unwrap_err().code, Code::Tampered);
+    tampered[tail] ^= 0x01;
+    fs::write(&font_path, &tampered).unwrap();
+    assert!(verify_installed(&themes_dir, "stream_theme").is_ok());
+
+    // B-16: atomic swap replaces installed theme in place cleanly.
+    let mut v2: Value = serde_json::from_str(&default_theme_json("stream_theme", "流式主題二").unwrap()).unwrap();
+    v2["assets"] = json!({"font": {"file": "cjk_font.ttf"}});
+    fs::write(stage2.join("theme.json"), serde_json::to_vec(&v2).unwrap()).unwrap();
+    fs::write(stage2.join("cjk_font.ttf"), &big_font).unwrap();
+    install_dir(&stage2, &themes_dir).unwrap();
+    assert_eq!(verify_installed(&themes_dir, "stream_theme").unwrap().name, "流式主題二");
+
+    // B-16: orphaned `.old-<id>` when `<id>` is missing must be restored by clean_temporaries.
+    fs::rename(themes_dir.join("stream_theme"), themes_dir.join(".old-stream_theme")).unwrap();
+    assert!(!themes_dir.join("stream_theme").exists());
+    let other_code = encode_share_code(default_theme_json("trigger_clean", "觸發清理").unwrap().as_bytes()).unwrap();
+    install_code(&other_code, &themes_dir).unwrap();
+    assert_eq!(verify_installed(&themes_dir, "stream_theme").unwrap().name, "流式主題二");
+    assert!(!themes_dir.join(".old-stream_theme").exists());
+
+    let _ = fs::remove_dir_all(&themes_dir);
+    let _ = fs::remove_dir_all(&stage1);
+    let _ = fs::remove_dir_all(&stage2);
+}
+
+#[test]
+fn nine_key_and_grid_override_targets_validate_and_normalize() {
+    use meowpuut_skin::ugc_package::decode_meow_script;
+    use meowpuut_skin::ugc_schema::is_override_target;
+
+    for target in ["numberPad", "segment", "retype", "r0c0", "r3c2"] {
+        assert!(is_override_target(target), "expected valid override target {target}");
+    }
+    assert!(!is_override_target("spacebar"));
+    assert!(!is_override_target("r0c"));
+    assert!(!is_override_target("rc0"));
+
+    let mut val: Value = serde_json::from_str(&default_theme_json("nine_key_ov", "九宮格覆寫").unwrap()).unwrap();
+    val["keycap"]["overrides"] = json!({
+        "symbols": {"fill": "#111111"},
+        "numberPad": {"fill": "#222222", "text": "#FFFFFF"},
+        "1": {"fill": "#333333"},
+        "segment": {"fill": "#444444"},
+        "retype": {"fill": "#555555"},
+        "r0c1": {"fill": "#666666"}
+    });
+    let rw = validate_and_rewrite(&serde_json::to_vec(&val).unwrap(), &[]).expect("overrides validate");
+    let canonical: Value = serde_json::from_slice(&rw.files.iter().find(|(n, _)| n == "theme.json").unwrap().1).unwrap();
+    for target in ["symbols", "numberPad", "1", "segment", "retype", "r0c1"] {
+        assert!(canonical["keycap"]["overrides"].get(target).is_some(), "missing {target}");
+    }
+
+    let script = "@meow 6.0\nsurface {\n  material: glass 80%\n}\npalette light {\n  deck: #F3EBEF -> #ECE2E8 @ 180deg\n  bar: #FBF6F7 ink #2B2226 / #6E5E65\n  pill: #B83B5E -> #9F2D4E text #FFFFFF\n  keys: #FFFFFF util #E5DCE0 text #231B1F border #DDD0D6 accent #B83B5E\n}\nkeycap {\n  override numberPad { fill #222222 text #FFFFFF }\n  override segment { fill #444444 }\n  override retype { fill #555555 }\n}\n";
+    let decoded = decode_meow_script(script).expect("@meow 6.0 9-key overrides decode");
+    let norm: Value = serde_json::from_slice(&decoded.files[0].1).unwrap();
+    assert_eq!(norm["keycap"]["overrides"]["numberPad"]["fill"], "#222222");
+    assert_eq!(norm["keycap"]["overrides"]["segment"]["fill"], "#444444");
+    assert_eq!(norm["keycap"]["overrides"]["retype"]["fill"], "#555555");
 }

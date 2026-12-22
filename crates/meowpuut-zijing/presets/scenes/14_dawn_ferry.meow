@@ -1,0 +1,87 @@
+@meow 8.0 for deco.wallpaper
+
+cart {
+  needs: cats draw
+}
+
+let cSky0 = scheme(#F4D9C0, #1A2036)
+let cSky1 = scheme(#F8E9D2, #4A3A52)
+let cSun = scheme(#E4572E, #F2803F)
+let cFar = scheme(#C7B8B0, #3A3A50)
+let cHull = scheme(#3B4A55, #D8D4CC)
+let cSail = scheme(#F3EFE6, #E8DCC8)
+let cInk = scheme(#2B2A28, #E8E6E0)
+let cInkSoft = scheme(#7A716B, #9A8F98)
+let cDeck = scheme(#8C6B4F, #4A3A30)
+let cPaper = scheme(#F3EFE6, #20242C)
+let cRed = scheme(#C8452B, #E0603F)
+
+fn ferry(x: num, y: num, s: num) {
+  draw.rect(x - s * 0.1, y - s * 0.9, s * 0.2, s * 0.5, cInk)
+  draw.rect(x - s * 0.5, y - s * 0.5, s * 0.55, s * 0.18, cSail)
+  draw.rect(x - s * 0.4, y - s * 0.34, s * 0.45, s * 0.16, cSail)
+  for i in 0..5 {
+    draw.rect(x - s * 0.4 + i * s * 0.1, y - s * 0.46, s * 0.05, s * 0.06, cInk)
+  }
+  draw.poly([vec2(x - s * 0.75, y - s * 0.2), vec2(x + s * 0.8, y - s * 0.2), vec2(x + s * 0.6, y + s * 0.12), vec2(x - s * 0.6, y + s * 0.12)], cHull)
+  draw.rect(x - s * 0.75, y - s * 0.2, s * 1.55, s * 0.05, cRed)
+}
+
+fn pier(x1: num, y: num, h: num, u: num) {
+  draw.rect(0, y, x1, 5 * u, cDeck)
+  let n = x1 / (10 * u)
+  for i in 0..min(n, 48) {
+    draw.line(i * 10 * u, y, i * 10 * u, y + 5 * u, cInk, {width: 1})
+  }
+  for i in 0..4 {
+    draw.rect(x1 * i / 3 - (i == 3 ? 3 * u : 0), y + 5 * u, 3 * u, h, cInk)
+  }
+}
+
+fn mooring(x: num, y: num, s: num) {
+  draw.rrect(x - s * 0.12, y - s * 0.5, s * 0.24, s * 0.5, s * 0.06, cInk)
+  draw.rect(x - s * 0.22, y - s * 0.55, s * 0.44, s * 0.1, cInk)
+}
+
+view {
+  let sc = max(1, ceil(sqrt(box.w * box.h / 200000)))
+  let w = box.w / sc
+  let h = box.h / sc
+  let u = min(w / 640, h / 360)
+  let hy = h * 0.52
+  let sx = w * (box.w < 500 ? 0.62 : (box.w < 1800 ? 0.59 : 0.66))
+  let bx = w * (box.w < 500 ? 0.3 : (box.w < 1800 ? 0.4 : 0.55))
+  draw.push()
+  draw.scale(sc, sc)
+  draw.linearGrad(0, 0, w, hy + 4, cSky0, cSky1, {angle: 90deg})
+  draw.radialGrad(sx, hy, 0.4 * w, 0.4 * w, alpha(cSun, 0.35), alpha(cSun, 0))
+  draw.circle(sx, hy + 6 * u, 0.095 * w + 10 * u, cSun)
+  for r in 0..4 {
+    for c in 0..48 {
+      draw.circle((c + 0.5 + (r % 2) * 0.5) * w / 48, hy - 6 * u - r * 7 * u, 1.3 * u, alpha(cSun, 0.5 - r * 0.1))
+    }
+  }
+  draw.push()
+  draw.clip(0, hy, w, h - hy)
+  draw.field("dawn-ferry", 0, 0, w, h, {cell: 6, passes: 2, seed: 19, tone: 0.66})
+  draw.pop()
+  draw.rect(0, hy - 1, w, 2, cFar)
+  draw.push()
+  draw.ambient("drift", {amp: 14, speed: 0.25})
+  ferry(bx, hy + 14 * u, 70 * u)
+  draw.pop()
+  pier(w * (box.w < 500 ? 0.55 : 0.34), h * 0.82, h * 0.2, u)
+  mooring(w * (box.w < 500 ? 0.5 : 0.3), h * 0.82, 26 * u)
+  draw.cat("momo", "sit", w * 0.1, h * 0.82 + 1, 66 * u)
+  draw.cat("mimimo", "loaf", w * (box.w < 500 ? 0.4 : 0.22), h * 0.82 + 1, 52 * u, {flipX: true})
+  draw.push()
+  draw.ambient("drift", {amp: 16, speed: 0.55})
+  for i in 0..3 {
+    let b = w * 0.2 + i * 18 * u
+    let y = h * 0.2 + i * 7 * u
+    draw.line(b, y, b + 5 * u, y + 2.5 * u, cInk, {width: 1.2})
+    draw.line(b + 5 * u, y + 2.5 * u, b + 10 * u, y, cInk, {width: 1.2})
+  }
+  draw.pop()
+  draw.pop()
+}

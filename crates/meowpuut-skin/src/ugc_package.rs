@@ -10,7 +10,9 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use meowpuut_flags::contains_flag;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::codec::{b64url_decode, b64url_encode, canonical_json, hex_array, hex_encode, sha256};
 use crate::names::{is_name, ugc_file_name, FileKind};
@@ -188,7 +190,34 @@ pub fn encode_meow_script(theme_json: &[u8]) -> Result<String> {
 /// Parses, anonymizes, and validates a `@meow 2.1` declarative theme script.
 pub fn decode_meow_script(raw_text: &str) -> Result<RewrittenTheme> {
     let parsed_json = ugc_dsl::parse_meow_script_to_json(raw_text)?;
-    let (anon_json, _) = anonymize_for_sharing(&parsed_json)?;
+    validate_script_json(&parsed_json)
+}
+
+/// Result of validating a script whose host has already extracted its body.
+#[derive(Debug)]
+pub struct ScriptImport {
+    pub theme: Result<RewrittenTheme>,
+    pub trailing_line: Option<usize>,
+    pub rewrites: Vec<String>,
+    pub contrast_repaired: bool,
+}
+
+/// Validates a standalone legacy script through the product importer, and
+/// reports lenient changes that would otherwise be invisible to the caller.
+pub fn decode_meow_script_body(script: &str) -> ScriptImport {
+    let mut notices = ugc_dsl::ScriptNotices::default();
+    let theme = ugc_dsl::parse_script_body(script, Some(&mut notices))
+        .and_then(|parsed_json| validate_script_json(&parsed_json));
+    ScriptImport {
+        theme,
+        trailing_line: notices.trailing_line,
+        rewrites: notices.changes,
+        contrast_repaired: notices.contrast_repaired,
+    }
+}
+
+fn validate_script_json(parsed_json: &[u8]) -> Result<RewrittenTheme> {
+    let (anon_json, _) = anonymize_for_sharing(parsed_json)?;
     ugc_schema::validate_and_rewrite(&anon_json, &[])
 }
 
@@ -279,7 +308,7 @@ fn storage(e: std::io::Error) -> Error {
 
 fn random_suffix() -> Result<String> {
     let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|_| Error::from(Code::Random))?;
+    crate::fill_random(&mut bytes)?;
     Ok(hex_encode(&bytes))
 }
 
@@ -303,10 +332,118 @@ fn read_capped(path: &Path, cap: usize) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+/// Streams a regular file's SHA-256 digest in caller-provided chunks (B-17) so large
+/// assets (e.g. 32 MiB CJK fonts) never allocate a whole-file `Vec<u8>` during `verify_dir`.
+fn hash_file_capped(path: &Path, expected_len: usize, buf: &mut [u8]) -> Result<[u8; 32]> {
+    let meta = fs::symlink_metadata(path).map_err(|_| Error::new(Code::Tampered, format!("missing {}", path.display())))?;
+    if !meta.file_type().is_file() {
+        return fail(Code::Tampered, format!("not a regular file: {}", path.display()));
+    }
+    if meta.len() != expected_len as u64 {
+        return fail(Code::Tampered, format!("length mismatch: {}", path.display()));
+    }
+    let mut file = File::open(path).map_err(storage)?;
+    let mut hasher = Sha256::new();
+    let mut total = 0usize;
+    loop {
+        let n = file.read(buf).map_err(storage)?;
+        if n == 0 {
+            break;
+        }
+        total = total.saturating_add(n);
+        if total > expected_len {
+            return fail(Code::Tampered, format!("too long: {}", path.display()));
+        }
+        hasher.update(&buf[..n]);
+    }
+    if total != expected_len {
+        return fail(Code::Tampered, format!("length mismatch: {}", path.display()));
+    }
+    Ok(hasher.finalize().into())
+}
+
 fn write_synced(path: &Path, data: &[u8]) -> Result<()> {
     let mut file = File::create(path).map_err(storage)?;
     file.write_all(data).map_err(storage)?;
     file.sync_all().map_err(storage)
+}
+
+/// Atomically exchanges two existing directory paths in place (B-16).
+/// Returns `Ok(true)` if swapped atomically, `Ok(false)` if the OS/filesystem lacks
+/// atomic exchange support and the caller must use the two-step fallback.
+#[cfg(target_vendor = "apple")]
+#[allow(unsafe_code)]
+fn atomic_swap_dirs(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::ffi::{c_char, c_int, c_uint, CString};
+    use std::os::unix::ffi::OsStrExt;
+    const RENAME_SWAP: c_uint = 0x0000_0002;
+    extern "C" {
+        fn renamex_np(from: *const c_char, to: *const c_char, flags: c_uint) -> c_int;
+    }
+    let ca = CString::new(a.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))?;
+    let cb = CString::new(b.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))?;
+    // SAFETY: `ca` and `cb` are NUL-terminated C strings alive for the duration of the syscall.
+    let rc = unsafe { renamex_np(ca.as_ptr(), cb.as_ptr(), RENAME_SWAP) };
+    if rc == 0 {
+        return Ok(true);
+    }
+    let err = std::io::Error::last_os_error();
+    if matches!(err.raw_os_error(), Some(45 | 22 | 18)) {
+        return Ok(false);
+    }
+    Err(err)
+}
+
+#[cfg(all(
+    any(target_os = "linux", target_os = "android"),
+    any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "x86_64", target_arch = "arm", target_arch = "x86")
+))]
+#[allow(unsafe_code)]
+fn atomic_swap_dirs(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::ffi::{c_char, c_int, c_long, c_uint, CString};
+    use std::os::unix::ffi::OsStrExt;
+    const AT_FDCWD: c_int = -100;
+    const RENAME_EXCHANGE: c_uint = 2;
+    #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
+    const SYS_RENAMEAT2: c_long = 276;
+    #[cfg(target_arch = "x86_64")]
+    const SYS_RENAMEAT2: c_long = 316;
+    #[cfg(target_arch = "arm")]
+    const SYS_RENAMEAT2: c_long = 382;
+    #[cfg(target_arch = "x86")]
+    const SYS_RENAMEAT2: c_long = 353;
+    extern "C" {
+        fn syscall(num: c_long, ...) -> c_long;
+    }
+    let ca = CString::new(a.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))?;
+    let cb = CString::new(b.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "path contains NUL"))?;
+    // SAFETY: `ca` and `cb` are NUL-terminated C strings alive for the duration of the syscall.
+    let rc = unsafe {
+        syscall(SYS_RENAMEAT2, AT_FDCWD, ca.as_ptr(), AT_FDCWD, cb.as_ptr(), RENAME_EXCHANGE)
+    };
+    if rc == 0 {
+        return Ok(true);
+    }
+    let err = std::io::Error::last_os_error();
+    if matches!(err.raw_os_error(), Some(38 | 22 | 95 | 18)) {
+        return Ok(false);
+    }
+    Err(err)
+}
+
+#[cfg(not(any(
+    target_vendor = "apple",
+    all(
+        any(target_os = "linux", target_os = "android"),
+        any(target_arch = "aarch64", target_arch = "riscv64", target_arch = "x86_64", target_arch = "arm", target_arch = "x86")
+    )
+)))]
+fn atomic_swap_dirs(_a: &Path, _b: &Path) -> std::io::Result<bool> {
+    Ok(false)
 }
 
 fn clean_temporaries(themes_dir: &Path) {
@@ -314,8 +451,20 @@ fn clean_temporaries(themes_dir: &Path) {
         for entry in listing.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with(TEMP_PREFIX) || name.starts_with(OLD_PREFIX) {
+            if name.starts_with(TEMP_PREFIX) {
                 let _ = fs::remove_dir_all(entry.path());
+            } else if let Some(rest) = name.strip_prefix(OLD_PREFIX) {
+                // Restore an orphaned `.old-<id>` theme if `<id>` is missing and intact (B-16).
+                let id = rest.split('.').next().unwrap_or("");
+                let target = themes_dir.join(id);
+                if is_name(id)
+                    && fs::symlink_metadata(&target).is_err()
+                    && verify_dir(&entry.path(), id).is_ok()
+                {
+                    let _ = fs::rename(entry.path(), &target);
+                } else {
+                    let _ = fs::remove_dir_all(entry.path());
+                }
             }
         }
     }
@@ -415,23 +564,33 @@ pub fn verify_dir(dir: &Path, id: &str) -> Result<InstalledTheme> {
     }
 
     let mut theme_bytes = Vec::new();
+    let mut hash_buf: Option<Vec<u8>> = None;
     for f in &expected_files {
-        let data = read_capped(&dir.join(&f.name), f.len)?;
-        if data.len() != f.len || sha256(&data) != f.sha256 {
-            return fail(Code::Tampered, f.name.clone());
-        }
+        let path = dir.join(&f.name);
         if f.name == "theme.json" {
+            let data = read_capped(&path, f.len)?;
+            if data.len() != f.len || sha256(&data) != f.sha256 {
+                return fail(Code::Tampered, f.name.clone());
+            }
             theme_bytes = data;
+        } else {
+            let buf = hash_buf.get_or_insert_with(|| vec![0u8; 64 * 1024]);
+            let digest = hash_file_capped(&path, f.len, buf)?;
+            if digest != f.sha256 {
+                return fail(Code::Tampered, f.name.clone());
+            }
         }
     }
     if theme_bytes.is_empty() {
         return fail(Code::Tampered, "missing theme.json");
     }
-    let theme: Value = serde_json::from_slice(&theme_bytes).map_err(|_| Error::new(Code::Tampered, "theme.json"))?;
+    let mut theme: Value = serde_json::from_slice(&theme_bytes).map_err(|_| Error::new(Code::Tampered, "theme.json"))?;
     let meta = theme.get("meta").and_then(Value::as_object).ok_or_else(|| Error::new(Code::Tampered, "meta"))?;
     if meta.get("id").and_then(Value::as_str) != Some(id) {
         return fail(Code::Tampered, "theme id mismatch");
     }
+    drop_flags(&mut theme);
+    let meta = &theme["meta"];
     let name = meta.get("name").and_then(Value::as_str).unwrap_or(id).to_string();
     let author = meta.get("author").and_then(Value::as_str).map(ToString::to_string);
     let has_binary_assets = expected_files.iter().any(|f| f.name != "theme.json");
@@ -444,6 +603,47 @@ pub fn verify_dir(dir: &Path, id: &str) -> Result<InstalledTheme> {
         files: expected_files,
         theme,
     })
+}
+
+/// The name an installed theme shows when its own name holds a flag (the neutral name sharing uses).
+const FLAGGED_NAME: &str = "自訂主題";
+
+/// Themes installed before the flag rule ([`meowpuut_flags`]) can hold a flag in what the
+/// keyboard and the theme list show. The theme [`verify_dir`] returns drops it, the same way the
+/// lenient import drops a mark it refuses: a quick mark or key label holding a flag goes, a flagged
+/// `meta.name` becomes [`FLAGGED_NAME`] and a flagged `meta.author` goes (it is optional). The
+/// files and their hashes stay as installed.
+fn drop_flags(theme: &mut Value) {
+    if let Some(marks) = theme.pointer_mut("/layout/quickMarks").and_then(Value::as_array_mut) {
+        marks.retain(|mark| !mark.as_str().is_some_and(contains_flag));
+    }
+    if let Some(keycap) = theme.get_mut("keycap").and_then(Value::as_object_mut) {
+        let mut emptied = false;
+        if let Some(overrides) = keycap.get_mut("overrides").and_then(Value::as_object_mut) {
+            // An override must set something (ugc_schema), so one left empty goes with its label.
+            let before = overrides.len();
+            overrides.retain(|_, entry| {
+                let Some(entry) = entry.as_object_mut() else { return true };
+                if !entry.get("label").and_then(Value::as_str).is_some_and(contains_flag) {
+                    return true;
+                }
+                entry.remove("label");
+                !entry.is_empty()
+            });
+            emptied = before > 0 && overrides.is_empty();
+        }
+        if emptied {
+            keycap.remove("overrides");
+        }
+    }
+    if let Some(meta) = theme.get_mut("meta").and_then(Value::as_object_mut) {
+        if meta.get("name").and_then(Value::as_str).is_some_and(contains_flag) {
+            meta.insert("name".into(), json!(FLAGGED_NAME));
+        }
+        if meta.get("author").and_then(Value::as_str).is_some_and(contains_flag) {
+            meta.remove("author");
+        }
+    }
 }
 
 /// Verifies an installed UGC theme by ID inside `themes_dir`.
@@ -489,10 +689,20 @@ pub fn install_rewritten_capped(
         }
 
         if fs::symlink_metadata(&final_dir).is_ok() {
-            let old = themes_dir.join(format!("{OLD_PREFIX}{}", random_suffix()?));
-            fs::rename(&final_dir, &old).map_err(storage)?;
-            fs::rename(&temp, &final_dir).map_err(storage)?;
-            let _ = fs::remove_dir_all(&old);
+            if atomic_swap_dirs(&temp, &final_dir).map_err(storage)? {
+                let _ = fs::remove_dir_all(&temp);
+            } else {
+                let old = themes_dir.join(format!("{OLD_PREFIX}{}", rewritten.id));
+                if fs::symlink_metadata(&old).is_ok() {
+                    let _ = fs::remove_dir_all(&old);
+                }
+                fs::rename(&final_dir, &old).map_err(storage)?;
+                if let Err(e) = fs::rename(&temp, &final_dir) {
+                    let _ = fs::rename(&old, &final_dir);
+                    return Err(storage(e));
+                }
+                let _ = fs::remove_dir_all(&old);
+            }
         } else {
             fs::rename(&temp, &final_dir).map_err(storage)?;
         }
@@ -602,12 +812,89 @@ fn anonymize_for_sharing(theme_json: &[u8]) -> Result<(Vec<u8>, bool)> {
         meta.insert("id".into(), json!("shared_placeholder"));
         meta.insert("name".into(), json!("自訂主題"));
     }
-    let fp = hex_encode(&sha256(&canonical_json(&theme)));
+    let (id, name) = neutral_meta(&canonical_json(&theme));
     if let Some(meta) = theme.get_mut("meta").and_then(Value::as_object_mut) {
-        meta.insert("id".into(), json!(format!("shared_{}", &fp[..8])));
-        meta.insert("name".into(), json!(format!("自訂主題 #{}", fp[..4].to_ascii_uppercase())));
+        meta.insert("id".into(), json!(id));
+        meta.insert("name".into(), json!(name));
     }
     Ok((canonical_json(&theme), had_media))
+}
+
+/// The id and the name of an imported theme nobody named, from the hash of what it is made from.
+fn neutral_meta(of: &[u8]) -> (String, String) {
+    let hex = hex_encode(&sha256(of));
+    (format!("shared_{}", &hex[..8]), neutral_name(&hex[..4]))
+}
+
+fn neutral_name(hash4: &str) -> String {
+    format!("自訂主題 #{}", hash4.to_ascii_uppercase())
+}
+
+/// The canonical `theme.json` of a validated theme.
+fn theme_json_of(theme: &RewrittenTheme) -> Result<&[u8]> {
+    theme.files.iter().find(|(n, _)| n == "theme.json").map(|(_, d)| d.as_slice()).ok_or_else(|| Error::from(Code::Internal))
+}
+
+/// An installed theme as [`import_slot`] compares an import with it.
+#[derive(Debug, Clone, Copy)]
+pub struct InstalledCopy<'a> {
+    pub id: &'a str,
+    /// Its `theme.json`, as it is in its folder.
+    pub theme_json: &'a str,
+    /// The `@meow` program the host keeps beside it (its source, or its key rules).
+    pub program: Option<&'a str>,
+}
+
+/// Where an import goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportSlot {
+    pub id: String,
+    pub name: String,
+    /// The `theme.json` the install writes, carrying `id` and `name`.
+    pub theme_json: String,
+    /// The theme `id` is installed and is exactly what this import would write: there is nothing to install.
+    pub reuse: bool,
+}
+
+/// Where `import` is installed so that it never replaces a theme that is not exactly itself. Its own id is a hash of the
+/// design, so a copy the user has since renamed or edited (or given key rules, which no hash covers) still holds it: the
+/// import then takes the next free id derived from the same design. `name` is the name a theme the app ships goes by;
+/// `program` is what the host will keep beside the theme.
+pub fn import_slot(import: &RewrittenTheme, name: Option<&str>, program: Option<&str>, installed: &[InstalledCopy<'_>]) -> Result<ImportSlot> {
+    let own = theme_json_of(import)?;
+    let mut theme: Value = serde_json::from_slice(own).map_err(|_| Error::from(Code::Internal))?;
+    if let Some(name) = name {
+        theme["meta"]["name"] = json!(name);
+        // The name goes through the install's own rules.
+        ugc_schema::validate_and_rewrite(&canonical_json(&theme), &[])?;
+    }
+    // A theme nobody named is told apart from its copies by the hash in its name.
+    let hash4 = import.id.strip_prefix("shared_").and_then(|h| h.get(..4));
+    let unnamed = name.is_none() && hash4.is_some_and(|h| import.name == neutral_name(h));
+    let mut free = None;
+    for n in 0..=installed.len() {
+        if n > 0 {
+            let (id, neutral) = neutral_meta(&[own, b" copy ", n.to_string().as_bytes()].concat());
+            theme["meta"]["id"] = json!(id);
+            if unnamed {
+                theme["meta"]["name"] = json!(neutral);
+            }
+        }
+        let meta = |key: &str| theme["meta"][key].as_str().unwrap_or_default().to_string();
+        let slot = ImportSlot {
+            id: meta("id"),
+            name: meta("name"),
+            theme_json: String::from_utf8(canonical_json(&theme)).map_err(|_| Error::from(Code::Internal))?,
+            reuse: false,
+        };
+        match installed.iter().find(|i| i.id == slot.id) {
+            Some(i) if i.theme_json == slot.theme_json && i.program == program => return Ok(ImportSlot { reuse: true, ..slot }),
+            Some(_) => {}
+            // Not taken at once: a later id can hold the untouched copy.
+            None => free = free.or(Some(slot)),
+        }
+    }
+    free.ok_or_else(|| Error::from(Code::Internal))
 }
 
 /// Validates and installs a shared `.mptheme` package in strict zero-text, zero-media mode:
@@ -666,23 +953,31 @@ pub fn install_package_strip_background_capped(package: &[u8], themes_dir: &Path
     Ok(summary)
 }
 
+/// Extracts and validates (including safety filters) an external-AI-generated theme in any
+/// supported text format: `@meow 2.1` declarative script, `MPT2-...` share code, or Schema v2.1
+/// JSON (tolerating Markdown ``` fences and brief surrounding text).
+pub fn read_ai_text(raw_text: &str) -> Result<RewrittenTheme> {
+    if raw_text.len() > limits::MANIFEST {
+        return fail(Code::TooLarge, "AI theme text");
+    }
+    if ugc_dsl::looks_like_meow_script(raw_text) {
+        decode_meow_script(raw_text)
+    } else if raw_text.contains(SHARE_CODE_PREFIX) {
+        decode_share_code(raw_text)
+    } else {
+        let json_slice = extract_json_from_ai_text(raw_text)?;
+        let mut parsed: Value = serde_json::from_str(json_slice).map_err(|e| Error::new(Code::Malformed, format!("AI JSON: {e}")))?;
+        crate::ugc_normalize::reject_signed_skin_manifest(&parsed)?;
+        crate::ugc_normalize::normalize_lenient_theme(&mut parsed);
+        ugc_schema::validate_and_rewrite(&canonical_json(&parsed), &[])
+    }
+}
+
 /// Extracts, validates (including safety filters), and installs an external-AI-generated
 /// theme in any supported text format: `@meow 2.1` declarative script, `MPT2-...` share code,
 /// or Schema v2.1 JSON (tolerating Markdown ``` fences and brief surrounding text).
 pub fn import_ai_text_capped(raw_text: &str, themes_dir: &Path, result_cap: usize) -> Result<String> {
-    if raw_text.len() > limits::MANIFEST {
-        return fail(Code::TooLarge, "AI theme text");
-    }
-    let rewritten = if ugc_dsl::looks_like_meow_script(raw_text) {
-        decode_meow_script(raw_text)?
-    } else if raw_text.contains(SHARE_CODE_PREFIX) {
-        decode_share_code(raw_text)?
-    } else {
-        let json_slice = extract_json_from_ai_text(raw_text)?;
-        let mut parsed: Value = serde_json::from_str(json_slice).map_err(|e| Error::new(Code::Malformed, format!("AI JSON: {e}")))?;
-        crate::ugc_normalize::normalize_lenient_theme(&mut parsed);
-        ugc_schema::validate_and_rewrite(&canonical_json(&parsed), &[])?
-    };
+    let rewritten = read_ai_text(raw_text)?;
     let (_, summary) = install_rewritten_capped(&rewritten, themes_dir, result_cap)?;
     Ok(summary)
 }
@@ -769,16 +1064,9 @@ pub fn install_dir(stage_dir: &Path, themes_dir: &Path) -> Result<String> {
 /// All personal photos and audio remain strictly local-only and are stripped before export.
 pub fn export_installed(themes_dir: &Path, id: &str) -> Result<Vec<u8>> {
     let installed = verify_installed(themes_dir, id)?;
-    let theme_file = installed
-        .files
-        .iter()
-        .find(|f| f.name == "theme.json")
-        .ok_or_else(|| Error::new(Code::Tampered, "missing theme.json"))?;
-    let data = read_capped(&installed.dir.join(&theme_file.name), theme_file.len)?;
-    if sha256(&data) != theme_file.sha256 {
-        return fail(Code::Tampered, theme_file.name.clone());
-    }
-    let (pure_code_json, _) = anonymize_for_sharing(&data)?;
+    // The verified theme, not the file again: a theme installed before the flag rule exports
+    // without its flags (verify_dir dropped them) instead of failing validation in pack_theme.
+    let (pure_code_json, _) = anonymize_for_sharing(&canonical_json(&installed.theme))?;
     let (package, _) = pack_theme(&pure_code_json, &[])?;
     Ok(package)
 }

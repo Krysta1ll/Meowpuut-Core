@@ -1,0 +1,1181 @@
+@meow 8.0 for keyboard.canvas
+
+// 紙箱跳跳：米米莫 glides between parcels while 莫莫 runs along on the grass.
+// One art pixel is 2 units everywhere: the world is a shader, the cats and
+// parcels are sprites, the figures are drawn from the same squares.
+
+cart {
+  needs: draw haptic kit pads rand save sfx time touch
+  rate: 60
+  poster: 0
+  pads: one
+}
+
+// b: the parcels of the lower pile from the ground up, -1 = none. top: where the pile ends.
+struct Pile { x: num, top: num, a: num, b: num, c: num, id: num, passed: bool }
+struct Puff { x: num, y: num, vx: num, vy: num, age: num, life: num }
+
+let CAT_X = 92
+let REACH = vec2(15, 10)   // half the box that can bump; the cat looks bigger than this
+let GRAVITY = 640
+let HOP = -208
+let GAP = 80
+let SPACING = 166
+let SPEED0 = 100
+let SPEED_MAX = 146
+let PILE_W = 48
+let GRASS = 22             // the ground's share of the height
+let STAGE = 12             // parcels from one time of day to the next
+
+// Heights of the five parcels, in units.
+let TALL = [40, 34, 44, 40, 24]
+
+let INK = #2B2030
+let CREAM = #FAEFD6
+let RED = #E2573A
+let GOLD = #F3B34B
+
+let WHIFF = {wave: "noise", freq: 900, to: 420, attack: 0.002, decay: 0.032, sustain: 0.0, hold: 0.0, release: 0.014, gain: 0.42, cutoff: 1400}
+let CHIRP = {wave: "sine", freq: 310, to: 590, attack: 0.003, decay: 0.055, sustain: 0.0, hold: 0.0, release: 0.02, gain: 0.48, cutoff: 2600}
+let THUD = {wave: "triangle", freq: 135, to: 52, attack: 0.002, decay: 0.09, sustain: 0.0, hold: 0.0, release: 0.04, gain: 0.78, cutoff: 420}
+let CRUNCH = {wave: "sine", freq: 180, to: 90, attack: 0.002, decay: 0.05, sustain: 0.0, hold: 0.0, release: 0.02, gain: 0.5, cutoff: 4000, noise: 0.9, noiseBand: vec2(1200, 0.7), noiseDecay: 0.05}
+let RUSTLE = {wave: "noise", freq: 2100, to: 1500, attack: 0.015, decay: 0.075, sustain: 0.04, hold: 0.02, release: 0.04, gain: 0.28, cutoff: 2800}
+let CHEER = [{at: 0, kind: "tap", strength: 0.5, sharp: 0.6, dur: 0}, {at: 0.09, kind: "tap", strength: 0.7, sharp: 0.8, dur: 0}]
+
+// Figures, five squares wide and seven high, a row per number.
+let DIGITS = [
+  14, 17, 17, 17, 17, 17, 14,
+  4, 12, 4, 4, 4, 4, 14,
+  14, 17, 1, 6, 8, 16, 31,
+  30, 1, 1, 14, 1, 1, 30,
+  2, 6, 10, 18, 31, 2, 2,
+  31, 16, 30, 1, 1, 17, 14,
+  6, 8, 16, 30, 17, 17, 14,
+  31, 1, 2, 4, 4, 8, 8,
+  14, 17, 17, 14, 17, 17, 14,
+  14, 17, 17, 15, 1, 2, 12
+]
+let CROWN = [17, 21, 31, 31, 0, 0, 0]
+
+save {
+  best: num = 0
+}
+
+state {
+  phase: "ready" | "playing" | "resting" = "ready"
+  y: num = 80
+  vy: num = 0
+  score: num = 0
+  speed: num = 100
+  spawnIn: num = 60
+  spawned: num = 0
+  run: num = 0
+  since: num = 1
+  rest: num = 0
+  glee: num = 0
+  cheer: num = 0
+  plus: num = 0
+  plusY: num = 0
+  shake: num = 0
+  best: bool = false
+  scroll: num = 0
+  day: num = 0
+  piles: list<Pile, 8>
+  puffs: list<Puff, 24>
+}
+
+// ---- The world ----------------------------------------------------------------
+
+fn bayer2(p: vec2) -> num { return fract(p.x * 0.5 + p.y * p.y * 0.75) }
+fn bayer(c: vec2) -> num {
+  let p = mod(c, 4)
+  return bayer2(floor(p * 0.5)) * 0.25 + bayer2(mod(p, 2)) + 0.03
+}
+
+// The skyline: peaks and dips joined by straight lines.
+fn peak(i: num, s: num) -> num { return hash(i + s) * 0.55 + mod(i, 2) * 0.45 }
+fn ridge(x: num, wide: num, s: num) -> num {
+  let i = floor(x / wide)
+  return mix(peak(i, s), peak(i + 1, s), fract(x / wide))
+}
+
+// data = width, height, how far the world has gone by, time of day (0 noon, 1 dusk, 2 night, 3 dawn)
+// tint = weather (0 clear, 1 petals, 2 rain, 3 snow) / 4, how much of it, 1 = the far world stands still
+fn world(uv: vec2, data: vec4, tint: vec4, time: num) -> vec4 {
+  let pos = uv * vec2(data.x, data.y)
+  let c = floor(pos * 0.5)
+  let b = bayer(c)
+  let far = data.z * (1 - tint.z)
+  let grass = floor((data.y - 22) * 0.5)
+  let shore = grass - 13
+  let day = data.w
+  let night = smoothstep(1.15, 1.8, day) * (1 - smoothstep(2.3, 2.9, day))
+  let warm = max(1 - abs(day - 1.05) * 1.5, 0) + max(1 - abs(day - 3) * 1.5, 0)
+
+  // The sky, in five flat tones with a screen of dots between them.
+  let top = mix(mix(vec3(0.56, 0.74, 0.84), vec3(0.66, 0.47, 0.6), warm), vec3(0.07, 0.08, 0.15), night)
+  let low = mix(mix(vec3(0.95, 0.93, 0.86), vec3(0.98, 0.75, 0.5), warm), vec3(0.19, 0.25, 0.4), night)
+  var sky = mix(top, low, clamp(floor(c.y / shore * 5 + b) / 5, 0, 1))
+
+  // Sun by day, moon by night; both go down behind the mountains.
+  let high = cos(day * 1.5708)
+  let lamp = vec2(floor(data.x * 0.34), floor(shore * (1 - 0.74 * abs(high)) + 6))
+  let off = length(c + 0.5 - lamp)
+  let glow = high > 0 ? mix(vec3(0.98, 0.72, 0.35), vec3(0.886, 0.341, 0.227), max(warm, 0.35)) : vec3(0.98, 0.94, 0.84)
+  let star = hash(c.x * 1.7 + c.y * 211.3)
+  if star > 0.9945 && fract(star * 977 + time * 0.22) > 0.18 { sky = mix(sky, vec3(0.98, 0.94, 0.84), night * (0.45 + 0.55 * b)) }
+  if off < 19 && b < (19 - off) * 0.055 { sky = mix(sky, glow, 0.42) }
+  if off < 9.5 { sky = glow }
+  if high < 0 && min(length(c - lamp + vec2(3, 2)), length(c - lamp - vec2(3, 3)) + 0.6) < 2.2 { sky = glow * 0.87 }
+
+  // Clouds on their own slow layer.
+  let q = floor((pos + vec2(far * 0.06 + time * 2.4 * (1 - tint.z), 0)) * 0.5)
+  let puff = noise2(q * vec2(0.05, 0.15) + 3) * 0.7 + noise2(q * vec2(0.16, 0.36)) * 0.3 - abs(c.y / shore - 0.3) * 0.55
+  if puff + (b - 0.5) * 0.07 > 0.5 { sky = mix(sky, mix(vec3(1, 0.99, 0.96), low * 1.25 + 0.05, max(warm, night)), puff > 0.56 ? 0.95 : 0.6) }
+
+  // Snowy mountains.
+  let m = floor((pos.x + far * 0.11) * 0.5)
+  let rise = ridge(m, 23, 5)
+  let crest = shore - 3 - floor(rise * 36 + hash(floor(m / 2)) * 2)
+  let lit = ridge(m + 1, 23, 5) > rise ? 1 : 0
+  let rock = mix(mix(vec3(0.36, 0.53, 0.68), vec3(0.5, 0.38, 0.52), warm * 0.8), vec3(0.13, 0.19, 0.32), night)
+  if c.y >= crest {
+    let deep = (c.y - crest) / 34
+    sky = mix(rock * (0.78 + 0.22 * max(lit, deep)), low, b < deep * 0.9 ? 0.42 : 0)
+    if c.y - crest < (rise - 0.5) * 22 + hash(m * 3.1) * 4 - 1 { sky = mix(lit > 0 ? vec3(0.99, 0.98, 0.95) : vec3(0.76, 0.84, 0.92), rock, night * 0.35) }
+  }
+
+  // The lake, with the light lying on it in short strokes.
+  if c.y >= shore {
+    let way = (c.y - shore) / 13
+    sky = mix(mix(top, rock, 0.45), low, floor((1 - way) * 3 + b) / 5)
+    let stroke = hash(floor(c.x / 5 + c.y * 0.37) * 3.3 + c.y * 17 + floor(time * 1.6 + hash(c.y) * 4))
+    if stroke > (abs(c.x - lamp.x) < 3 + way * 7 ? 0.5 : 0.94) { sky = mix(sky, glow, 0.7) }
+  }
+
+  // Wooded hills on the near shore.
+  let h = floor((pos.x + far * 0.36) * 0.5)
+  let tree = floor(h / 5)
+  let crown = 2.6 - abs(h - tree * 5 - 2)
+  let hill = grass - 2 - floor(5.5 + 4.5 * sin(h * 0.047) + 2 * sin(h * 0.113 + 2))
+  let wood = mix(mix(vec3(0.45, 0.62, 0.42), vec3(0.52, 0.42, 0.35), warm * 0.8), vec3(0.09, 0.16, 0.2), night)
+  let tip = hill - (hash(tree * 5.3) > 0.45 ? floor(crown * (1.4 + hash(tree * 2.9) * 1.6)) : 0)
+  if c.y >= tip { sky = mix(wood, low, c.y < hill ? 0.02 : b < 0.62 - (c.y - hill) * 0.05 ? 0.2 : 0.06) * (c.y < hill && crown < 1 ? 0.9 : 1) }
+
+  // The grass goes by at the speed of the parcels.
+  let g = floor((pos.x + data.z) * 0.5)
+  let blade = hash(g * 1.31)
+  let green = mix(mix(vec3(0.5, 0.65, 0.35), vec3(0.62, 0.52, 0.32), warm * 0.6), vec3(0.17, 0.28, 0.26), night)
+  let depth = c.y - grass + floor(blade * 3)
+  if depth >= 0 && c.y >= grass - 2 {
+    sky = green * (c.y < grass ? 1.12 : 1)
+    if c.y > grass + 2 + floor(hash(g * 0.71) * 2) { sky = mix(vec3(0.79, 0.6, 0.4), vec3(0.2, 0.17, 0.22), night) * (b < 0.25 ? 0.93 : 1) }
+    if c.y > grass + 4 && hash(floor(g / 3) * 7.7 + c.y * 3.1) > 0.93 { sky *= 0.84 }
+    if c.y == grass + 1 && hash(g * 3.7) > 0.9 { sky = hash(g * 9.1) > 0.5 ? vec3(0.98, 0.94, 0.84) : vec3(0.886, 0.341, 0.227) }
+  }
+
+  // Weather: one drop in some of the columns, falling aslant.
+  let kind = round(tint.x * 4)
+  if kind > 0 {
+    let slow = kind == 2 ? 90 : 13
+    let lane = floor(c.x + (data.z * 0.5 + c.y * (kind == 2 ? 0.35 : 0.5)) + (kind == 2 ? 0 : 2 * sin(c.y * 0.16 + time)))
+    let seed = hash(lane * 0.73)
+    let drop = mod(c.y - floor(time * slow * (0.7 + 0.6 * seed)) - floor(seed * 613), 46)
+    if seed < tint.y * (kind == 2 ? 0.5 : 0.75) && drop < (kind == 2 ? 4 : 1) {
+      sky = mix(sky, kind == 1 ? vec3(0.96, 0.66, 0.68) : vec3(0.97, 0.98, 1), kind == 2 ? 0.45 : 0.95)
+    }
+  }
+  return vec4(sky, 1)
+}
+
+// ---- Parcels ------------------------------------------------------------------
+
+fn ground() -> num { return floor((box.h - GRASS) / 2) * 2 }
+
+fn pick(id: num, i: num) -> num { return min(floor(hash(id * 7.3 + i * 2.1 + state.run * 11.3) * 5.4), 4) }
+
+fn spawn() {
+  let id = state.spawned
+  let room = ground() - GAP - 14
+  let goal = hash(id * 3.7 + state.run * 5.9) * room
+  var p = {x: box.w + 8, top: ground(), a: -1, b: -1, c: -1, id: id, passed: false}
+  for i in 0..3 {
+    var k = pick(id, i)
+    let high = ground() - p.top
+    if high + TALL[k] > room { k = 4 }
+    if high + TALL[k] <= room && (i == 0 || high < goal) {
+      p.top -= TALL[k]
+      if i == 0 { p.a = k } else if i == 1 { p.b = k } else { p.c = k }
+    }
+  }
+  state.piles.push(p)
+  state.spawned += 1
+}
+
+fn reset() {
+  state.y = box.h * 0.42
+  state.vy = 0
+  state.score = 0
+  state.speed = SPEED0
+  state.spawnIn = 60
+  state.spawned = 0
+  state.rest = 0
+  state.glee = 0
+  state.cheer = 0
+  state.plus = 0
+  state.best = false
+  state.piles.clear()
+  state.puffs.clear()
+}
+
+fn blow(n: num, x: num, y: num, wide: num, up: num) {
+  for i in 0..min(n, 10) {
+    state.puffs.push({x: x, y: y, vx: (rand.next() - 0.5) * wide - 20, vy: up * (0.3 + rand.next()), age: 0, life: 0.22 + rand.next() * 0.25})
+  }
+}
+
+fn bump() {
+  state.phase = "resting"
+  state.rest = 0
+  state.vy = -110
+  state.shake = 0.22
+  if state.score > save.best {
+    save.best = state.score
+    state.best = true
+  }
+  blow(8, CAT_X + 12, state.y, 120, -50)
+  sfx.synth(THUD, {pitch: 0, gain: 0.85})
+  sfx.synth(CRUNCH, {pitch: 0, gain: 0.6})
+  haptic.tap("medium")
+}
+
+fn hop() {
+  if state.since < 0.07 { return }
+  if state.phase == "resting" {
+    // The tap that came with the bump is not a new game.
+    if state.rest < 0.25 { return }
+    reset()
+    state.run += 1
+  }
+  state.since = 0
+  state.phase = "playing"
+  state.vy = HOP
+  blow(3, CAT_X - 10, state.y + 12, 40, 46)
+  sfx.synth(WHIFF, {pitch: 0, gain: 0.7})
+  sfx.synth(CHIRP, {pitch: 0, gain: 0.6})
+  haptic.tap("light")
+}
+
+on start {
+  state.day = device.scheme == "dark" ? 2 : 0
+  state.run = rand.int(0, 5)
+  reset()
+}
+
+on press(p) { hop() }
+
+on touch(t) {
+  if t.phase == "down" { hop() }
+}
+
+on tick {
+  let dt = time.dt
+  state.since += dt
+  state.glee = max(state.glee - dt, 0)
+  state.cheer = max(state.cheer - dt, 0)
+  state.plus = max(state.plus - dt, 0)
+  state.shake = max(state.shake - dt, 0)
+  for p in state.puffs {
+    p.age += dt
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    if p.age > p.life { state.puffs.remove(p) }
+  }
+
+  if state.phase == "ready" {
+    state.y = box.h * 0.42 + (device.reduceMotion ? 0 : 5 * sin(time.t * 2.4))
+    if !device.reduceMotion { state.scroll += 36 * dt }
+    return
+  }
+  if state.phase == "resting" {
+    let before = state.rest
+    state.rest += dt
+    state.vy += GRAVITY * dt
+    state.y = min(state.y + state.vy * dt, ground() - 12)
+    if before < 0.62 && state.rest >= 0.62 { sfx.synth(RUSTLE, {pitch: 0, gain: 0.7}) }
+    return
+  }
+
+  state.vy += GRAVITY * dt
+  state.y += state.vy * dt
+  if state.y < 8 {
+    state.y = 8
+    state.vy = 30
+  }
+  state.speed = min(SPEED0 + state.score * 2, SPEED_MAX)
+  state.scroll += state.speed * dt
+  state.day += (state.day < (device.scheme == "dark" ? 2 : 0) + state.score / STAGE ? 1 : 0) * dt * 0.08
+
+  state.spawnIn -= state.speed * dt
+  if state.spawnIn <= 0 {
+    state.spawnIn += SPACING
+    spawn()
+  }
+  var hit = state.y > ground() - REACH.y
+  for c in state.piles {
+    c.x -= state.speed * dt
+    if !c.passed && c.x + PILE_W < CAT_X - REACH.x {
+      c.passed = true
+      state.score += 1
+      state.plus = 0.6
+      state.plusY = state.y - 22
+      state.glee = 0.45
+      if mod(state.score, 5) == 0 {
+        state.cheer = 1.4
+        sfx.play("chime", {gain: 0.7})
+        haptic.pattern(CHEER)
+      } else {
+        sfx.note(mod(state.score - 1, 5), {scale: "pentatonic", voice: "kalimba", octave: 1, gain: 0.65})
+      }
+    }
+    if c.x < CAT_X + REACH.x && c.x + PILE_W > CAT_X - REACH.x && (state.y + REACH.y > c.top || state.y - REACH.y < c.top - GAP) { hit = true }
+    if c.x < -PILE_W - 20 { state.piles.remove(c) }
+  }
+  if hit { bump() }
+}
+
+// ---- Drawing ------------------------------------------------------------------
+
+fn px(x: num, y: num, w: num, h: num) {
+  path.move(x, y)
+  path.line(x + w, y)
+  path.line(x + w, y + h)
+  path.line(x, y + h)
+  path.close()
+}
+
+fn parcel(k: num, x: num, y: num) {
+  if k == 0 { draw.sprite(boxPaw, x, y - 20, {scale: 2}) }
+  else if k == 1 { draw.sprite(boxUp, x, y - 17, {scale: 2}) }
+  else if k == 2 { draw.sprite(boxPost, x, y - 22, {scale: 2}) }
+  else if k == 3 { draw.sprite(boxEyes, x, y - 20, {scale: 2}) }
+  else { draw.sprite(boxTied, x, y - 12, {scale: 2}) }
+}
+
+fn pile(p: Pile) {
+  let x = p.x + PILE_W / 2
+  var y = ground() + 2
+  for i in 0..3 {
+    let k = i == 0 ? p.a : i == 1 ? p.b : p.c
+    if k >= 0 {
+      parcel(k, x + (i == 0 ? 0 : floor(hash(p.id * 5 + i) * 3 - 1) * 2), y)
+      y -= TALL[k]
+    }
+  }
+  let last = p.c >= 0 ? p.c : p.b >= 0 ? p.b : p.a
+  if last >= 0 && last < 4 && hash(p.id * 1.9) > 0.45 { draw.sprite(flaps, x, p.top - 3, {scale: 2}) }
+  // The upper ones are tied together and hang from above.
+  var up = p.top - GAP
+  draw.path(INK, {fill: "nonzero"}) {
+    px(x - 14, 0, 2, up)
+    px(x + 12, 0, 2, up)
+  }
+  for i in 0..6 {
+    if up > 0 {
+      let k = pick(p.id, i + 7)
+      parcel(k, x + floor(hash(p.id * 3 + i) * 3 - 1) * 2, up)
+      up -= TALL[k] + 2
+    }
+  }
+}
+
+fn glyph(d: num, x: num, y: num, grow: num) {
+  for row in 0..7 {
+    var bits = d < 0 ? CROWN[row] : DIGITS[d * 7 + row]
+    for col in 0..5 {
+      let v = 16 / pow(2, col)
+      if bits >= v {
+        bits -= v
+        px(x + col * 2 - grow, y + row * 2 - grow, 2 + grow * 2, 2 + grow * 2)
+      }
+    }
+  }
+}
+
+fn digitsIn(n: num) -> num { return n >= 100 ? 3 : n >= 10 ? 2 : 1 }
+
+fn figures(n: num, x: num, y: num, crown: bool, grow: num) {
+  var left = min(n, 999)
+  let many = digitsIn(left)
+  if crown { glyph(-1, x, y + 2, grow) }
+  for i in 0..3 {
+    if i < many {
+      let at = many - 1 - i
+      glyph(mod(left, 10), x + at * 12 + (crown ? 16 : 0), y, grow)
+      left = floor(left / 10)
+    }
+  }
+}
+
+// A number in pixels with an outline, centred on x.
+fn board(n: num, x: num, y: num, crown: bool, tone: color) {
+  let from = floor((x - digitsIn(min(n, 999)) * 6 - (crown ? 8 : 0)) / 2) * 2
+  draw.path(INK, {fill: "nonzero"}) { figures(n, from, y, crown, 2) }
+  draw.path(tone, {fill: "nonzero"}) { figures(n, from, y, crown, 0) }
+}
+
+fn glide(x: num, y: num) {
+  if state.glee > 0 {
+    draw.sprite(gleeA, x - 33, y, {scale: 2})
+    draw.sprite(gleeB, x + 12, y, {scale: 2})
+  } else if mod(time.t * 5, 2) < 1 {
+    draw.sprite(fly0A, x - 33, y, {scale: 2})
+    draw.sprite(fly0B, x + 12, y, {scale: 2})
+  } else {
+    draw.sprite(fly1A, x - 33, y, {scale: 2})
+    draw.sprite(fly1B, x + 12, y, {scale: 2})
+  }
+}
+
+fn mimi(blink: bool) {
+  let x = CAT_X - 6
+  let y = state.y
+  let floorY = ground()
+  if state.phase != "resting" {
+    if state.phase == "playing" && state.vy < -60 {
+      draw.sprite(hopA, x - 21, y - 5, {scale: 2})
+      draw.sprite(hopB, x + 13, y - 5, {scale: 2})
+    } else if state.vy > 190 {
+      draw.sprite(fallA, x - 26, y - 1, {scale: 2})
+      draw.sprite(fallB, x + 9, y - 1, {scale: 2})
+    } else {
+      glide(x, y)
+    }
+    return
+  }
+  // Bumped: a tumble into a box that was standing there, then two eyes over its edge.
+  if state.rest < 0.62 {
+    draw.sprite(ouch, x, y, {scale: 2, rot: device.reduceMotion ? 0 : min(floor(state.rest * 10), 4) * 1.5708})
+    for i in 0..3 {
+      let a = state.rest * 9 + i * 2.094
+      draw.path(GOLD, {fill: "nonzero"}) {
+        let sx = floor((x + 12 + cos(a) * 24) / 2) * 2
+        let sy = floor((y - 14 + sin(a) * 8) / 2) * 2
+        px(sx - 2, sy, 6, 2)
+        px(sx, sy - 2, 2, 6)
+      }
+    }
+  } else {
+    let up = min((state.rest - 0.62) * 5, 1)
+    let sunk = floor((1 - ease("spring", up)) * 12) * 2
+    if blink { draw.sprite(peek1, x, floorY - 40 + sunk, {scale: 2}) } else { draw.sprite(peek0, x, floorY - 40 + sunk, {scale: 2}) }
+    draw.sprite(flaps, x, floorY - 37, {scale: 2})
+    draw.sprite(boxPaw, x, floorY - 18, {scale: 2})
+  }
+}
+
+// 莫莫 runs along behind the parcels, jumps for joy on every fifth one, and sits down when the game rests.
+fn momo(blink: bool) {
+  let x = 46
+  let y = ground() + 2
+  if state.cheer > 0 || state.best {
+    let jump = device.reduceMotion ? 0 : floor(abs(sin(time.t * 8)) * 7) * 2
+    draw.sprite(cheer, x - 3, y - 26 - jump, {scale: 2})
+  } else if state.phase == "playing" {
+    let beat = mod(floor(time.t * 12), 4)
+    if beat == 0 {
+      draw.sprite(run0A, x - 32, y - 15, {scale: 2})
+      draw.sprite(run0B, x + 8, y - 15, {scale: 2})
+    }
+    else if beat == 1 {
+      draw.sprite(run1A, x - 30, y - 16, {scale: 2})
+      draw.sprite(run1B, x + 10, y - 16, {scale: 2})
+    }
+    else if beat == 2 {
+      draw.sprite(run2A, x - 32, y - 16, {scale: 2})
+      draw.sprite(run2B, x + 8, y - 16, {scale: 2})
+    }
+    else {
+      draw.sprite(run3A, x - 31, y - 14, {scale: 2})
+      draw.sprite(run3B, x + 7, y - 14, {scale: 2})
+    }
+  } else if blink {
+    draw.sprite(sit1, x - 7, y - 15, {scale: 2})
+  } else {
+    draw.sprite(sit0, x - 7, y - 15, {scale: 2})
+  }
+}
+
+// What to do, without a word: a paw that taps.
+fn hint(x: num, y: num) {
+  let down = device.reduceMotion ? 0 : mod(time.t, 1.1) < 0.28 ? 4 : 0
+  for pass in 0..2 {
+    let o = pass == 0 ? 2 : 0
+    draw.path(pass == 0 ? INK : CREAM, {fill: "nonzero"}) {
+      px(x - 8 - o, y + down - 6 - o, 4 + o * 2, 6 + o * 2)
+      px(x - 2 - o, y + down - 8 - o, 4 + o * 2, 6 + o * 2)
+      px(x + 4 - o, y + down - 6 - o, 4 + o * 2, 6 + o * 2)
+      px(x - 6 - o, y + down + 2 - o, 12 + o * 2, 6 + o * 2)
+    }
+  }
+  if down > 0 {
+    draw.path(GOLD, {fill: "nonzero"}) {
+      px(x - 16, y - 2, 4, 2)
+      px(x + 12, y - 2, 4, 2)
+      px(x - 14, y - 10, 2, 4)
+      px(x + 12, y - 10, 2, 4)
+    }
+  }
+}
+
+view {
+  let still = device.reduceMotion
+  let blink = mod(time.t + 1.8, 3.6) < 0.14
+  let sky = mod(floor((state.score + state.run * 7) / 9), 4)
+  draw.shadeShape(0, 0, box.w, box.h, world, {
+    shape: "rect",
+    data: vec4(box.w, box.h, state.scroll, mod(state.day, 4)),
+    tint: rgba(sky / 4, sky == 0 || still ? 0 : sin(fract((state.score + state.run * 7) / 9) * 3.1416) * 0.8 + 0.1, still ? 1 : 0, 1)
+  })
+  let jolt = still || state.shake <= 0 ? 0 : (mod(floor(state.shake * 30), 2) * 2 - 1) * 2
+  draw.push()
+  draw.translate(jolt, 0)
+  momo(blink)
+  for p in state.piles { pile(p) }
+  mimi(blink)
+  draw.path(CREAM, {fill: "nonzero"}) {
+    for p in state.puffs {
+      let size = p.age < p.life * 0.5 ? 4 : 2
+      px(floor(p.x / 2) * 2, floor(p.y / 2) * 2, size, size)
+    }
+  }
+  draw.pop()
+  if state.plus > 0 {
+    let y = floor((state.plusY - (0.6 - state.plus) * 26) / 2) * 2
+    draw.path(INK, {fill: "nonzero"}) {
+      px(CAT_X + 24, y + 2, 10, 6)
+      px(CAT_X + 26, y, 6, 10)
+      glyph(1, CAT_X + 34, y - 2, 2)
+    }
+    draw.path(GOLD, {fill: "nonzero"}) {
+      px(CAT_X + 26, y + 4, 6, 2)
+      px(CAT_X + 28, y + 2, 2, 6)
+      glyph(1, CAT_X + 34, y - 2, 0)
+    }
+  }
+  let mid = box.w / 2
+  if state.phase == "ready" {
+    if save.best > 0 { board(save.best, mid, 14, true, GOLD) }
+    hint(mid + 40, box.h * 0.46)
+    a11y(L.tapToStart)
+  } else {
+    board(state.score, mid, 12, false, CREAM)
+    if state.phase == "resting" {
+      board(save.best, mid, 34, true, state.best ? RED : GOLD)
+      if state.rest > 0.5 { hint(mid + 40, box.h * 0.5) }
+      a11y(L.tapToRetry)
+    } else {
+      a11y(L.score, {value: state.score})
+    }
+  }
+}
+
+// <sprites: scripts/box-hop-sprites.js>
+sprite fly0A 23x16 [#FAEFD6, #2B2938, #8D8FB5, #454259, #211F2D] {
+  .......................
+  .......................
+  .......................
+  .......................
+  ..................11111
+  .111.............122222
+  122211..........1222222
+  .12222111......12222222
+  ..122222211111112222222
+  ...33122222242222222222
+  ......33122242222222222
+  .........33314444222222
+  ............15555422222
+  ............15555312222
+  .............1533..3333
+  ..............3........
+}
+sprite fly0B 22x16 [#FAEFD6, #2B2938, #8D8FB5, #F3CF4B, #12100F, #A8857A, #C8432F, #E2573A, #F3B34B, #454259, #211F2D] {
+  .......1.....1........
+  .....11211111211......
+  ....1222222222223.....
+  .1111222222222223.....
+  12222244522244523.....
+  22222244522244523.....
+  22222222262622223.....
+  22222222226222211111..
+  222227888888888222221.
+  2277778888888882222223
+  2797772222aaaaaaaaaa23
+  22722aaa22bbbbbbbbbb3.
+  2222222233331bbbbbbb3.
+  23333333.....3333333..
+  3.....................
+  ......................
+}
+sprite fly1A 23x16 [#FAEFD6, #2B2938, #454259, #211F2D, #8D8FB5] {
+  .......................
+  .......................
+  .......................
+  .......................
+  ..................11111
+  .................122222
+  .............1..1222222
+  ............12112222222
+  ...........122222222222
+  ........111133322222222
+  .....111222224432222222
+  ...11222222224443222222
+  .1122222555555551222222
+  12222555.........512222
+  12255..............5555
+  .55....................
+}
+sprite fly1B 22x16 [#FAEFD6, #2B2938, #8D8FB5, #F3CF4B, #12100F, #A8857A, #C8432F, #E2573A, #F3B34B, #454259, #211F2D] {
+  .......1.....1........
+  .....11211111211......
+  ....1222222222223.....
+  11111222222222223.....
+  22222244522244523.....
+  22222244522244523.....
+  22222222262622223.....
+  22222222226222211111..
+  222227888888888222221.
+  2299778888888882222223
+  229972222aaaaaaaaaaa3.
+  22222aaa22bbbbbbbbbb3.
+  2222222233331bbbbbbb3.
+  23333333.....3333333..
+  3.....................
+  ......................
+}
+sprite gleeA 23x16 [#FAEFD6, #2B2938, #8D8FB5, #454259, #211F2D] {
+  .......................
+  .......................
+  .......................
+  .......................
+  ..................11111
+  .111.............122222
+  122211..........1222222
+  .12222111......12222222
+  ..122222211111112222222
+  ...33122222242222222222
+  ......33122242222222222
+  .........33314444222222
+  ............15555422222
+  ............15555312222
+  .............1533..3333
+  ..............3........
+}
+sprite gleeB 22x16 [#FAEFD6, #2B2938, #8D8FB5, #F3CF4B, #A8857A, #C8432F, #E2573A, #F3B34B, #454259, #211F2D] {
+  .......1.....1........
+  .....11211111211......
+  ....1222222222223.....
+  .1111222222222223.....
+  12222224222224223.....
+  22222242422242423.....
+  22222222252522223.....
+  22222222225222211111..
+  222226777777777222221.
+  2266667777777772222223
+  2686662222999999999923
+  2262299922aaaaaaaaaa3.
+  2222222233331aaaaaaa3.
+  23333333.....3333333..
+  3.....................
+  ......................
+}
+sprite hopA 17x21 [#FAEFD6, #2B2938, #8D8FB5, #454259, #211F2D] {
+  .11..............
+  1223.............
+  1223.............
+  1223.............
+  1221.............
+  12223......111111
+  .1221.....1222222
+  .12221...12222222
+  ..12221.122222222
+  ...12221122222222
+  ....1222242222222
+  .....122242222222
+  ......31242222222
+  ........154222222
+  ........154222222
+  .......1222223333
+  ......1222223....
+  ......122233.....
+  .....15443.......
+  .....15553.......
+  ......333........
+}
+sprite hopB 17x21 [#FAEFD6, #2B2938, #8D8FB5, #F3CF4B, #12100F, #A8857A, #E2573A, #454259, #C8432F, #F3B34B, #211F2D] {
+  .................
+  .................
+  .......1.....1...
+  .....11211111211.
+  ....1222222222223
+  11111222222222223
+  22222244522244523
+  22222244522244523
+  22222222262622223
+  2222222222622223.
+  2222227777777773.
+  2228297777777773.
+  222899922221111..
+  2229a98222222221.
+  2222a228288222223
+  333333331bb888223
+  .........31bbb33.
+  ...........333...
+  .................
+  .................
+  .................
+}
+sprite fallA 18x19 [#FAEFD6, #2B2938, #8D8FB5, #454259] {
+  ..................
+  ..................
+  ..................
+  .1................
+  121...............
+  1221..............
+  12221...........11
+  .12221........1122
+  ..12221......12222
+  ...12221....122222
+  ....122211.1222222
+  .....3122211222222
+  .......12222422222
+  ........3122422222
+  ..........31222222
+  ...........1222222
+  ...........1221222
+  ............33.333
+  ..................
+}
+sprite fallB 17x19 [#FAEFD6, #2B2938, #8D8FB5, #4B4440, #F3CF4B, #12100F, #A8857A, #C8432F, #E2573A, #F3B34B, #211F2D, #454259] {
+  .......1.....1...
+  ......121...121..
+  .....12221.12223.
+  .....12224142221.
+  ....1222222222223
+  ....1255522255523
+  11111256522256523
+  22222255522255523
+  22222222272722223
+  2222222222722223.
+  2222289999999993.
+  22aa889999999993.
+  22a88222222bbbb3.
+  2222c222222bbbb3.
+  22222cc22222133..
+  2222222c222223...
+  23333333122223...
+  3........31223...
+  ...........33....
+}
+sprite ouch 32x18 [#FAEFD6, #2B2938, #454259, #8D8FB5, #211F2D, #F3CF4B, #4B4440, #12100F, #E2573A, #A8857A, #C8432F, #F3B34B] {
+  .............11.................
+  .....11111.112211...............
+  ...112222212222221........1.....
+  ..12222222322222221...111124....
+  .1222444412222222221.1222224....
+  .1224...15322222222212622224....
+  .124....15322222222226662274....
+  1224....153222222222268662111.1.
+  1224.....12222222292226222272124
+  .44.......122222299922a22222224.
+  ..........122223bb9992222262224.
+  ..........12222cbb2992aa668621..
+  ...........441bcb22299222666224.
+  ..............1223229992226244..
+  ..............15532229992224....
+  ..............1551222199444.....
+  ...............441224.44........
+  ..................44............
+}
+sprite peek0 29x21 [#FAEFD6, #2B2938, #8D8FB5, #4B4440, #F3CF4B, #12100F, #A8857A, #E2573A, #211F2D, #454259, #C8432F, #F3B34B] {
+  ...................1.....1...
+  ..................121...121..
+  .................12221.12223.
+  .................12224142221.
+  ................1222222222223
+  ..1.............1255522255523
+  .123............1256522256523
+  1223............1255522255523
+  1223............1222272722223
+  1223.......11111112222722221.
+  1221......1222222288888888893
+  .1223....12222222a88888888893
+  .1221...122222222abb222222993
+  ..12211.122222222bbb22222293.
+  ..122221122222222cc22222223..
+  ...122222a2222222cca2a2223...
+  ....33122a2222222222a22223...
+  .......331222222222222233....
+  ..........12aa222233333......
+  ...........19912223..........
+  ............33.333...........
+}
+sprite peek1 29x21 [#FAEFD6, #2B2938, #8D8FB5, #4B4440, #8F8377, #A8857A, #E2573A, #211F2D, #454259, #C8432F, #F3B34B] {
+  ...................1.....1...
+  ..................121...121..
+  .................12221.12223.
+  .................12224142221.
+  ................1222222222223
+  ..1.............1222222222223
+  .123............1222222222223
+  1223............1255522255523
+  1223............1222262622223
+  1223.......11111112222622221.
+  1221......1222222277777777783
+  .1223....12222222977777777783
+  .1221...1222222229aa222222883
+  ..12211.122222222aaa22222283.
+  ..122221122222222bb22222223..
+  ...12222292222222bb9292223...
+  ....3312292222222222922223...
+  .......331222222222222233....
+  ..........1299222233333......
+  ...........18812223..........
+  ............33.333...........
+}
+sprite run0A 20x17 [#FAEFD6, #F4E6D3, #5C3D2E, #4B3C46, #E3CFB6] {
+  ....................
+  ....................
+  ....................
+  ....................
+  ..................11
+  .................122
+  ................1222
+  .11111.........12222
+  133333111111...12222
+  .1333333333311122222
+  ..444413333333352222
+  .......4444413335222
+  .............4412222
+  ................4122
+  ..................41
+  ...................1
+  ....................
+}
+sprite run0B 20x17 [#FAEFD6, #5C3D2E, #F4E6D3, #4B3C46, #C9A58F, #3A251B, #E2573A, #C8432F, #F3B34B, #E3CFB6] {
+  ..........1.....1...
+  ........11211111211.
+  .......1333333333334
+  .......1332222222334
+  11111111322222222234
+  33333333325222225234
+  33333333352526252534
+  3333333333226262234.
+  3333333337777777774.
+  3333333887777777774.
+  333333998333334444..
+  33333399333334......
+  3333333aa33334......
+  323333333a321.......
+  22244444122224......
+  2224....12224.......
+  444......444........
+}
+sprite run1A 20x18 [#FAEFD6, #5C3D2E, #F4E6D3, #4B3C46, #E3CFB6] {
+  ....................
+  ....................
+  ....................
+  ....................
+  .1...............111
+  1211...........11333
+  12221.........133333
+  .122211......1333333
+  ..12222111...1333333
+  ...41222221113333333
+  .....412222225333333
+  .......4412222533333
+  ..........4441333333
+  .............1222333
+  ............12222333
+  ............12254444
+  ............1224....
+  .............44.....
+}
+sprite run1B 20x18 [#FAEFD6, #5C3D2E, #F4E6D3, #4B3C46, #8CC6EE, #12100F, #3A251B, #E2573A, #C8432F, #F3B34B, #E3CFB6] {
+  ..........1.....1...
+  ........11211111211.
+  .......1333333333334
+  .......1332222222334
+  11.....1322222222234
+  33111111325622256234
+  33333333325627256234
+  3333333333227272234.
+  3333333338888888884.
+  3333333398888888884.
+  333333399933334444..
+  333333aa933333111...
+  33333399bb33333321..
+  3333333333b33b32221.
+  3444444444441bb22224
+  4............41b2224
+  ...............4124.
+  .................4..
+}
+sprite run2A 20x18 [#FAEFD6, #F4E6D3, #5C3D2E, #4B3C46, #E3CFB6] {
+  ....................
+  ....................
+  ....................
+  ....................
+  ...................1
+  .................112
+  ................1222
+  ..11...........12222
+  .133111111.....12222
+  13333333331111122222
+  .4413333333333352222
+  ....4444441333335222
+  ...........444415222
+  ...............15552
+  ...............13355
+  ...............13351
+  ...............1334.
+  ................44..
+}
+sprite run2B 20x18 [#FAEFD6, #5C3D2E, #F4E6D3, #4B3C46, #8CC6EE, #12100F, #3A251B, #E2573A, #C8432F, #F3B34B, #E3CFB6] {
+  ..........1.....1...
+  ........11211111211.
+  .......1333333333334
+  .......1332222222334
+  111....1322222222234
+  33311111325622256234
+  33333333325627256234
+  3333333333227272234.
+  3333333338888888884.
+  3333333398888888884.
+  333333399933334444..
+  333333aa93333b1.....
+  333333993333bbb1....
+  33333333b332bbbb11..
+  2224444413222bb2224.
+  2224.....12221b2224.
+  444.......444.4124..
+  ................4...
+}
+sprite run3A 19x18 [#FAEFD6, #F4E6D3, #5C3D2E, #E3CFB6, #4B3C46] {
+  ...................
+  ...................
+  ...................
+  ...................
+  ..................1
+  .................12
+  ................122
+  ...............1222
+  ...............1222
+  .....11111111112222
+  ..11133333333334222
+  .133333333333333422
+  1333355555555551222
+  .5555...........122
+  .................55
+  ...................
+  ...................
+  ...................
+}
+sprite run3B 19x18 [#FAEFD6, #5C3D2E, #F4E6D3, #4B3C46, #8CC6EE, #12100F, #3A251B, #E2573A, #C8432F, #F3B34B, #E3CFB6] {
+  .........1.....1...
+  .......11211111211.
+  ......1333333333334
+  ......1332222222334
+  1111111322222222234
+  3333333325622256234
+  3333333325627256234
+  333333333227272234.
+  333333338888888884.
+  333333998888888884.
+  33333aa9933334444..
+  33333aa333334......
+  33333b33b3b34......
+  3bbb3b3333b4.......
+  1bb2b233224........
+  .1b2222224.........
+  ..4412224..........
+  .....444...........
+}
+sprite sit0 31x19 [#FAEFD6, #5C3D2E, #4B3C46, #F4E6D3, #8CC6EE, #12100F, #3A251B, #E2573A, #C8432F, #E3CFB6, #F3B34B] {
+  .....................1.....1...
+  ....................121...121..
+  ...................12221.12223.
+  ...................12224142221.
+  ..................1444444444443
+  .11...............1442222222443
+  1223..............1422222222243
+  1223........1111111425622256243
+  1223.......14444444425627256243
+  1223......14444444444227272243.
+  1221.....144444444448888888883.
+  .1221....14444444444988888883..
+  .122211.14444444444499444443...
+  ..1222211a444444444994444443...
+  ...3122222a44444444bb4444a3....
+  .....312214444444444a44a4a3....
+  .......33.144aa42224222a223....
+  ...........3122122212221223....
+  .............33.333.333.33.....
+}
+sprite sit1 31x19 [#FAEFD6, #5C3D2E, #4B3C46, #F4E6D3, #C9A58F, #3A251B, #E2573A, #C8432F, #E3CFB6, #F3B34B] {
+  .....................1.....1...
+  ....................121...121..
+  ...................12221.12223.
+  ...................12224142221.
+  ..................1444444444443
+  .11...............1442222222443
+  1223..............1422222222243
+  1223........1111111422222222243
+  1223.......14444444425526255243
+  1223......14444444444226262243.
+  1221.....144444444447777777773.
+  .1221....14444444444877777773..
+  .122211.14444444444488444443...
+  ..12222119444444444884444443...
+  ...3122222944444444aa444493....
+  .....3122144444444449449493....
+  .......33.14499422242229223....
+  ...........3122122212221223....
+  .............33.333.333.33.....
+}
+sprite cheer 23x24 [#FAEFD6, #5C3D2E, #4B3C46, #F4E6D3, #E3CFB6, #D98F86, #3A251B, #E2573A, #C8432F, #F3B34B] {
+  ...........1.....1.....
+  .....111..121...121.11.
+  ....1222312221.12221223
+  ....1222112224142224223
+  .....125544444444444223
+  .....15554422222224443.
+  ......155422222222243..
+  .1.....15426622266243..
+  121.....1426627266243..
+  1223....154227272243...
+  1223....188888888883...
+  1221....14888888883....
+  12223...19945445443....
+  .1221...19944454443....
+  .12221..1a954544443....
+  ..12221.1a445444443....
+  ...1222144444444443....
+  ....122254444444443....
+  .....3122544444443.....
+  .......31444444443.....
+  .........155444443.....
+  ........1222544223.....
+  ........1222331223.....
+  .........333...33......
+}
+sprite boxPaw 24x20 [#5E3A24, #EBC592, #EAD6A6, #D2B67C, #D9A56C, #C98F56, #AD7443, #E2573A] {
+  111111111111111111111111
+  122222222333342222222221
+  155555555333345555555551
+  156666666333346666667771
+  156666666333346666677771
+  156666666333346666667771
+  156666666464646666677771
+  156666666666666666667771
+  156666666666666666677771
+  156666668686666666667771
+  156666868686866666677771
+  156666866666866666667771
+  156666668886666666677771
+  156666688888666666667771
+  156666688688666666677771
+  156656666566665666667771
+  156666666666666666677771
+  156767676767676767677771
+  157777777777777777777771
+  111111111111111111111111
+}
+sprite boxUp 24x17 [#5E3A24, #EBC592, #D9A56C, #C98F56, #AD7443, #EAD6A6, #D2B67C, #3A3650] {
+  111111111111111111111111
+  122222222222222222222221
+  133333333333333333333331
+  134444444444444444445551
+  166666666666666666667771
+  166666666666666666667771
+  177777777777777777777771
+  134444444444444444445551
+  134444484444448444455551
+  134444888444488844445551
+  134448888844888884455551
+  134444484444448444445551
+  134434484344448444455551
+  134444444444444444445551
+  134548888888888885455551
+  135555555555555555555551
+  111111111111111111111111
+}
+sprite boxPost 24x22 [#5E3A24, #EBC592, #EAD6A6, #D9A56C, #C98F56, #AD7443, #D2B67C, #2B2030, #FAEFD6, #E2573A, #5E93BE, #F3CF4B, #3A3650] {
+  111111111111111111111111
+  122222223333333222222221
+  144444443333333444444441
+  145555553333333555556661
+  145555557777777555566661
+  145555555555555555556661
+  145555588888888855566661
+  145555588888888855556661
+  145555522222222255566661
+  145555555555555555556661
+  145555555555555555566661
+  145599999999999995556661
+  14559aaaa999bbbb95566661
+  145599999999bccb95556661
+  14559dddddd9bccb95566661
+  145599999999bbbb95556661
+  14559ddddd99bbbb95566661
+  145599999999999995556661
+  145577777777777775566661
+  145656565656565656566661
+  146666666666666666666661
+  111111111111111111111111
+}
+sprite boxEyes 24x20 [#5E3A24, #EBC592, #EAD6A6, #D2B67C, #D9A56C, #C98F56, #AD7443, #8F5F3B, #2B2030, #F3CF4B] {
+  111111111111111111111111
+  122222222333342222222221
+  155555555333345555555551
+  156666666464646666667771
+  156666666666666666677771
+  156666666666666666667771
+  156666666888886666677771
+  156666688999998866667771
+  156666889999999886677771
+  156666899999999986667771
+  1566689a9a99a9a998677771
+  1566689a9a99a9a998667771
+  1566689a9a99a9a998677771
+  156666899999999986667771
+  156666889999999886677771
+  156656688999998866667771
+  156666666888886666677771
+  156767676767676767677771
+  157777777777777777777771
+  111111111111111111111111
+}
+sprite boxTied 22x12 [#5E3A24, #EBC592, #E2573A, #D9A56C, #C98F56, #AD7443, #A8372F, #FAEFD6, #3A3650] {
+  1111111111111111111111
+  1222222223222222222221
+  1444443343344444444441
+  1455553533355555556661
+  1455555353555555566661
+  1333333337333333333331
+  1455555553555555566661
+  1455455553555588888661
+  1455555553555589998661
+  1456565653565688888661
+  1466666663666666666661
+  1111111111111111111111
+}
+sprite flaps 32x6 [#EBC592, #D9A56C, #C98F56, #5E3A24, #8F5F3B, #2B2030] {
+  ....11....................22....
+  ...122....................332...
+  ..1244....................4432..
+  .124555555555555555555555555432.
+  124.666666666666666666666666.432
+  24..111111111111111111111111..43
+}
+// </sprites>

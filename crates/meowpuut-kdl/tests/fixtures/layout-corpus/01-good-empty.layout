@@ -1,0 +1,4 @@
+// 01-good-empty
+// expect: ok
+layout {
+}

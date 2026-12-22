@@ -1,0 +1,151 @@
+{
+  "calls": {
+    "create": {
+      "c": "mpl_vm_create(source, len, host, caps_mask, seed, NULL, &err) -> rc in err (Core clamps caps_mask to the host profile; UINT32_MAX is equivalent)",
+      "jni": "NativeEngine.mplVmCreate(source, host, capsMask, seed, errOut)"
+    },
+    "load": {
+      "c": "mpl_vm_load(vm, key, blob, len)",
+      "jni": "NativeEngine.mplVmLoad(handle, key, blob)"
+    },
+    "render_view": {
+      "c": "mpl_vm_render_view(vm, view, buf, cap, &len)",
+      "jni": "NativeEngine.mplVmRenderView(handle, viewId, mdlOut, lenOut) -> rc, lenOut[0] = len"
+    },
+    "save": {
+      "c": "mpl_vm_save(vm, key, out, cap, &len)",
+      "jni": "NativeEngine.mplVmSave(handle, key) -> ByteArray?"
+    },
+    "step": {
+      "c": "mpl_vm_step(vm, &event, 1, &out) (one event per call)",
+      "jni": "NativeEngine.mplVmStep(handle, kind, padIndex, touchId, phase, x, y, outEvents) -> outEvents = [status, save_dirty, fuel_used, sfx_count, haptic_count, sfx0..7, hap0..7, wake_lo, wake_hi]"
+    }
+  },
+  "format": "mew-vm-vector/1",
+  "name": "g14_msb1_round_trip",
+  "note": "tick mutates every save field; mpl_vm_save → MSB1 bytes; a fresh VM (seed 99) shows the defaults, loads the blob (rc 0, view = the mutated one), then the blob with its last byte ^ 0x01 (rc -5 E-SAV-002 「存檔已重置」, view = the defaults again)",
+  "ops": [
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "create",
+      "seed": 1
+    },
+    {
+      "event": {
+        "kind": 0,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 3,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 1
+      },
+      "op": "step"
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 42,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 1,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 2
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x30a91df54355f697",
+        "len": 52,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "blob_hex": "4d53423101000e00c1e52ef6da61937c76a8b2b2697cce9ffea567ba8f302e80755a66ef1fb9baa3457a277b283c3089fb5ebcddfe9a5186dc395080a68f860f38b559a92d81d7ce0000000000c05840000000000000f03f0000000000000000000000000000f03f000000000000000000000000000014400000000000000040000000000000f03f0000000000000000101010101010e03f000000000000f03f0000000000000040000000000080404000000000000046407e76ee1092444f13b14bce1972b4de58dc291190d3f4e96effeaaa2d233b4e10",
+        "len": 216,
+        "rc": 0
+      },
+      "key_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+      "op": "save"
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "create",
+      "seed": 99
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x1cb4cf6d037036b0",
+        "len": 52,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "blob_hex": "4d53423101000e00c1e52ef6da61937c76a8b2b2697cce9ffea567ba8f302e80755a66ef1fb9baa3457a277b283c3089fb5ebcddfe9a5186dc395080a68f860f38b559a92d81d7ce0000000000c05840000000000000f03f0000000000000000000000000000f03f000000000000000000000000000014400000000000000040000000000000f03f0000000000000000101010101010e03f000000000000f03f0000000000000040000000000080404000000000000046407e76ee1092444f13b14bce1972b4de58dc291190d3f4e96effeaaa2d233b4e10",
+      "expect": {
+        "rc": 0
+      },
+      "key_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+      "op": "load"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x30a91df54355f697",
+        "len": 52,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "blob_hex": "4d53423101000e00c1e52ef6da61937c76a8b2b2697cce9ffea567ba8f302e80755a66ef1fb9baa3457a277b283c3089fb5ebcddfe9a5186dc395080a68f860f38b559a92d81d7ce0000000000c05840000000000000f03f0000000000000000000000000000f03f000000000000000000000000000014400000000000000040000000000000f03f0000000000000000101010101010e03f000000000000f03f0000000000000040000000000080404000000000000046407e76ee1092444f13b14bce1972b4de58dc291190d3f4e96effeaaa2d233b4e11",
+      "expect": {
+        "rc": -5
+      },
+      "key_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+      "op": "load"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x1cb4cf6d037036b0",
+        "len": 52,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    }
+  ],
+  "program": {
+    "caps_mask": 442365,
+    "host": 1,
+    "host_id": "keyboard.canvas",
+    "source": "@meow 8.0 for keyboard.canvas\nstruct Progress { stage: num, mode: \"easy\" | \"hard\" }\nsave {\n  best: num = 7\n  unlocked: [bool; 4] = [true, false, false, false]\n  last: Progress = {stage: 2, mode: \"easy\"}\n  tint: color = #4080C0\n  align: \"left\" | \"right\" = \"left\"\n  pos: vec2 = vec2(10, 20)\n}\nstate {\n  idx: num = 2\n}\non tick {\n  save.best = 99\n  save.unlocked[state.idx] = true\n  save.last.stage = 5\n  save.last.mode = \"hard\"\n  save.tint = #FF0080\n  save.align = \"right\"\n  save.pos = vec2(33, 44)\n}\nview {\n  draw.clear(save.tint)\n  draw.number(save.best, save.pos.x, save.pos.y)\n}\n"
+  },
+  "row": "G-14"
+}

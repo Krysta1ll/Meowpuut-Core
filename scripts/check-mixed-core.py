@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parent.parent
 resources = Path(sys.argv[1]) if len(sys.argv) > 1 else root / '.build/lexicon'
 if True:
     env = {**os.environ, 'PATH': f"{Path.home() / '.cargo/bin'}:{os.environ.get('PATH', '')}"}
-    subprocess.run(['cargo', 'build', '--release', '-p', 'meowpuut-ffi'], cwd=root, env=env, check=True)
+    subprocess.run(['cargo', 'rustc', '--release', '-p', 'meowpuut-ffi', '--crate-type', 'cdylib'], cwd=root, env=env, check=True)
     ext = 'dylib' if sys.platform == 'darwin' else ('dll' if sys.platform == 'win32' else 'so')
     prefix_name = '' if sys.platform == 'win32' else 'lib'
     lib = root / 'target/release' / f'{prefix_name}meowpuut_ffi.{ext}'
@@ -49,6 +49,7 @@ if True:
     for raw, expected in [
         ('woxihuannidenekohenkeai', '我喜歡你的猫很可愛'),
         ('woxihuansushiheramen', '我喜歡寿司和ラーメン'),
+        ('woxiangshiberusushiheramen', '我想食べる寿司和ラーメン'),
         ('woxiangshuohajimemashite', '我想說はじめまして'),
     ]:
         result = mixed(session, raw.encode(), 0).decode()

@@ -1,0 +1,9 @@
+// 10-good-fn-params
+// expect: ok
+layout keys(k) {
+  breakpoints 360 400 440
+  param round in 2..14 = 8
+  let r = params.round + k.bp
+  shape: rrect r
+  if k.edge == first || k.edge == last { fill: @edge }
+}

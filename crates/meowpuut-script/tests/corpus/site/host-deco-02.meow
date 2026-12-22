@@ -1,0 +1,18 @@
+@meow 8.0 for deco.icon
+
+cart {
+  needs: draw kit
+}
+
+params {
+  glyph: "phone" | "mail" | "camera" | "music" | "map" | "notes" = "phone"
+  halo: num = 0.18 in 0..0.4
+}
+
+view {
+  draw.rect(0, 0, box.w, box.h, kit.deck, {to: kit.deck2, angle: 180deg})
+  draw.circle(54, 54, 31, alpha(kit.accent, halo))
+  draw.circle(54, 54, 31, kit.border, {outline: kit.stroke})
+  draw.icon(glyph, 54, 54, 40, kit.ink)
+  draw.icon("paw", 82, 84, 12, kit.accent)
+}

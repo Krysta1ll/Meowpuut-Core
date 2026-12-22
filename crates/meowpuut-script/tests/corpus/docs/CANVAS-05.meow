@@ -1,0 +1,116 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  needs: draw haptic kit rand time touch
+  rate: 30
+  pads: none
+  poster: 240
+}
+
+// 一段毛線：從 (ax, ay) 到 (bx, by)。tint 是 0–1，決定顏色。
+struct Seg { ax: num, ay: num, bx: num, by: num, tint: num }
+
+let W = 320
+let H = 160
+let CX = 160
+let CY = 80
+let MIN_STEP = 4         // 移動不到這麼遠就不記一段
+
+state {
+  segs: list<Seg, 72>    // 72 段 × 4 個鏡像 = 288 條線，留在 384 個繪圖指令以內
+  penX: num = 160
+  penY: num = 80
+  penDown: bool = false
+  idle: num = 99         // 距離上次觸控幾秒。從 99 開始，讓毛線球一進來就自己動
+  tint: num = 0
+  seedA: num = 0         // 自動作畫用的兩個 noise 起點
+  seedB: num = 0
+}
+
+// 從筆尖拉一段線到 (x, y)，然後把筆尖移過去。
+fn stitch(x, y) {
+  if distance(vec2(x, y), vec2(state.penX, state.penY)) < MIN_STEP { return }
+  // 滿了就丟掉最舊的一段。
+  if len(state.segs) >= 72 { state.segs.removeAt(0) }
+  state.segs.push({ax: state.penX, ay: state.penY, bx: x, by: y, tint: state.tint})
+  state.penX = x
+  state.penY = y
+  state.tint = wrap(state.tint + 0.013, 0, 1)
+}
+
+on start {
+  // rand 只能在 on 裡用。海報的種子是固定的，所以每台裝置的海報相同。
+  state.seedA = rand.range(0, 100)
+  state.seedB = rand.range(0, 100)
+  state.tint = rand.next()
+}
+
+on touch(t) {
+  state.idle = 0
+
+  // 第二根手指點一下：清空。
+  if t.id == 1 {
+    if t.phase == "down" {
+      state.segs.clear()
+      haptic.tap("medium")
+    }
+    return
+  }
+  // 只有第一根手指畫線。
+  if t.id != 0 { return }
+
+  if t.phase == "down" {
+    state.penX = t.x
+    state.penY = t.y
+    state.penDown = true
+  } else if t.phase == "move" {
+    stitch(t.x, t.y)
+  } else {
+    state.penDown = false
+  }
+}
+
+on tick {
+  state.idle += time.dt
+  // 沒有人畫的時候，毛線球沿著 noise 自己滾。開了「減少動態效果」就不自動作畫。
+  if state.idle > 3 && !device.reduceMotion && time.every(0.1) {
+    let nx = 20 + 280 * noise(state.seedA + time.t * 0.35)
+    let ny = 12 + 136 * noise(state.seedB + time.t * 0.47)
+    stitch(nx, ny)
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+
+  // 細線按「長度 × 寬度」計面積，很便宜（一條短線是 1/16 單位），所以可以畫很多條。
+  var n = 0
+  for s in state.segs {
+    // 越舊越淡：清單前面的是舊的。
+    let fade = 0.25 + 0.75 * (n + 1) / max(len(state.segs), 1)
+    let c = alpha(mix(kit.accent, kit.accent2, 0.5 + 0.5 * sin(s.tint * 6.2832)), fade)
+    draw.line(s.ax, s.ay, s.bx, s.by, c, {width: 2})                    // 原本的
+    draw.line(W - s.ax, s.ay, W - s.bx, s.by, c, {width: 2})            // 左右鏡射
+    draw.line(s.ax, H - s.ay, s.bx, H - s.by, c, {width: 2})            // 上下鏡射
+    draw.line(W - s.ax, H - s.ay, W - s.bx, H - s.by, c, {width: 2})    // 對角
+    n += 1
+  }
+
+  // 毛線球（筆尖）和它的三個鏡像。
+  let ball = state.penDown ? kit.accent : kit.inkSoft
+  draw.circle(state.penX, state.penY, 4, ball)
+  draw.circle(W - state.penX, state.penY, 3, alpha(ball, 0.5))
+  draw.circle(state.penX, H - state.penY, 3, alpha(ball, 0.5))
+  draw.circle(W - state.penX, H - state.penY, 3, alpha(ball, 0.5))
+
+  // 兩條很淡的對稱軸。
+  draw.line(CX, 0, CX, H, alpha(kit.border, 0.25), {width: 1})
+  draw.line(0, CY, W, CY, alpha(kit.border, 0.25), {width: 1})
+
+  // 還沒有任何線的時候給一句提示。
+  if len(state.segs) == 0 {
+    draw.text(L.drawHere, CX, CY + 30, {size: 11, color: kit.inkSoft, align: "center"})
+  }
+
+  a11y(L.drawHere)
+}

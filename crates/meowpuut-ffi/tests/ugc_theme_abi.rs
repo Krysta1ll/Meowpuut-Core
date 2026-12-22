@@ -1,6 +1,6 @@
 //! C ABI integration tests for Open UGC Theme Studio (`mps_theme_*`).
-//! Run: cargo test -p meowpuut-ffi --features skin --test ugc_theme_abi
-#![cfg(feature = "skin")]
+//! Run: cargo test -p meowpuut-ffi --features script --test ugc_theme_abi
+#![cfg(all(feature = "skin", feature = "script"))]
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString};
@@ -115,6 +115,39 @@ fn ugc_theme_c_abi_roundtrip() {
     // SAFETY: live package bytes, C string, and output buffer.
     let rc = unsafe { mps_theme_install_package(pkg.as_ptr(), pkg.len(), themes_dir2.as_ptr(), out.as_mut_ptr().cast(), out.len()) };
     assert_eq!(rc, MPS_OK, "{}", text(&out));
+
+    // 9b. AI prompt template returns Mew 8.0 T-THEME and its embedded example imports & compiles cleanly.
+    // SAFETY: live output buffer.
+    let rc = unsafe { mps_theme_ai_prompt(out.as_mut_ptr().cast(), out.len()) };
+    assert_eq!(rc, MPS_OK);
+    let prompt_str = text(&out);
+    assert!(prompt_str.contains("@meow 8.0 for keyboard.theme"));
+    assert!(!prompt_str.contains("@meow 6.0"));
+    assert!(prompt_str.contains("view backdrop"));
+    let start = prompt_str.find("```meow\n").expect("prompt contains meow fence") + "```meow\n".len();
+    let end = prompt_str[start..].find("\n```").expect("prompt closes meow fence") + start;
+    let example = &prompt_str[start..end];
+    let imported_ptr = unsafe {
+        meowpuut_ffi::script::mpl_import_theme(example.as_ptr(), example.len(), std::ptr::null(), 0)
+    };
+    assert!(!imported_ptr.is_null(), "embedded example should return JSON");
+    let imported_json = unsafe { CStr::from_ptr(imported_ptr) }.to_str().unwrap().to_owned();
+    unsafe { meowpuut_ffi::script::mpl_free_json(imported_ptr) };
+    let v: serde_json::Value = serde_json::from_str(&imported_json).unwrap();
+    assert_eq!(v["ok"], serde_json::Value::Bool(true), "embedded example diagnostics: {}", v["diagnostics"]);
+
+    let mut theme_json_val = serde_json::from_str::<serde_json::Value>(v["theme_json"].as_str().unwrap()).unwrap();
+    theme_json_val["palette"]["light"]["keyChar"] = serde_json::json!("#FFFDF9");
+    let edited_json = serde_json::to_vec(&theme_json_val).unwrap();
+    let rebound_ptr = unsafe {
+        meowpuut_ffi::script::mpl_rebind_theme_meow8(edited_json.as_ptr(), edited_json.len(), example.as_ptr(), example.len())
+    };
+    assert!(!rebound_ptr.is_null(), "rebind should preserve Mew8 example");
+    let rebound = unsafe { CStr::from_ptr(rebound_ptr) }.to_str().unwrap().to_owned();
+    unsafe { meowpuut_ffi::script::mpl_free_json(rebound_ptr) };
+    assert!(rebound.contains("view backdrop {"));
+    assert!(rebound.contains("deckShader @ 36% { use bokehStars }"));
+    assert!(rebound.contains("#FFFDF9"));
 
     // 9. Remove & verify NotInstalled (23).
     // SAFETY: live C strings.

@@ -115,6 +115,7 @@ fn numeric_ranges() {
     assert_eq!(code(|m| m["glass"]["shape"] = json!("star")), Code::Manifest);
     assert_eq!(code(|m| m["glass"]["lockShape"] = json!(1)), Code::Manifest);
     assert_eq!(code(|m| m["cats"]["seating"] = json!("floating")), Code::Manifest);
+    assert_eq!(code(|m| m["cats"]["seating"] = json!("hidden")), Code::Manifest, "only a pack with its own theme leaves the cats out");
 }
 
 #[test]

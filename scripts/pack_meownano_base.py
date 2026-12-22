@@ -5,7 +5,7 @@ replacing 124.4 MB of legacy static tables (mimo_base 91M + pairs 18M + trigrams
 Layout of `MEOWNANO-BASE-1\0` (40-byte header):
   [0..16]  b"MEOWNANO-BASE-1\0"
   [16..24] off_model: u32, len_model: u32    (MEOWNANO-V2 INT4 neural core, 5.124 MB)
-  [24..32] off_tables: u32, len_tables: u32  (MEOWTAB-V3 unified companion tables, ~2.45 MB)
+  [24..32] off_tables: u32, len_tables: u32  (MEOWTAB-V7 unified companion tables, ~2.45 MB)
   [32..40] off_delta: u32, len_delta: u32    (MEOWDLTA-V1 fresh 2026 terms overlay, ~0.25 MB)
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ from tables_io import (  # noqa: E402
 )
 
 MAGIC_BASE = b"MEOWNANO-BASE-1\0"
-MAGIC_TAB_V3 = b"MEOWTAB-V3\0\0"
+MAGIC_TAB = b"MEOWTAB-V7\0\0"
 TONE_RE = re.compile(r"([a-z]+)([1-5])")
 HAN_RE = re.compile(r"^[㐀-䶿一-鿿]+$")
 
@@ -95,25 +95,107 @@ def extract_tone_masks(native_pinyin_tsv: Path, valid_syls: set[str]) -> tuple[d
     return t_mask, s_mask
 
 
-def encode_syllable_v3_section(syl: SyllableTable, t_mask: dict, s_mask: dict) -> bytes:
+def read_tone_uses(path: Path) -> tuple[dict[str, dict[str, dict[int, int]]], ...]:
+    """(Traditional, Simplified) syllable -> character -> tone -> count (`tone_uses` of compile-native-lexicon.py)."""
+    uses: tuple[dict, dict] = ({}, {})
+    for line in path.read_text(encoding="utf-8").splitlines():
+        numbered, hant, hans, count = line.split("\t")
+        for script, ch in zip(uses, (hant, hans)):
+            tones = script.setdefault(numbered[:-1], {}).setdefault(ch, {})
+            tones[int(numbered[-1])] = tones.get(int(numbered[-1]), 0) + int(count)
+    return uses
+
+
+def tone_order(chars: list[str], tone: int, uses: dict[str, dict[int, int]]) -> list[str]:
+    """The characters of a toned syllable (`chars`, in the order of the syllable without a tone) by their use in the
+    tone. The place of a character in `chars` is that of its main tone (研 and 沿 are yan2, 中 is zhong1). With another
+    tone its count in that tone places it among the characters the tone is the main one of: where the fewest stand on
+    the wrong side of it, as those are not ordered by count alone."""
+    count = {ch: uses.get(ch, {}).get(tone, 0) for ch in chars}
+    moved = [ch for ch in chars if count[ch] < max(uses.get(ch, {}).values(), default=0)]
+    kept = [ch for ch in chars if ch not in set(moved)]
+    placed: list[list[str]] = [[] for _ in range(len(kept) + 1)]
+    for ch in sorted(moved, key=lambda ch: -count[ch]):
+        wrong = best = sum(count[other] > count[ch] for other in kept)
+        place = 0
+        for at, other in enumerate(kept, 1):
+            wrong += (count[other] < count[ch]) - (count[other] > count[ch])
+            if wrong < best:
+                best, place = wrong, at
+        placed[place].append(ch)
+    order = placed[0]
+    for ch, after in zip(kept, placed[1:]):
+        order += [ch, *after]
+    return order
+
+
+def tone_shares(ch: str, mask: int, uses: dict[int, int]) -> dict[int, float]:
+    """log P(tone | character, syllable) for the tones of `mask`, with the floor the syllables of a character have. Even
+    for a character that the text does not count, and for 一 and 不: in a sentence the next syllable gives their tone."""
+    tones = [tone for tone in range(1, 6) if mask & (1 << (tone - 1))]
+    total = sum(uses.get(tone, 0) for tone in tones)
+    if total == 0 or ch in "一不":
+        return dict.fromkeys(tones, 0.0)
+    return {tone: math.log((uses.get(tone, 0) / total + 1e-4) / (1 + 1e-4 * len(tones))) for tone in tones}
+
+
+LONE_INITIAL = 24  # more than a beam offers
+
+
+def most_used_by_initial(syl: SyllableTable, uses: tuple[dict, dict]) -> bytes:
+    """For each Pinyin initial, the characters that begin with it, most used first, as a lone initial offers them."""
     buf = bytearray()
-    for tbl, masks in ((syl.trad, t_mask), (syl.simp, s_mask)):
+    for tbl, use in ((syl.trad, uses[0]), (syl.simp, uses[1])):
+        counts: dict[str, dict[int, int]] = {}
+        for s_str, rows in tbl.items():
+            for initial in {s_str[0], s_str[:2] if s_str[:2] in ("zh", "ch", "sh") else s_str[0]}:
+                of_initial = counts.setdefault(initial, {})
+                for ch, cid, _w, _le in rows:
+                    of_initial[cid] = of_initial.get(cid, 0) + sum(use.get(s_str, {}).get(ch, {}).values())
+        buf += struct.pack("<B", len(counts))
+        for initial, of_initial in sorted(counts.items()):
+            most = sorted(of_initial, key=lambda cid: (-of_initial[cid], cid))[:LONE_INITIAL]
+            buf += struct.pack("<B", len(initial)) + initial.encode("ascii")
+            buf += struct.pack(f"<B{len(most)}H", len(most), *most)
+    return bytes(buf)
+
+
+def encode_syllable_v3_section(syl: SyllableTable, t_mask: dict, s_mask: dict, uses: tuple[dict, dict]) -> bytes:
+    """Rows in the order of use without a tone. A row of several tones has two more bytes for each: its place among the
+    characters of that tone, where the rest keep the order of the rows, and log P(tone | character, syllable) * 20."""
+    buf = bytearray()
+    for tbl, masks, use in ((syl.trad, t_mask, uses[0]), (syl.simp, s_mask, uses[1])):
         items = sorted(tbl.items())
         buf += struct.pack("<H", len(items))
         for s_str, rows in items:
             sb = s_str.encode("ascii")
             buf += struct.pack("<BH", len(sb), len(rows))
             buf += sb
+            full_masks = {(s_str, ch): masks.get((s_str, ch), 0x1F) for ch, _cid, _w, _le in rows}  # all tones if unknown
+            places = {
+                (ch, tone): place
+                for tone in range(1, 6)
+                for place, ch in enumerate(
+                    tone_order([row[0] for row in rows if full_masks[(s_str, row[0])] & (1 << (tone - 1))], tone, use.get(s_str, {}))
+                )
+            }
             for ch, cid, _w, le in rows:
                 q_le = max(-127, min(0, int(round(le * 20.0))))
-                tm = masks.get((s_str, ch), 0x1F) or 0x1F  # default all tones if unknown
+                tm = full_masks[(s_str, ch)]
                 # Bit 7: a Traditional form inside a Simplified list (`SylCand::trad_form`).
                 trad_form = 0x80 if tbl is syl.simp and ch in syl.simp_trad_forms else 0
-                buf += struct.pack("<HbB", cid, q_le, (tm & 0x1F) | trad_form)
+                buf += struct.pack("<HbB", cid, q_le, tm | trad_form)
+                if tm.bit_count() > 1:
+                    shares = tone_shares(ch, tm, use.get(s_str, {}).get(ch, {}))
+                    for tone, share in shares.items():
+                        buf += struct.pack("<Bb", min(255, places[(ch, tone)]), max(-127, round(share * 20.0)))
     return bytes(buf)
 
 
-def encode_jianpin_section(native_pinyin_tsv: Path, valid_syls: set[str], blocked) -> tuple[bytes, dict]:
+ABBREVIATED_WORDS = 6  # `ABBREVIATED_WORDS` in nano/tables.rs
+
+
+def encode_jianpin_section(native_pinyin_tsv: Path, valid_syls: set[str], blocked, compiler_mod) -> tuple[bytes, dict]:
     """Build compact 8,192-bucket 40-bit-hashed Jianpin (initials + first-syl-mixed) table (~190 KB)."""
     # Collect best (weight, hant, hans, syls) per unique hant word (len 2..4, weight >= 4800, not blocked)
     best_word: dict[str, tuple[int, str, tuple[str, ...]]] = {}
@@ -144,36 +226,37 @@ def encode_jianpin_section(native_pinyin_tsv: Path, valid_syls: set[str], blocke
             if prev is None or w > prev[0]:
                 best_word[hant] = (w, hans, syls)
 
+    first_symbol = {s: (compiler_mod.encode(s.replace("v", "ü") + "1") or s)[0] for s in valid_syls}
     # Map each abbrev key -> list[(weight, hant, hans)]
-    by_key: dict[str, list[tuple[int, str, str]]] = defaultdict(list)
+    by_key: dict[str, list[tuple[int, str, str, str]]] = defaultdict(list)  # with the first symbols
     for hant, (w, hans, syls) in best_word.items():
+        symbols = "".join(first_symbol[s] for s in syls)
         # 1) Pure first-letter initials (e.g., `wd`, `zmb`, `jt`, `nh`, `xhn`)
         k_short = "".join(s[0] for s in syls)
-        by_key[k_short].append((w, hant, hans))
+        by_key[k_short].append((w, hant, hans, symbols))
         # 2) Long-initial variant with zh/ch/sh preserved (e.g., `zhg`, `shj`)
         k_long = "".join(s[:2] if s[:2] in ("zh", "ch", "sh") else s[0] for s in syls)
         if k_long != k_short:
-            by_key[k_long].append((w, hant, hans))
+            by_key[k_long].append((w, hant, hans, symbols))
         # 3) Mixed first-syllable + rest initials for common words (w >= 4800: `wod`, `nid`, `xianz`, `woxh`)
         if w >= 4800:
             k_mix = syls[0] + "".join(s[0] for s in syls[1:])
             if k_mix != k_short and k_mix != k_long:
-                by_key[k_mix].append((w, hant, hans))
+                by_key[k_mix].append((w, hant, hans, symbols))
 
-    # Keep top-6 heaviest unique words per key
+    # The heaviest words of each key. The letters of a key stand for several Zhuyin first symbols (`zs` is ㄗㄙ, ㄗㄕ, ㄓㄙ
+    # or ㄓㄕ), and typed symbols say which: the heaviest words of each sequence follow.
     trimmed: dict[str, list[tuple[int, str, str]]] = {}
     for k, lst in by_key.items():
-        lst.sort(key=lambda x: (-x[0], x[1]))
-        out_l = []
-        seen = set()
-        for w, ht, hs in lst:
-            if ht in seen:
-                continue
-            seen.add(ht)
-            out_l.append((w, ht, hs))
-            if len(out_l) >= 6:
-                break
-        trimmed[k] = out_l
+        lst = sorted(set(lst), key=lambda x: (-x[0], x[1]))
+        kept, per_symbols = lst[:ABBREVIATED_WORDS], defaultdict(int)
+        for _w, _ht, _hs, symbols in kept:
+            per_symbols[symbols] += 1
+        for entry in lst[ABBREVIATED_WORDS:]:
+            if per_symbols[entry[3]] < ABBREVIATED_WORDS:
+                per_symbols[entry[3]] += 1
+                kept.append(entry)
+        trimmed[k] = [entry[:3] for entry in kept]
 
     # 8,192 buckets (top 13 bits of 40-bit hash), store low 24 bits (3B) -> 37 bits effective, check 0 collisions!
     chosen_salt = 0
@@ -283,11 +366,11 @@ def encode_zhuyin_map_section(valid_syls: set[str], compiler_mod) -> tuple[bytes
 
 
 def encode_nosuggest_section(native_pinyin_tsv: Path) -> tuple[bytes, dict]:
-    """Encode sorted 64-bit hashes + 2048-bit Bloom filter + exact full-spelling table for never-volunteer."""
+    """Encode sorted 64-bit hashes + 2048-bit Bloom filter + the words with their own readings for never-volunteer."""
     sub_h: set[int] = set()
     whole_h: set[int] = set()
     keep_h: set[int] = set()
-    exact_map: dict[int, list[tuple[int, str, str]]] = defaultdict(list)  # bare_py_hash -> [(w, hant, hans)]
+    spelled: dict[tuple[str, str, str], int] = {}  # (reading with tones, hant, hans) -> weight
     bloom = [0] * 32
 
     with open(native_pinyin_tsv, "r", encoding="utf-8") as f:
@@ -297,7 +380,7 @@ def encode_nosuggest_section(native_pinyin_tsv: Path) -> tuple[bytes, dict]:
             parts = ln.rstrip("\n").split("\t")
             if len(parts) < 6:
                 continue
-            bare, _num, hant, hans, w_s, flag = parts[:6]
+            bare, reading, hant, hans, w_s, flag = parts[:6]
             if flag in ("n", "w"):
                 for txt in (hant, hans):
                     th = fnv1a_64(txt.encode("utf-8"))
@@ -309,8 +392,8 @@ def encode_nosuggest_section(native_pinyin_tsv: Path) -> tuple[bytes, dict]:
                         w_i, bit = char_bloom_slot(txt[0])
                         bloom[w_i] |= bit
                 if " " not in bare and bare.isascii() and bare.isalpha() and bare.islower():
-                    ph = fnv1a_64(bare.encode("ascii"))
-                    exact_map[ph].append((int(w_s), hant, hans))
+                    key = (reading, hant, hans)
+                    spelled[key] = max(spelled.get(key, 0), int(w_s))
             elif flag == "k":
                 for txt in (hant, hans):
                     keep_h.add(fnv1a_64(txt.encode("utf-8")))
@@ -318,20 +401,11 @@ def encode_nosuggest_section(native_pinyin_tsv: Path) -> tuple[bytes, dict]:
     sub_list = sorted(sub_h)
     whole_list = sorted(whole_h)
     keep_list = sorted(keep_h)
-    # Flatten exact blocked words keyed by bare_pinyin_hash (so typing full spelling STILL offers them!)
-    exact_records: list[tuple[int, str, str]] = []
-    for ph in sorted(exact_map):
-        seen_t = set()
-        for _w, ht, hs in sorted(exact_map[ph], key=lambda x: -x[0]):
-            if ht in seen_t:
-                continue
-            seen_t.add(ht)
-            exact_records.append((ph, ht, hs))
-            if len(seen_t) >= 2:
-                break
+    # Every word under every reading it is listed with, so typing it in full still offers it; the heaviest first.
+    records = sorted(spelled, key=lambda key: (-spelled[key], key))
 
     buf = bytearray()
-    buf += struct.pack("<IIII", len(sub_list), len(whole_list), len(keep_list), len(exact_records))
+    buf += struct.pack("<IIII", len(sub_list), len(whole_list), len(keep_list), len(records))
     for b_word in bloom:
         buf += struct.pack("<Q", b_word)
     for h in sub_list:
@@ -340,12 +414,12 @@ def encode_nosuggest_section(native_pinyin_tsv: Path) -> tuple[bytes, dict]:
         buf += struct.pack("<Q", h)
     for h in keep_list:
         buf += struct.pack("<Q", h)
-    for ph, ht, hs in exact_records:
-        htb, hsb = ht.encode("utf-8"), hs.encode("utf-8")
-        buf += struct.pack("<QBB", ph, len(htb), len(hsb)) + htb + hsb
+    for record in records:
+        parts = [part.encode("utf-8") for part in record]
+        buf += bytes(map(len, parts)) + b"".join(parts)
     return bytes(buf), {
         "sub": len(sub_list), "whole": len(whole_list), "keep": len(keep_list),
-        "exact": len(exact_records), "bytes": len(buf),
+        "exact": len(records), "bytes": len(buf),
     }
 
 
@@ -430,26 +504,26 @@ def main():
     native_py = args.lexicon_src / "native-pinyin.tsv"
     model_bytes = read_model_bytes(args.model)
     char2id = read_model_char2id(model_bytes)
-    syl = SyllableTable.from_native_pinyin(native_py, char2id, args.converter)
+    uses = read_tone_uses(args.lexicon_src / "tone-uses.tsv")
+    syl = SyllableTable.from_native_pinyin(native_py, char2id, args.converter, uses[0])
     valid_syls = set(syl.trad) | set(syl.simp)
     t_mask, s_mask = extract_tone_masks(native_py, valid_syls)
 
     # Build PREJT and purge any blocked (never-volunteer) words so PREJT never volunteers them
     prejt = PhoneticRelativeJumpTable.from_meowpuut_sources(
-        ROOT, syl_table=syl, include_names=True, include_terms=True,
-        include_common_words=args.common_words, native_pinyin_tsv=native_py,
+        ROOT, syl_table=syl, native_pinyin_tsv=native_py, common_words=args.common_words, uses=uses,
     )
     purged_blocked = 0
     for (sc, py_key), bucket in list(prejt._buckets.items()):
         tbl = syl.trad if sc == "t" else syl.simp
         syls = py_key.split(" ")
         kept = []
-        for ranks, tier in bucket:
+        for ranks, tier, tones in bucket:
             word = "".join(tbl[s][r][0] for s, r in zip(syls, ranks))
             if blocked.zh_hit(word):
                 purged_blocked += 1
                 continue
-            kept.append((ranks, tier))
+            kept.append((ranks, tier, tones))
         if kept:
             prejt._buckets[(sc, py_key)] = kept
         else:
@@ -458,16 +532,16 @@ def main():
     en = CompactEnglishTable.from_meowpuut(ROOT)
     ja = CompactJapaneseTable.from_meowpuut(ROOT)
 
-    s0_syl = encode_syllable_v3_section(syl, t_mask, s_mask)
-    s1_prejt, p_st = encode_prejt_v2_section(prejt)
-    s2_jpn, jp_st = encode_jianpin_section(native_py, valid_syls, blocked)
+    s0_syl = encode_syllable_v3_section(syl, t_mask, s_mask, uses) + most_used_by_initial(syl, uses)
+    s1_prejt, p_st = encode_prejt_v2_section(prejt, syl, t_mask, s_mask)
+    s2_jpn, jp_st = encode_jianpin_section(native_py, valid_syls, blocked, compiler)
     s3_zhy, zh_st = encode_zhuyin_map_section(valid_syls, compiler)
     s4_ns, ns_st = encode_nosuggest_section(native_py)
     s5_en, en_st = encode_latin_and_english_section(ROOT / "DataSources/mimo-latin/latin.tsv", en)
     s6_ja = encode_japanese_v2_section(ja)
     s7_emo, emo_st = encode_emoji_section(args.lexicon_src / "associations.json")
 
-    tab_v3 = bytearray(MAGIC_TAB_V3)
+    tab_v3 = bytearray(MAGIC_TAB)
     secs = (s0_syl, s1_prejt, s2_jpn, s3_zhy, s4_ns, s5_en, s6_ja, s7_emo)
     tab_v3 += struct.pack("<8I", *(len(s) for s in secs))
     for s in secs:
@@ -497,7 +571,7 @@ def main():
     print(
         f"Packed {args.out} ({len(out)/1e6:.3f} MB REAL UNCOMPRESSED DISK!) in {time.perf_counter()-t0:.2f}s:\n"
         f"  MEOWNANO-V2 INT4 Core:            {len(model_bytes)/1e6:6.3f} MB\n"
-        f"  MEOWTAB-V3 Unified Tables:        {len(tab_v3)/1e6:6.3f} MB\n"
+        f"  MEOWTAB-V7 Unified Tables:        {len(tab_v3)/1e6:6.3f} MB\n"
         f"    Sec0 SyllableTable (+tones):    {len(s0_syl)/1e3:6.1f} KB\n"
         f"    Sec1 PREJT v2 (purged {purged_blocked} blk): {len(s1_prejt)/1e6:6.3f} MB (keys={p_st['unique_py_keys']:,}, max_b={p_st['max_bucket_cnt']})\n"
         f"    Sec2 Jianpin ({jp_st['words']:,} words):   {len(s2_jpn)/1e3:6.1f} KB (keys={jp_st['keys']:,}, max_b={jp_st['max_c']})\n"

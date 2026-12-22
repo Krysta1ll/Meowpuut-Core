@@ -24,7 +24,7 @@
 use std::cmp::Ordering;
 
 use crate::decoder::{
-    decode_into, decode_with_buffers, fallback_into, has_exact_match, unfinished_phrase_into,
+    decode_into, decode_with_buffers, has_exact_match, unfinished_phrase_into,
 };
 use crate::fallback::{dropped_letter_candidate, Fuzz};
 use crate::mixed::unfinished_japanese_prefix_into;
@@ -32,7 +32,7 @@ use crate::reading::{zhuyin_symbol_for_key, CANDIDATE_LIMIT, MAX_INPUT};
 use crate::segments::{
     pinyin_segments_into, predictive_segments_into, unfinished_sentence_into, zhuyin_segments_into,
 };
-use crate::session::Session;
+use crate::session::{ActiveEngine, Session};
 use crate::workspace::DecodeOutputSoA;
 use crate::{CandidateKind, CandidateScoreKind};
 
@@ -101,127 +101,155 @@ impl Session {
 
     /// Recomputes preedit and ranked candidates into the session's SoA candidate pool.
     pub fn refresh(&mut self) {
-        self.complete_memo = 0;
-        self.preedit.clear();
-
-        // Unified `MeowNano-Universal` fast path (`MEOWNANO-BASE-1`): replaces 124 MB legacy static tables!
-        if let Some(nano) = self.lexicon.nano() {
-            if self.nano_nine_key {
-                self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
-                crate::nano::decode_nine_key_nano(
-                    &nano.model,
-                    &nano.tables,
-                    nano.nine_key(),
-                    self.lexicon.english(),
-                    self.input.as_bytes(),
-                    self.hans,
-                    &mut self.nano_scratch,
-                    &mut self.candidates,
-                    &mut self.preedit,
-                );
+        match &mut self.engine {
+            ActiveEngine::Shuangpin(sp) => {
+                sp.refresh();
                 self.page = 0;
                 return;
             }
-            if self.lexicon.pinyin {
-                self.preedit.push_str(&self.input);
-            } else {
-                for &b in self.input.as_bytes() {
-                    if let Some(sym) = zhuyin_symbol_for_key(b) {
-                        self.preedit.push_str(sym);
-                    }
+            ActiveEngine::Cangjie(_) => return,
+            ActiveEngine::NineKey(state) => {
+                self.complete_memo = 0;
+                self.preedit.clear();
+                self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
+                if let Some(nano) = self.lexicon.nano() {
+                    crate::nano::decode_nine_key_nano(
+                        &nano.model,
+                        &nano.tables,
+                        nano.nine_key(),
+                        self.lexicon.english(),
+                        self.input.as_bytes(),
+                        self.hans,
+                        &self.segment_context,
+                        &mut self.nano_scratch,
+                        &mut self.candidates,
+                        &mut self.preedit,
+                    );
+                } else {
+                    state.decode(
+                        &self.lexicon, &self.japanese, self.input.as_bytes(), self.hans,
+                        self.scratch.lattice.left, &mut self.candidates, &mut self.preedit,
+                    );
                 }
+                self.page = 0;
+                return;
             }
-            crate::nano::decode_nano_with_opts(
-                &nano.model,
-                &nano.tables,
-                &self.input,
-                self.lexicon.pinyin,
-                self.hans,
-                &self.segment_context,
-                false,
-                false,
-                16,
-                Some(&self.learned),
-                &mut self.nano_scratch,
-                &mut self.ranked_work,
-            );
-            if self.lexicon.pinyin
-                && !self.japanese.is_empty()
-                && (5..=MAX_INPUT).contains(&self.input.len())
-                && !has_exact_match(&self.lexicon, &self.input)
-            {
-                // Input no Pinyin could continue (`yueliangki`) makes its typo correction (`ki` -> `li`) a
-                // guess: a reviewed Japanese reading of the tail outranks it, as it outranks a lone leading
-                // character. Input that still reads as unfinished Pinyin (`nihap`) keeps its correction first.
-                let only_fallback = self.ranked_work.is_empty()
-                    || (self.ranked_work.score_kind[0] == CandidateScoreKind::Fallback as u32
-                        && (self.ranked_work.consumed[0] < self.input.len()
-                            || (self.ranked_work.kind[0] == CandidateKind::Correction as u32
-                                && !crate::nano::segment::is_pinyin_prefix(&nano.tables, &self.input))));
-                unfinished_japanese_prefix_into(
-                    &self.lexicon,
-                    &self.japanese,
-                    &self.input,
-                    self.hans,
-                    only_fallback,
-                    &mut self.scratch,
-                    &mut self.segments_work,
-                );
-                let mut position = if only_fallback { 0 } else { 2.min(self.ranked_work.len()) };
-                for i in 0..self.segments_work.len() {
-                    let (it_text, it_consumed) = (self.segments_work.text(i), self.segments_work.consumed[i]);
-                    if let Some(ex_idx) = (0..self.ranked_work.len())
-                        .find(|&r| same_selection(&self.ranked_work, r, it_text, it_consumed))
-                    {
-                        if ex_idx < position {
-                            continue;
-                        }
-                        let (t_off, t_len, cons, knd, sknd, scr) = remove_item_at(&mut self.ranked_work, ex_idx);
-                        self.ranked_work.text_offset.insert(position, t_off);
-                        self.ranked_work.text_len.insert(position, t_len);
-                        self.ranked_work.consumed.insert(position, cons);
-                        self.ranked_work.kind.insert(position, knd);
-                        self.ranked_work.score_kind.insert(position, sknd);
-                        self.ranked_work.score.insert(position, scr);
+            ActiveEngine::Phonetic26 => {
+                if let Some(nano) = self.lexicon.nano() {
+                    self.complete_memo = 0;
+                    self.preedit.clear();
+                    if self.nano_nine_key {
+                        self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
+                        crate::nano::decode_nine_key_nano(
+                            &nano.model,
+                            &nano.tables,
+                            nano.nine_key(),
+                            self.lexicon.english(),
+                            self.input.as_bytes(),
+                            self.hans,
+                            &self.segment_context,
+                            &mut self.nano_scratch,
+                            &mut self.candidates,
+                            &mut self.preedit,
+                        );
+                        self.page = 0;
+                        return;
+                    }
+                    if self.lexicon.pinyin {
+                        self.preedit.push_str(&self.input);
                     } else {
-                        self.ranked_work.insert_at(
-                            position,
-                            it_text,
-                            it_consumed,
-                            CandidateKind::Partial as u32,
-                            CandidateScoreKind::None as u32,
-                            0.0,
+                        for &b in self.input.as_bytes() {
+                            if let Some(sym) = zhuyin_symbol_for_key(b) {
+                                self.preedit.push_str(sym);
+                            }
+                        }
+                    }
+                    crate::nano::decode_nano_with_opts(
+                        &nano.model,
+                        &nano.tables,
+                        &self.input,
+                        self.lexicon.pinyin,
+                        self.hans,
+                        &self.segment_context,
+                        false,
+                        false,
+                        16,
+                        Some(&self.learned),
+                        &mut self.nano_scratch,
+                        &mut self.ranked_work,
+                    );
+                    if self.lexicon.pinyin
+                        && !self.japanese.is_empty()
+                        && (5..=MAX_INPUT).contains(&self.input.len())
+                        && !has_exact_match(&self.lexicon, &self.input)
+                    {
+                        // Input no Pinyin could continue (`yueliangki`) makes its typo correction (`ki` -> `li`) a
+                        // guess: a reviewed Japanese reading of the tail outranks it, as it outranks a lone leading
+                        // character. Input that still reads as unfinished Pinyin (`nihap`) keeps its correction first.
+                        let only_fallback = self.ranked_work.is_empty()
+                            || (self.ranked_work.score_kind[0] == CandidateScoreKind::Fallback as u32
+                                && (self.ranked_work.consumed[0] < self.input.len()
+                                    || (self.ranked_work.kind[0] == CandidateKind::Correction as u32
+                                        && !crate::nano::segment::is_pinyin_prefix(&nano.tables, &self.input))));
+                        unfinished_japanese_prefix_into(
+                            &self.lexicon,
+                            &self.japanese,
+                            &self.input,
+                            self.hans,
+                            only_fallback,
+                            &mut self.scratch,
+                            &mut self.segments_work,
+                        );
+                        let mut position = if only_fallback { 0 } else { 2.min(self.ranked_work.len()) };
+                        for i in 0..self.segments_work.len() {
+                            let (it_text, it_consumed) = (self.segments_work.text(i), self.segments_work.consumed[i]);
+                            if nano.tables.no_suggest.mentions_no_suggest(it_text) {
+                                continue;
+                            }
+                            if let Some(ex_idx) = (0..self.ranked_work.len())
+                                .find(|&r| same_selection(&self.ranked_work, r, it_text, it_consumed))
+                            {
+                                if ex_idx < position {
+                                    continue;
+                                }
+                                let (t_off, t_len, cons, knd, sknd, scr) = remove_item_at(&mut self.ranked_work, ex_idx);
+                                self.ranked_work.text_offset.insert(position, t_off);
+                                self.ranked_work.text_len.insert(position, t_len);
+                                self.ranked_work.consumed.insert(position, cons);
+                                self.ranked_work.kind.insert(position, knd);
+                                self.ranked_work.score_kind.insert(position, sknd);
+                                self.ranked_work.score.insert(position, scr);
+                            } else {
+                                self.ranked_work.insert_at(
+                                    position,
+                                    it_text,
+                                    it_consumed,
+                                    CandidateKind::Partial as u32,
+                                    CandidateScoreKind::None as u32,
+                                    0.0,
+                                );
+                            }
+                            position += 1;
+                            self.ranked_work.truncate(CANDIDATE_LIMIT);
+                        }
+                    }
+                    self.candidates.clear();
+                    for i in 0..self.ranked_work.len() {
+                        self.candidates.push(
+                            self.ranked_work.text(i),
+                            self.ranked_work.consumed[i],
+                            self.ranked_work.kind[i],
+                            self.ranked_work.score_kind[i],
+                            self.ranked_work.score[i],
                         );
                     }
-                    position += 1;
-                    self.ranked_work.truncate(CANDIDATE_LIMIT);
+                    self.page = 0;
+                    return;
                 }
             }
-            self.candidates.clear();
-            for i in 0..self.ranked_work.len() {
-                self.candidates.push(
-                    self.ranked_work.text(i),
-                    self.ranked_work.consumed[i],
-                    self.ranked_work.kind[i],
-                    self.ranked_work.score_kind[i],
-                    self.ranked_work.score[i],
-                );
-            }
-            self.page = 0;
-            return;
         }
-
-        if self.nine_key.is_some() {
-            self.preedit.extend(self.input.bytes().map(|b| char::from(b.to_ascii_lowercase())));
-            if let Some(state) = &mut self.nine_key {
-                state.decode(
-                    &self.lexicon, &self.japanese, self.input.as_bytes(), self.hans,
-                    self.scratch.lattice.left, &mut self.candidates, &mut self.preedit,
-                );
-            }
-            self.page = 0;
-            return;
-        }
+        self.complete_memo = 0;
+        self.preedit.clear();
         if self.lexicon.pinyin {
             self.preedit.push_str(&self.input);
         } else {
@@ -335,7 +363,7 @@ impl Session {
             zhuyin_segments_into(&self.lexicon, &self.input, self.hans, &mut self.scratch, &mut self.segments_work);
             let after_tone = self.zhuyin_initial_after_tone();
             if after_tone && self.segments_work.is_empty() {
-                fallback_into(&self.lexicon, &self.input, self.hans, true, &mut self.scratch.fallback_raw, &mut self.scratch.fallback_order, &mut self.scratch.fallback_out);
+                crate::fallback::fallback_into_on(&self.scratch.plane, &self.lexicon, &self.input, self.hans, true, &mut self.scratch.fallback_raw, &mut self.scratch.fallback_order, &mut self.scratch.fallback_out);
                 for i in 0..self.scratch.fallback_out.len() {
                     if self.scratch.fallback_out.consumed[i] < self.input.len() {
                         self.segments_work.push(self.scratch.fallback_out.text(i), self.scratch.fallback_out.consumed[i], CandidateKind::Partial as u32, CandidateScoreKind::Fallback as u32, 0.0);
@@ -367,7 +395,7 @@ impl Session {
         }
 
         if self.ranked_work.is_empty() {
-            fallback_into(&self.lexicon, &self.input, self.hans, true, &mut self.scratch.fallback_raw, &mut self.scratch.fallback_order, &mut self.scratch.fallback_out);
+            crate::fallback::fallback_into_on(&self.scratch.plane, &self.lexicon, &self.input, self.hans, true, &mut self.scratch.fallback_raw, &mut self.scratch.fallback_order, &mut self.scratch.fallback_out);
             for i in 0..self.scratch.fallback_out.len() {
                 let cons = self.scratch.fallback_out.consumed[i];
                 let kind = if cons < self.input.len() { CandidateKind::Partial as u32 } else { CandidateKind::Correction as u32 };
@@ -436,6 +464,8 @@ impl Session {
         let consumed = self.ranked_work.consumed[i].min(whole_len);
         let is_volunteered = if consumed == whole_len {
             self.lexicon.volunteers_with_sounds(&self.input, full_sounds, text)
+        } else if full_sounds.len() == whole_len {
+            self.lexicon.volunteers_with_sounds(&self.input[..consumed], &full_sounds[..consumed], text)
         } else {
             self.lexicon.volunteers(&self.input[..consumed], text)
         };

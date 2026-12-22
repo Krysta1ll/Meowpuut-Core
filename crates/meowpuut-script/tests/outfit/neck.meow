@@ -1,0 +1,24 @@
+@meow 8.0 for pet.outfit
+// neck — 紅格領巾: twill check, ends on spring bones
+outfit {
+  name: "紅格領巾"
+  for: momo
+}
+fn check(uv: vec2) -> color {
+  let a = step(0.5, fract(uv.x / 2.0))
+  let b = step(0.5, fract(uv.y / 2.0))
+  return mix(#B8443A, #8E2F2A, 0.5 * (a + b))
+}
+fn twill(uv: vec2) -> num { return 0.5 + 0.5 * sin((uv.x + uv.y) * 18.0) }
+fabric plaid {
+  color: use check
+  relief: use twill depth 0.2
+  response: matte
+  shade: 0.6
+}
+wear neck {
+  base: scarf.knit
+  shape: length 0.6 knot 0.3
+  main: plaid
+  sway: 0.7
+}

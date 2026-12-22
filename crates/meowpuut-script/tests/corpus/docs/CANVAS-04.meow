@@ -1,0 +1,95 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  needs: cats draw haptic kit pads sfx time touch
+  rate: 30
+  pads: keys
+}
+
+// 一圈漣漪。tone 是音級，用來決定顏色。
+struct Ripple { x: num, y: num, age: num, tone: num }
+
+let LIFE = 0.8           // 一圈漣漪活幾秒
+let GROW = 40            // 半徑每秒長多少
+
+state {
+  ripples: list<Ripple, 16>
+  lastPad: [num; 4]      // 每根手指目前在哪顆鍵上；-1 表示不在任何鍵上
+  beat: num = 0          // 剛彈過時是 1，之後衰減到 0；讓 Momo 點頭
+  played: num = 0        // 這次一共彈了幾個音
+}
+
+// 彈第 i 顆鍵：發聲、震一下、放一圈漣漪。
+fn strike(i) {
+  // 欄決定音級（0–9，跨兩個八度），列決定八度：最上面一排最高。
+  let degree = pad.col(i)
+  sfx.note(degree, {scale: "pentatonic", voice: "kalimba", octave: 1 - pad.row(i), gain: 0.8})
+  haptic.tap("light")
+
+  // 清單滿了就先丟掉最舊的那一圈，新的才放得進去。
+  if len(state.ripples) >= 16 { state.ripples.removeAt(0) }
+  let c = pad.center(i)
+  state.ripples.push({x: c.x, y: c.y, age: 0, tone: degree})
+
+  state.beat = 1
+  state.played += 1
+}
+
+on start {
+  // 陣列的預設值是 0，但 0 是一顆真的鍵，所以要先填成 -1。
+  for k in 0..4 { state.lastPad[k] = -1 }
+}
+
+// 手指在某顆鍵上按下。p.index 是位置索引，不是字母。
+on press(p) {
+  strike(p.index)
+  state.lastPad[p.id] = p.index
+}
+
+on release(p) {
+  state.lastPad[p.id] = -1
+}
+
+// 滑奏：手指綁定在按下時的那顆鍵，滑到別顆不會自動觸發 press，
+// 所以在 move 裡用幾何 API 自己判斷現在在哪顆上。
+on touch(t) {
+  if t.phase != "move" { return }
+  let i = pad.at(t.x, t.y)
+  if i >= 0 && i != state.lastPad[t.id] {
+    strike(i)
+    state.lastPad[t.id] = i
+  }
+}
+
+on tick {
+  for r in state.ripples {
+    r.age += time.dt
+    if r.age > LIFE { state.ripples.remove(r) }
+  }
+  // 節拍能量在 0.4 秒內衰減完。
+  state.beat = max(state.beat - 2.5 * time.dt, 0)
+}
+
+view {
+  // 不呼叫 draw.clear：畫布從透明開始，底下是主題的底板和宿主畫的鍵位輪廓。
+  // 鍵被按下時的高亮也是宿主畫的，這裡只畫漣漪。
+
+  for r in state.ripples {
+    let k = r.age / LIFE                                   // 0 → 1
+    let ring = mix(kit.accent, kit.accent2, r.tone / 9)    // 音越高越偏第二強調色
+    // 開了「減少動態效果」時漣漪不擴散，只淡出。
+    let radius = device.reduceMotion ? 14 : 6 + GROW * r.age
+    // 只畫外框的圓也按包圍盒計面積：最大半徑 38，約 8 單位一圈。
+    draw.circle(r.x, r.y, radius, alpha(ring, 1 - k), {outline: 2})
+    draw.circle(r.x, r.y, 3 + 10 * k, alpha(ring, 0.5 * (1 - k)))
+  }
+
+  // Momo 坐在第 2 列左邊的空位（那裡沒有 pad；貓、圖示、數字畫不進 pad 的矩形），跟著節拍點頭。
+  draw.cat("momo", "sit", 24, 132 - 4 * state.beat, 30)
+
+  // 右邊的空位顯示彈了幾個音。
+  draw.icon("note", 290, 122, 10, kit.inkSoft)
+  draw.number(state.played, 290, 142, {size: 12, color: kit.inkSoft, align: "center"})
+
+  a11y(L.playAnyKey)
+}

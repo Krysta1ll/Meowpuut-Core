@@ -1,0 +1,7 @@
+// 41-bad-fn-table-size
+// expect: E-BUD-005
+layout keys(k) {
+  breakpoints 330 360 400 430
+  let kind = select(k.idiom == phone, 0, select(k.idiom == landscape, 1, select(k.idiom == wide, 2, select(k.idiom == pad, 3, 4))))
+  place: 1u * (k.row + 1) + 0.001u * k.col + 0.0001u * k.text_step + 0.00001u * k.page + 0.01u * k.bp + 0.1u * kind, 1row, 1u, 1row
+}

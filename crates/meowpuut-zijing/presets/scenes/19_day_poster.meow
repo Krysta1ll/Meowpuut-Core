@@ -1,0 +1,55 @@
+@meow 8.0 for deco.wallpaper
+
+cart { needs: cats draw kit }
+
+// 海上日出: a low morning sun sits on the sea; Mimimo and Momo sit side by side in front of it.
+// The sea is the field (the 海 place), shifted so its horizon meets ours and cut off at the
+// horizon; the sky and the sun are ours, the sun above the field's own reflection column.
+// Everything is drawn in field points and scaled by `z`.
+
+view {
+  let dark = kit.dark
+  let ink = kit.ink
+  let cool = kit.inkSoft
+  let red = kit.accent
+  let paper = kit.deck
+  let z = box.w >= 2000 ? 4 : (box.w * box.h >= 250000 ? 2 : 1)
+  let fw = box.w / z
+  let fh = box.h / z
+  let tall = fh > fw
+  let hz = floor(fh * (tall ? 0.58 : 0.64))
+  // The field's horizon is 46 points down a box wider than tall (every box here is).
+  let top = hz - 46
+
+  draw.push()
+  draw.scale(z, z)
+  draw.clear(paper)
+  draw.linearGrad(0, 0, fw, hz, mix(paper, cool, dark ? 0.30 : 0.16), mix(paper, red, dark ? 0.16 : 0.10), {angle: 90deg})
+
+  // The sun: half a disc of 2-point rows on the horizon, x where the 海 place keeps its sun.
+  let sx = fw * 0.62
+  let r = floor(min(fh * 0.13, fw * 0.22))
+  draw.radialGrad(sx, hz, r * 2.2, r * 1.6, alpha(red, dark ? 0.22 : 0.16), alpha(red, 0))
+  for k in 0..120 {
+    let dy = k * 2
+    if dy < r {
+      let half = floor(sqrt(r * r - dy * dy) / 2) * 2
+      draw.rect(sx - half, hz - dy - 3, half * 2, 3, red)
+    }
+  }
+
+  draw.push()
+  draw.clip(0, hz, fw, fh - hz)
+  draw.field("day-poster", 0, top, fw, fh - top, {cell: 6, passes: 2})
+  draw.pop()
+  draw.rect(0, hz, fw, 1, ink)
+
+  // The cats, small against the sun (the web poster: Momo 24 cat-pixels left of the sun's centre,
+  // Mimimo 4 to its right; a cat is 22 cat-pixels wide). A sitting cat's feet are 0.34 of its size
+  // below its anchor.
+  let cs = tall ? 34 : 40
+  let cp = cs / 22
+  draw.cat("momo", "sit", sx - 24 * cp + 11 * cp, hz - cs * 0.34, cs)
+  draw.cat("mimimo", "sit", sx + 4 * cp + 11 * cp, hz - cs * 0.31, cs * 0.9)
+  draw.pop()
+}

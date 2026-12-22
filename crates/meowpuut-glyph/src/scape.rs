@@ -24,6 +24,7 @@ use crate::pools::{self, Pools};
 use crate::scenes::{self, DiscSpec, Framing, GroundKind, GroundSpec, LandShape, LayerKind, LayerSpec, SceneSpec, TreeKind, SKY_LAYER};
 use crate::seam::{self, SeamSpec, SpireSpec};
 use crate::sink::Sink;
+use crate::spectacle::{BirdCell, BirdDraw};
 use crate::theme::{Colors, Layout, Theme};
 use crate::world::{World, FORM, STEP_UNITS};
 
@@ -714,6 +715,8 @@ impl Scape {
         let poster = layout.poster.filter(|_| self.framing == Framing::Poster);
         let ridge = if let Some(po) = poster {
             po.ridge
+        } else if self.framing == Framing::Rows && layout.rows_ridge > 0.0 {
+            layout.rows_ridge
         } else if self.framing == Framing::Rows {
             layout.lane_feet(0).unwrap_or(150.0) - 2.0
         } else if layout.horizon > 0.0 {
@@ -2032,6 +2035,8 @@ impl Scape {
         let c = ctx.c;
         let pool = self.preset.back.iter().chain(self.preset.front).next().map_or("dust", |l| l.pool);
         let ground = self.ridge_at(self.width / 2.0);
+        // Typing fast: the wind's lines race across the sky above the ridge, under the storm.
+        sp.wind(m, self.width, (ground - 6.0).max(30.0), |ch, x, y| sink.text(ch, x, y, 10, false, c.ink, REGULAR));
         let turn = world.epoch / 4 + 9;
         for f in sp.storm(m, self.width, (ground + 30.0).max(60.0), |k| ctx.pools.glyph(pool, 0.5, h2(k, turn))) {
             sink.text(f.ch, q(f.x, 2.0), q(f.y, 2.0), f.size, false, if f.red { c.red } else { c.ink }, REGULAR);
@@ -2039,9 +2044,16 @@ impl Scape {
         for f in sp.burst(m, world.theme.dark, self.width, ground, '｜', &['＊', '゜', '・', '゛', '☆']) {
             sink.text(f.ch, q(f.x, 2.0), q(f.y, 2.0), f.size, false, if f.red { c.red } else { c.ink }, REGULAR);
         }
-        if self.preset.sky.birds > 0 {
-            for f in sp.perched(m) {
-                sink.text(f.ch, q(f.x, 2.0), q(f.y, 2.0), f.size, false, c.ink, REGULAR);
+        // Pixel birds, each with a margin of paper: all the paper first, so one bird's margin never cuts into another.
+        let rare = self.preset.rare > 0.0; // the candidates' birds keep to the common places (iOS)
+        for cell in [BirdCell::Paper, BirdCell::Ink] {
+            let color = if cell == BirdCell::Ink { c.ink } else { c.paper };
+            let mut put = |b: BirdDraw| b.cells(|x, y, u, what| if what == cell { sink.rect(x, y, u, u, color) });
+            if !world.theme.dark {
+                sp.flock(m, self.width, ground, &mut put);
+            }
+            if !rare {
+                sp.birds(m, &mut put);
             }
         }
     }

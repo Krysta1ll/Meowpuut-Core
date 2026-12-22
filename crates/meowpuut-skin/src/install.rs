@@ -191,7 +191,7 @@ fn storage(e: std::io::Error) -> Error {
 
 fn random_suffix() -> Result<String> {
     let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|_| Error::from(Code::Random))?;
+    crate::fill_random(&mut bytes)?;
     Ok(hex_encode(&bytes))
 }
 

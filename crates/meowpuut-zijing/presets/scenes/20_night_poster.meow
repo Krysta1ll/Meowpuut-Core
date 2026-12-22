@@ -1,0 +1,72 @@
+@meow 8.0 for deco.wallpaper
+
+cart { needs: cats draw kit }
+
+// 月下雙貓: Momo sits inside a giant moon on the horizon; Mimimo hides outside the moonlight,
+// only a pair of yellow eyes showing. The water is the field (the 月 place), shifted so its
+// horizon meets ours and cut off there; the night sky and the moon are ours, the moon above the
+// field's own reflection column. Everything is drawn in field points and scaled by `z`.
+
+view {
+  let dark = kit.dark
+  let ink = kit.ink
+  let cool = kit.inkSoft
+  let paper = kit.deck
+  let gold = dark ? #F2C14E : #E3A93A
+  let z = box.w >= 2000 ? 4 : (box.w * box.h >= 250000 ? 2 : 1)
+  let fw = box.w / z
+  let fh = box.h / z
+  let tall = fh > fw
+  let hz = floor(fh * (tall ? 0.62 : 0.70))
+  // The field's horizon is 46 points down a box wider than tall (every box here is).
+  let top = hz - 46
+  let sky = mix(paper, cool, dark ? 0.18 : 0.55)
+
+  draw.push()
+  draw.scale(z, z)
+  draw.clear(paper)
+  draw.linearGrad(0, 0, fw, hz, mix(sky, ink, 0.35), sky, {angle: 90deg})
+
+  // Stars: 2-point blocks over the sky.
+  for k in 0..70 {
+    let x = noise(k * 1.3 + 2) * fw
+    let y = noise(k * 2.9 + 7) * hz * 0.9
+    draw.rect(floor(x / 2) * 2, floor(y / 2) * 2, 2, 2, alpha(dark ? ink : paper, 0.35 + 0.6 * noise(k * 5.1 + 3)))
+  }
+
+  // The moon: a disc of 2-point rows standing on the horizon, x where the 月 place keeps its moon.
+  let mx = fw * 0.5
+  let r = floor(min(fh * 0.30, fw * 0.40))
+  let my = hz - r * 0.45
+  draw.radialGrad(mx, my, r * 1.7, r * 1.7, alpha(gold, 0.30), alpha(gold, 0))
+  for k in 0..200 {
+    let dy = k * 2 - r
+    if dy < r && my + dy < hz {
+      let half = floor(sqrt(r * r - dy * dy) / 2) * 2
+      draw.rect(mx - half, my + dy, half * 2, min(3, hz - my - dy), gold)
+    }
+  }
+  // Maria: soft blocks of a darker gold.
+  let mare = mix(gold, ink, 0.18)
+  draw.rect(mx - r * 0.50, my - r * 0.42, r * 0.26, r * 0.18, mare)
+  draw.rect(mx + r * 0.18, my - r * 0.58, r * 0.18, r * 0.12, mare)
+  draw.rect(mx + r * 0.30, my - r * 0.10, r * 0.22, r * 0.16, mare)
+
+  draw.push()
+  draw.clip(0, hz, fw, fh - hz)
+  draw.field("night-poster", 0, top, fw, fh - top, {cell: 6, passes: 2})
+  draw.pop()
+  draw.rect(0, hz, fw, 1, mix(gold, ink, 0.4))
+
+  // Momo inside the moon, 10 cat-pixels left of its centre (a cat is 22 cat-pixels wide; a sitting
+  // cat's feet are 0.34 of its size below its anchor).
+  let cs = tall ? 52 : 58
+  let cp = cs / 22
+  draw.cat("momo", "sit", mx - 10 * cp + 11 * cp, hz - cs * 0.34, cs)
+  // Mimimo outside the moonlight: only the yellow eyes.
+  let ex = max(8, mx - r * 0.89 - 26 * cp)
+  let ey = hz - 14
+  draw.rect(ex, ey, 3, 2, #F6D23C)
+  draw.rect(ex + 7, ey, 3, 2, #F6D23C)
+  draw.pop()
+}

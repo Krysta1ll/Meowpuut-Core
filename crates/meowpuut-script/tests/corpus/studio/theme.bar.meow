@@ -1,0 +1,15 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  barStyle: capsule
+}
+
+palette light {
+  bar: #EFE8DA ink #2B2A28 / #6B6862
+  pill: #D98E5F -> #C97B4C text #FFF8EF
+}
+
+palette dark {
+  bar: #20252B ink #ECE7DC / #A9A397
+  pill: #F0A878 -> #E19566 text #1B1F24
+}

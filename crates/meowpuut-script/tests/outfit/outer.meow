@@ -1,0 +1,28 @@
+@meow 8.0 for pet.outfit
+// outer — 小雨斗篷 (the layer-2 garment of §2.6, after it is baked)
+outfit {
+  name: "小雨斗篷"
+  for: both
+}
+fn rain(uv: vec2, side: num) -> color { return side > 0.5 ? #E8E2D4 : #E3B23C }
+fn dots(uv: vec2) -> color {
+  let d = length(fract(uv / 1.2) - vec2(0.5))
+  return mix(#F4F0E6, #E3B23C, step(0.22, d))
+}
+fabric vinylShell {
+  color: use rain
+  response: vinyl
+  shade: 0.6
+}
+fabric lining {
+  color: use dots
+  response: matte
+  shade: 0.65
+}
+wear outer {
+  base: gar:3f9c0d6b1e2a4c5d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d   // illustrative hash
+  shell: vinylShell
+  hood: vinylShell
+  lining: lining
+  sway: 0.4
+}

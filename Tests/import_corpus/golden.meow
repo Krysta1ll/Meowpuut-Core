@@ -1,0 +1,25 @@
+@meow 8.0 base classic for keyboard.theme
+params {
+  tint: color = #D08650
+  radius: num = 8 in 4..14 step 2
+  spread: bool = true
+  paletteMode: "warm" | "cool" = "warm"
+}
+let shadeValue = 0.25 + 0.125 * sin(1.25)
+let basePaper = hsl(shadeValue, 0.38, 0.86)
+let paper = mix(basePaper, tint, paletteMode == "warm" ? 0.25 : 0.05)
+palette light {
+  deck: ${paper} -> ${shade(paper, -0.11)} @ 126deg
+  bar: #EEE9E0 ink #182026 / #505050
+  pill: #AD5E49 -> #814536 text #FFFFFF
+  keys: char #FAF4EC util #D9D1C8 text #182026 border #B6ACA3
+}
+palette dark {
+  deck: #101923 -> #253545 @ 208deg
+  bar: #1A212B ink #F0EBE4 / #B3A99C
+  pill: #704432 -> #654051 text #FAF0E8
+  keys: char #2E343C util #39454D text #F0EBE4 border #5C6368
+}
+keycap {
+  style: radius ${radius}pt press tint opacity ${spread ? 86 : 91}%
+}

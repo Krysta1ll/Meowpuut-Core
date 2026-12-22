@@ -1,0 +1,6 @@
+@meow 8.0 for keyboard.canvas
+
+view {
+  draw.clear(kit.deck)
+  draw.text("tap to start", 160, 80, {size: 13, color: kit.ink, align: "center"})
+}

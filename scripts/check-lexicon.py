@@ -5,7 +5,9 @@ import json
 import re
 import pathlib
 import sqlite3
+import subprocess
 import sys
+import time
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".build/lexicon")
 db = sqlite3.connect(root / "language-evidence.sqlite")
@@ -87,6 +89,9 @@ for name in ("chinese.tsv", "community.tsv"):
         hant, hans, code, priority = fields
         bare = "".join(re.sub(r"[1-5]", "", sound) for sound in code.split())
         weight = max([w for w, _, t, s in index_rows.get(bare, []) if t == hant and s == hans], default=int(priority))
+        # A single character weighted above its priority carries its own evidence (compile-native-lexicon.py
+        # `evidence_led`): it is ranked as the upstream characters are, not by an editorial choice.
+        if len(hans) == 1 and weight > int(priority): continue
         rivals = [(w, s) for w, _, t, s in index_rows.get(bare, []) if s != hans and t != hant and 5000 <= w < weight]
         if not rivals: continue
         if lines[number].strip() == OUTRANK_MARKER:
@@ -97,3 +102,10 @@ for name in ("chinese.tsv", "community.tsv"):
 assert not outranking, f"{len(outranking)} overlay rows outrank a heavier homophone without {OUTRANK_MARKER}: " + "; ".join(outranking[:20])
 print(f"PASS: never-volunteer list: {len(marked):,} marked words, no initials rows, no context rows, emoji clean")
 print(f"PASS: {count:,} merged readings; mimo_base.bin ({len(base_bytes):,} bytes); mimo_pairs.bin ({report['pairs']:,} pairs); no duplicate simplified reading; reviewed weights, polyphony and both native indexes verified")
+# The input-method audit over this lexicon (scripts/ime-audit.py --gate): every common character
+# within the first two pages or listed in Tests/ime-audit/known-s1.tsv with its reason, and the fuzzed
+# sessions free of panics, empty lists and broken candidates.
+started = time.monotonic()
+audit = subprocess.run([sys.executable, "-I", str(scripts / "ime-audit.py"), str(root), "--gate", "--out", str(root.parent / "ime-audit-gate")])
+assert audit.returncode == 0, "ime-audit gate failed: see the lines above and scripts/ime-audit.py"
+print(f"PASS: ime-audit gate (check A within two pages or known, check F clean) in {time.monotonic() - started:.0f} s")

@@ -371,3 +371,70 @@ fn nine_key_primitives_and_edge_cases() {
         assert!(c74366.contains(&"什么"));
     }
 }
+
+/// Fuzz seed 1835364215: backspace inside a locked syllable leaves a lone locked letter mid-input
+/// (`HOU`+BS, `MI`+BS, `YU`+BS); it must still read as an initial so the composition has candidates.
+#[test]
+fn nine_key_locked_letter_left_by_backspace_keeps_candidates() {
+    let tsv = concat!(
+        "MEOWPUUT-PINYIN-1\n",
+        "hao\thao3\t好\t好\t9000\n",
+        "hou\thou4\t後\t后\t6000\n",
+        "ma\tma5\t嗎\t吗\t8488\n",
+        "mao\tmao2\t毛\t毛\t6000\n",
+        "mei\tmei2\t沒\t没\t9000\n",
+        "mi\tmi3\t米\t米\t6000\n",
+        "o\to1\t喔\t喔\t7168\n",
+        "ti\tti2\t提\t提\t6000\n",
+        "you\tyou3\t有\t有\t9000\n",
+        "yu\tyu2\t魚\t鱼\t6000\n",
+        "zheng\tzheng3\t整\t整\t6000\n",
+    );
+    let lex = Arc::new(Lexicon::load(tsv).unwrap());
+    let mut session = Session::new_nine_key(lex).unwrap();
+    for (keys, input, expected) in [
+        ("HOU\u{8}94364", "HO94364", "好喔整"),
+        ("MI\u{8}TI", "MTI", "沒提"),
+        ("YU\u{8}MAO\u{8}", "YMA", "有嗎"),
+    ] {
+        session.clear();
+        for b in keys.bytes() {
+            let key = if b == 8 { 0xff08 } else { i32::from(b) };
+            assert!(session.key(key), "{keys:?}: rejected {b}");
+        }
+        assert_eq!(session.input(), input);
+        let all = all_candidates(&session);
+        assert!(all.contains(&expected), "{input}: {expected} missing from {all:?}");
+    }
+}
+
+#[test]
+fn nine_key_mixed_completions_rank_on_first_page_over_collisions_and_after_prefix() {
+    let tsv = concat!(
+        "MEOWPUUT-PINYIN-1\n",
+        "da\tda3\t打\t打\t8800\n",
+        "dh\td4h4\t電話\t电话\t1112\n",
+        "di\tdi1\t低\t低\t5500\n",
+        "dian\tdian4\t電\t电\t8200\n",
+        "dianhua\tdian4hua4\t電話\t电话\t8900\n",
+        "e\te4\t餓\t饿\t5500\n",
+        "hang\thang2\t行\t行\t5500\n",
+        "you\tyou3\t有\t有\t9200\n",
+        "you\tyou2\t游\t游\t7000\n",
+        "youxi\tyou2xi4\t遊戲\t游戏\t8500\n",
+        "yx\ty2x4\t遊戲\t游戏\t1062\n",
+    );
+    let lex = Arc::new(Lexicon::load(tsv).unwrap());
+    let mut s = Session::new_nine_key(lex).unwrap();
+    s.set_simplified(true);
+
+    // 34264 (dianh): 电话 must rank ahead of weak accidental collision 饿行.
+    type_str(&mut s, "34264");
+    let top3: Vec<_> = (0..s.candidate_count().min(3)).map(|i| s.candidate(i)).collect();
+    assert!(top3.contains(&"电话"), "34264 top3 missing 电话: {top3:?}");
+
+    // 329689 (dayoux): multi-word trailing mixed completion 打游戏 stays on first page.
+    type_str(&mut s, "329689");
+    let top4: Vec<_> = (0..s.candidate_count().min(4)).map(|i| s.candidate(i)).collect();
+    assert!(top4.contains(&"打游戏"), "329689 top4 missing 打游戏: {top4:?}");
+}

@@ -1,0 +1,144 @@
+@meow 8.0 for keyboard.theme
+// 白日夢核（Daydream Pool）：午後無人的晴空瓷磚泳池，水波透亮折光，入夜化作星光夢核池。
+// 雙層波光焦散與磨砂亞克力鍵帽質地，搭配圓潤池緣、紅白浮水泳圈與拇指琴清潤水滴音。
+
+params {
+  caustic: num = 0.75 in 0..1 step 0.25
+  shimmer: num = 0.50 in 0..1 step 0.25
+}
+
+surface {
+  material: acrylic 76%
+  glass: capsule vivid
+  barStyle: capsule
+  deckShaderLayer: overBackdrop
+}
+
+palette light {
+  deck: #DAF3FA -> #B9E6F4 @ 180deg
+  bar: #ECFAFE ink #0F2938 / #41687D
+  pill: #0E7490 -> #0A5C75 text #FAFEFF
+  keys: #F5FCFE util #D5EEF7 text #0F2836 border #8AC1D6 accent #0E7490
+}
+
+palette dark {
+  deck: #0D162C -> #070C1A @ 180deg
+  bar: #121E3B ink #EAF4FF / #8EA7C8
+  pill: #2563EB -> #1D4ED8 text #F8FBFF
+  keys: #172647 util #101B34 text #ECF5FF border #2E4778 accent #2563EB
+}
+
+keycap {
+  style: shape squircle rim double profile pillow r 11 opacity 78% shadow 28% border 0.5pt press scale
+  sculpt: depth 2.4pt skirt #9CCCE0 / #0B1429 light 130deg legend embossed
+  spatial: gradient vertical [#F8FDFF, #DAF1FA] / [#1E3159, #13213E] 50% zone vowels #FCE8F3 / #2C2144
+}
+
+effects {
+  popups: on
+  scene: waterPond 0.55x react 0.55x #38BDF8 / #60A5FA
+  keyLight: waveCross #0EA5E9 / #60A5FA 0.45x 460ms
+  triggers: return burst space energyBar
+  kinematics: stiffness 180 damping 0.46 sink 2.6pt ripple 74% tilt 2.8deg
+  sound: wood pitch 0.96x vol 78% bell chime scale kalimba attack waterDrop body woodCavity
+  cats: perched sculpted
+}
+
+feel {
+  haptic: tap 0 0.50 0.54 0.02 buzz 0.02 0.14 0.24 0.04
+  haptic: tap 0 0.76 0.68 0.03 buzz 0.03 0.24 0.28 0.05
+  cue: letter role character haptic 0
+  cue: space haptic 0
+  cue: return haptic 1
+}
+
+layout {
+  bar: float 94%
+}
+
+fn hashPool(p: vec2) -> num {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
+}
+
+fn poolCaustic(uv: vec2, time: num, dark: num, accent: vec3) -> vec4 {
+  let grain = abs(hashPool(floor(uv * vec2(190.0, 130.0))) - 0.5)
+  let waterMask = smoothstep(0.14, 0.28, uv.y)
+
+  let p1 = sin(uv.x * 11.0 + time * 0.03 + sin(uv.y * 8.5 - time * 0.02) * 0.7)
+  let p2 = cos(uv.y * 10.0 - time * 0.025 + cos(uv.x * 8.5 + time * 0.02) * 0.7)
+  let nb = smoothstep(0.08, 0.96, p1 * p2 * 0.5 + 0.5)
+  let net = nb * nb * caustic * waterMask
+
+  let waterCol = dark > 0.5 ? vec3(0.42, 0.76, 1.0) : vec3(0.98, 1.0, 0.97)
+  let tintCol = mix(waterCol, accent, 0.14)
+  let outRgb = tintCol * (net * (0.40 + 0.22 * shimmer) + grain * 0.28)
+  let a = clamp(grain * 0.08 + net * 0.16, 0.0, 0.28)
+  return vec4(outRgb, a)
+}
+
+fn jellyPoolCap(keyUV: vec2, deckUV: vec2, isUtil: num, keyColor: vec3, accent: vec3, dark: num) -> vec4 {
+  let c = keyUV - vec2(0.5, 0.5)
+  let rim = smoothstep(0.54, 0.98, max(abs(c.x), abs(c.y)) * 2.0)
+  let speck = hashPool(floor(deckUV * vec2(220.0, 155.0))) - 0.5
+  let shD = length((keyUV - vec2(0.28, 0.22)) * vec2(0.85, 1.35))
+  let sunSheen = 1.0 - smoothstep(0.05, 0.58, shD)
+
+  let tint = dark > 0.5 ? vec3(0.24, 0.52, 0.92) : vec3(0.45, 0.82, 0.94)
+  let hi = dark > 0.5 ? vec3(0.75, 0.88, 1.0) : vec3(1.0, 1.0, 1.0)
+  var outRgb = mix(tint, accent, 0.15) * rim * (isUtil > 0.5 ? 0.52 : 0.36)
+  outRgb += mix(keyColor, hi, 0.72) * (sunSheen * 0.28 + abs(speck) * 0.14)
+  let a = clamp(rim * 0.22 + sunSheen * 0.16 + abs(speck) * 0.06, 0.0, 0.30)
+  return vec4(outRgb, a)
+}
+
+deckShader @ 32% { use poolCaustic }
+capShader @ 28% { use jellyPoolCap }
+
+view backdrop {
+  let isDark = device.scheme == "dark"
+  // 泳池水底光影與淺水臺階柔影
+  draw.radialGrad(box.w * 0.45, box.h * 0.56, box.w * 0.50, box.h * 0.40,
+    alpha(scheme(#9EDCF0, #122652), 0.34),
+    alpha(scheme(#DAF3FA, #070C1A), 0.0),
+    {c2: alpha(scheme(#BCE8F6, #0D1938), 0.16), t1: 0.55})
+
+  // 水底輕盈馬賽克波線（微曲不死板）
+  let tileLine = alpha(scheme(#8BCBE0, #233B70), 0.22)
+  draw.bezier(vec2(0, box.h * 0.42), vec2(box.w * 0.35, box.h * 0.44), vec2(box.w * 0.70, box.h * 0.40), tileLine, {width: 0.8, c2: vec2(box.w, box.h * 0.42)})
+  draw.bezier(vec2(0, box.h * 0.68), vec2(box.w * 0.35, box.h * 0.70), vec2(box.w * 0.70, box.h * 0.66), tileLine, {width: 0.8, c2: vec2(box.w, box.h * 0.68)})
+
+  // 水下漂浮氣泡光球
+  draw.push()
+  draw.ambient("drift", {speed: 0.26, amp: 2.4})
+  draw.radialGrad(box.w * 0.14, box.h * 0.62, 6, 6, alpha(#FFFFFF, 0.48), alpha(#FFFFFF, 0.0))
+  draw.radialGrad(box.w * 0.84, box.h * 0.55, 7, 7, alpha(#FFFFFF, 0.42), alpha(#FFFFFF, 0.0))
+  draw.radialGrad(box.w * 0.26, box.h * 0.84, 5, 5, alpha(#FFFFFF, 0.38), alpha(#FFFFFF, 0.0))
+  draw.pop()
+
+  // 圓潤泳池池畔磚緣
+  let tileBase = scheme(#F5FCFE, #121E3A)
+  let grout = alpha(scheme(#9ED4E8, #273F73), 0.45)
+  draw.path(tileBase, {to: scheme(#CBEBF6, #0D1730), angle: 90deg}) {
+    path.move(0, 0)
+    path.line(box.w, 0)
+    path.line(box.w, 26)
+    path.cubic(box.w * 0.70, 29, box.w * 0.30, 25, 0, 27)
+    path.close()
+  }
+  draw.bezier(vec2(0, 13.5), vec2(box.w * 0.35, 14.5), vec2(box.w * 0.70, 12.8), grout, {width: 0.7, c2: vec2(box.w, 13.5)})
+  draw.bezier(vec2(0, 26.5), vec2(box.w * 0.35, 28.5), vec2(box.w * 0.70, 25.5), scheme(#7BC0D9, #2E4B87), {width: 1.2, c2: vec2(box.w, 26.5)})
+
+  // 漂浮晴空池面的高光紅白迷你泳圈（附水底柔影、立體曲面高光與漣漪）
+  draw.push()
+  draw.ambient("drift", {speed: 0.36, amp: 2.6})
+  let rx = box.w * 0.74
+  let ry = 18.5
+  draw.ellipse(rx + 1.5, ry + 4.8, 13.5, 4.0, alpha(#041828, isDark ? 0.36 : 0.14))
+  draw.ellipse(rx, ry + 4.2, 16, 4.8, alpha(scheme(#FFFFFF, #7CC4FF), 0.28), {outline: 0.75})
+  draw.ellipse(rx, ry, 12.8, 6.0, scheme(#FFFFFF, #DCE6F2))
+  draw.arc(rx, ry, 9.6, 5deg, 65deg, #E11D48, {width: 3.3})
+  draw.arc(rx, ry, 9.6, 185deg, 245deg, #E11D48, {width: 3.3})
+  draw.ellipse(rx, ry, 6.0, 2.7, scheme(#B8E6F5, #0E1832))
+  draw.ellipse(rx - 4.2, ry - 3.2, 4.2, 1.1, alpha(#FFFFFF, 0.75))
+  draw.pop()
+}

@@ -1,0 +1,6 @@
+view {
+  for i in 0..pad.count {
+    let r = pad.rect(i)
+    draw.rrect(r.x, r.y, r.w, r.h, kit.radius, alpha(kit.accent, 0.2))
+  }
+}

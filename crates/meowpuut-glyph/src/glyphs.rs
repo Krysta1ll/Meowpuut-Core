@@ -50,6 +50,7 @@
 //! never a panic.
 
 use std::fmt;
+use std::sync::OnceLock;
 
 /// The table baked from Cubic 11 (and Fusion Pixel 12 for what it lacks).
 pub static BUILTIN: &[u8] = include_bytes!("../assets/glyphs-cubic11.bin");
@@ -273,9 +274,14 @@ impl<'a> GlyphTable<'a> {
 
     /// The table this crate carries. Should it ever fail its checks (it is tested not to), an empty table:
     /// the picture is then drawn without type rather than not at all.
+    ///
+    /// Checked once per process: the reference rasteriser asks for it for every character it stamps.
     #[must_use]
     pub fn builtin() -> GlyphTable<'static> {
-        GlyphTable::parse(BUILTIN).unwrap_or(GlyphTable { metrics: Metrics::CUBIC11, index: &[], bits: &[] })
+        static TABLE: OnceLock<GlyphTable<'static>> = OnceLock::new();
+        *TABLE.get_or_init(|| {
+            GlyphTable::parse(BUILTIN).unwrap_or(GlyphTable { metrics: Metrics::CUBIC11, index: &[], bits: &[] })
+        })
     }
 
     /// How many glyphs there are.

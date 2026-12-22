@@ -1,0 +1,61 @@
+@meow 8.0 base pixel
+
+surface {
+  material: pixel 85%
+  glass: capsule vivid
+  deckCorner: square
+  deckRadius: 0pt
+  barGlass: opacity 90% border 1.5pt
+}
+
+palette light {
+  deck: #70C5CE -> #B8E994 @ 180deg
+  bar: #E8F8F5 ink #1B3B2B / #4A7862
+  pill: #F59E0B -> #D97706 text #1C1308
+  keys: #FEF3C7 util #FDE68A text #1E293B border #B45309 accent #22C55E
+}
+
+palette dark {
+  deck: #0F172A -> #1E293B @ 180deg
+  bar: #111827 ink #F8FAFC / #94A3B8
+  pill: #38BDF8 -> #0284C7 text #082F49
+  keys: #1E293B util #0F172A text #F8FAFC border #475569 accent #4ADE80
+}
+
+keycap {
+  style: shape bevel rim double profile convex r 6 opacity 96% shadow 65% border 1.2pt press stepped
+  popup: pixel fill #FEF3C7 / #1E293B text #1E293B / #F8FAFC border #F59E0B scale 115%
+  artisan w { motif pawSeal accent #F59E0B / #38BDF8 resin 85% }
+  artisan 1 { motif sunburst accent #22C55E / #4ADE80 resin 70% }
+  override w { fill #FDE68A -> #F59E0B text #1E293B border #B45309 }
+  override 1 { fill #BBF7D0 text #14532D }
+}
+
+stage {
+  mechanic: customExpr hero mimimo obstacle pipe score on
+  physics: gravity 1.1x jump 1.05x speed 1.0x gap 32% spawn 1.0x
+  colors: sky #70C5CE / #0F172A accent #FBBF24 / #38BDF8 hazard #22C55E / #4ADE80
+  init: x=0.22; y=0.5; vy=0; ox=1.1; oy=0.5
+  tick: vy=clamp(vy+1.8*dt,-1.2,1.2); y=y+vy*dt; ox=if(ox<-0.1,1.1,ox-0.48*dt)
+  act: vy=-0.62
+  hit: abs(x-ox)<0.08 * abs(y-oy)>0.18 + (y>0.95) + (y<0.05)
+  goal: ox<0.22 * prevOx>=0.22
+}
+
+effects {
+  popups: on
+  sound: retro8bit pitch 1.08x vol 85% bell ding scale major attack crispClick body woodCavity
+  particles: star 0.75x [#FBBF24, #4ADE80] / [#38BDF8, #FDE047]
+  cats: perched style pixel scale 115% offset -8%
+}
+
+layout {
+  deckMode: stageOneKey stage 70%
+  metrics: height +2pt gap 4pt / 8pt margin 6pt bottom 4pt
+  row: symbols toggleLang space return
+  marks: ！ ？
+}
+
+type {
+  font: pixel semibold alwaysUpper scale 105% / 95% / 100%
+}

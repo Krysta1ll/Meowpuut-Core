@@ -220,7 +220,7 @@ fn the_c_test_passes() {
     let profile = exe.parent().unwrap().parent().unwrap().to_path_buf();
     // Make sure the static library of this profile is current.
     let mut build = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    build.args(["build", "-p", "meowpuut-ffi", "--features", "glyph"]);
+    build.args(["rustc", "-p", "meowpuut-ffi", "--features", "glyph", "--crate-type", "staticlib"]);
     if profile.file_name().is_some_and(|p| p == "release") {
         build.arg("--release");
     }

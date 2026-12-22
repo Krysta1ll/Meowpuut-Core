@@ -42,7 +42,7 @@ const CHECK_DOMAIN: &[u8] = b"meowpuut-request/v1\0";
 /// `(secret, public)`. The secret is returned unclamped (X25519 clamps).
 pub fn generate() -> Result<(Zeroizing<[u8; 32]>, [u8; 32])> {
     let mut secret = Zeroizing::new([0u8; 32]);
-    getrandom::fill(secret.as_mut()).map_err(|_| Error::from(Code::Random))?;
+    crate::fill_random(secret.as_mut())?;
     let public = public_key(&secret);
     if is_small_order(&public) {
         // Impossible for a clamped random scalar; refuse rather than hand it out.

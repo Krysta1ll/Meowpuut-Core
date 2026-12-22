@@ -1,0 +1,4 @@
+source: docs/mew/AI_PROMPTS.md:1151
+kind: fragment
+nested: inside a ```text block
+note: worked repair-prompt example; the script is elided to `…`

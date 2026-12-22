@@ -1,0 +1,4 @@
+source: docs/mew/AI_PROMPTS.md:958
+kind: valid
+nested: inside a ```text block
+note: flagship example of the Meowdeco prompt template

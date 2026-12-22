@@ -1,0 +1,40 @@
+@meow 8.0 base classic for keyboard.theme
+
+params {
+  palette: "rose" | "ocean" | "sage" | "lavender" | "amber" | "graphite" = "rose"
+}
+
+let pill_top_l = palette == "ocean" ? #7892AD : palette == "sage" ? #7F9583 : palette == "lavender" ? #9A88B3 : palette == "amber" ? #A78B60 : palette == "graphite" ? #8B9099 : #AB8689
+let pill_bot_l = palette == "ocean" ? #5C7A9B : palette == "sage" ? #647D69 : palette == "lavender" ? #816EA0 : palette == "amber" ? #927242 : palette == "graphite" ? #717781 : #946D71
+let pill_top_d = palette == "ocean" ? #6F8FAE : palette == "sage" ? #7F9984 : palette == "lavender" ? #8F7FA8 : palette == "amber" ? #A88B63 : palette == "graphite" ? #7E848D : #A88D8C
+let pill_bot_d = palette == "ocean" ? #587894 : palette == "sage" ? #66806B : palette == "lavender" ? #75668D : palette == "amber" ? #8C714D : palette == "graphite" ? #666C75 : #8C716F
+
+surface {
+  material: glass 88%
+  glass: cloud balanced
+  deckCorner: rounded
+  deckRadius: 27pt
+  cats: edges classic
+}
+
+palette light {
+  deck: #E2E3E8 -> #E2DBDE 9.2% -> #E2D8DA 10.0% -> #E1D8DA 27.9% -> #E1D5D7 28.7% -> #E3D9DB 35.3% -> #E3E1E5 83.3% @ 180deg
+  bar: #F5EAE9 ink #3A3334 / #7A7072
+  pill: ${pill_top_l} -> ${pill_bot_l} text #FFFFFF rim #FFFFFF
+  keys: #F7DEDC util #F6E4E5 space #F6E4E4 text #000000 border #FFFFFF5C sheen #FFFFFF80 edge #00000012 balloon #FFFFFF balloonEdge #0000000F accent ${pill_bot_l} pressed #EAD6D4
+}
+
+palette dark {
+  deck: #383737 -> #443E3D 9.2% -> #47403E 10.0% -> #47403E 27.9% -> #4A413F 30.0% -> #49403F 37.0% -> #3B3938 83.3% @ 180deg
+  bar: #3A302C ink #F5EFE9 / #CCC2BA
+  pill: ${pill_top_d} -> ${pill_bot_d} text #FFFFFF rim #FFFFFF2E
+  keys: #7F5F5C util #6C504F space #7C5D5A text #FFFFFF border #FFFFFF2E balloon #6C6C70 balloonEdge #FFFFFF1A accent ${pill_bot_d} pressed #827070
+}
+
+keycap {
+  style: shape squircle rim glass profile flat r 8.5pt opacity 100% shadow 18% blur 1pt border 0.34pt sheen 3% edge 0.34pt press tint
+}
+
+effects {
+  kinematics: sink 0pt stiffness 240 damping 0.75 ripple 0% tilt 0deg
+}

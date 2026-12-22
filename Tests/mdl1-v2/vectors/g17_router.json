@@ -1,0 +1,490 @@
+{
+  "calls": {
+    "router_cancel": {
+      "c": "mpl_vm_router_cancel(r, id)",
+      "jni": "NativeEngine.mplVmRouterCancel(router, id)"
+    },
+    "router_cancel_all": {
+      "c": "mpl_vm_router_cancel_all(r)",
+      "jni": "NativeEngine.mplVmRouterCancelAll(router)"
+    },
+    "router_create": {
+      "c": "mpl_vm_router_create(pad_layout)",
+      "jni": "NativeEngine.mplVmRouterCreate(padLayout) -> router"
+    },
+    "router_down": {
+      "c": "mpl_vm_router_down(r, id, x, y) -> slot or -1",
+      "jni": "NativeEngine.mplVmRouterDown(router, id, x, y) -> slot or -1"
+    },
+    "router_drain": {
+      "c": "mpl_vm_router_drain(r, out, MPL_VM_ROUTER_MAX_EVENTS) -> MPLVmEvent[n]",
+      "jni": "NativeEngine.mplVmRouterDrain(router, out: IntArray(48)) -> n, 6 ints per event [kind, padIndex, touchId, phase, x, y]"
+    },
+    "router_move": {
+      "c": "mpl_vm_router_move(r, id, x, y)",
+      "jni": "NativeEngine.mplVmRouterMove(router, id, x, y)"
+    },
+    "router_up": {
+      "c": "mpl_vm_router_up(r, id, x, y)",
+      "jni": "NativeEngine.mplVmRouterUp(router, id, x, y)"
+    }
+  },
+  "format": "mew-vm-vector/1",
+  "name": "g17_router",
+  "note": "host pointer ids are opaque u64; coordinates in MPLVmEvent units (pads layout keys: 26 pads, 3 rows); each drain is one frame and its events go to mpl_vm_step in order",
+  "ops": [
+    {
+      "op": "router_create",
+      "pad_layout": 3
+    },
+    {
+      "expect": 0,
+      "id": 10,
+      "op": "router_down",
+      "x": 16.0,
+      "y": 24.0
+    },
+    {
+      "expect": 1,
+      "id": 20,
+      "op": "router_down",
+      "x": 48.0,
+      "y": 24.0
+    },
+    {
+      "expect": 2,
+      "id": 30,
+      "op": "router_down",
+      "x": 80.0,
+      "y": 24.0
+    },
+    {
+      "expect": 3,
+      "id": 40,
+      "op": "router_down",
+      "x": 112.0,
+      "y": 24.0
+    },
+    {
+      "expect": 4,
+      "id": 50,
+      "op": "router_down",
+      "x": 144.0,
+      "y": 24.0
+    },
+    {
+      "expect": -1,
+      "id": 55,
+      "op": "router_down",
+      "x": 176.0,
+      "y": 24.0
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 4,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 0,
+          "x": 16.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 0,
+          "x": 16.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 1,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 48.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 48.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 2,
+          "phase": 0,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 3,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 4,
+          "pad_index": 4,
+          "phase": 0,
+          "touch_id": 4,
+          "x": 144.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 4,
+          "x": 144.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "id": 20,
+      "op": "router_move",
+      "x": 51.0,
+      "y": 24.0
+    },
+    {
+      "id": 20,
+      "op": "router_move",
+      "x": 62.2,
+      "y": 27.9
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 1,
+          "touch_id": 1,
+          "x": 64.0,
+          "y": 28.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "id": 20,
+      "op": "router_cancel"
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 1,
+          "x": 64.0,
+          "y": 28.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 1,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 64.0,
+          "y": 28.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "expect": 1,
+      "id": 60,
+      "op": "router_down",
+      "x": 144.0,
+      "y": 24.0
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 4,
+          "pad_index": 4,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 144.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 144.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "id": 10,
+      "op": "router_move",
+      "x": 20.0,
+      "y": 24.0
+    },
+    {
+      "op": "router_cancel_all"
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 0,
+          "x": 20.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 0,
+          "x": 20.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 1,
+          "x": 144.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 4,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 144.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 2,
+          "phase": 0,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 3,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 3,
+          "touch_id": 4,
+          "x": 144.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 4,
+          "phase": 0,
+          "touch_id": 4,
+          "x": 144.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "expect": 0,
+      "id": 100,
+      "op": "router_down",
+      "x": 16.0,
+      "y": 24.0
+    },
+    {
+      "expect": 1,
+      "id": 101,
+      "op": "router_down",
+      "x": 48.0,
+      "y": 24.0
+    },
+    {
+      "expect": 2,
+      "id": 102,
+      "op": "router_down",
+      "x": 80.0,
+      "y": 24.0
+    },
+    {
+      "expect": 3,
+      "id": 103,
+      "op": "router_down",
+      "x": 112.0,
+      "y": 24.0
+    },
+    {
+      "id": 100,
+      "op": "router_move",
+      "x": 24.0,
+      "y": 24.0
+    },
+    {
+      "id": 103,
+      "op": "router_up",
+      "x": 112.0,
+      "y": 24.0
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 4,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 0,
+          "x": 16.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 0,
+          "x": 16.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 1,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 48.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 1,
+          "x": 48.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 2,
+          "phase": 0,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 2,
+          "x": 80.0,
+          "y": 24.0
+        },
+        {
+          "kind": 4,
+          "pad_index": 3,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        },
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    },
+    {
+      "cap": 8,
+      "expect": [
+        {
+          "kind": 6,
+          "pad_index": 0,
+          "phase": 2,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        },
+        {
+          "kind": 5,
+          "pad_index": 3,
+          "phase": 0,
+          "touch_id": 3,
+          "x": 112.0,
+          "y": 24.0
+        }
+      ],
+      "op": "router_drain"
+    }
+  ],
+  "row": "G-17"
+}

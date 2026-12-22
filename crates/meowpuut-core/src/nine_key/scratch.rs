@@ -236,7 +236,14 @@ impl NineKeyLatticeSoA {
         let (w_hash, w_pow) = text_hash(word.text);
         for (src_beam, already_mixed) in [(BEAM_CHINESE, false), (BEAM_MIXED, true)] {
             if japanese && already_mixed { break; }
-            let dst_beam = if word.initials { BEAM_INITIALS } else if japanese || already_mixed { BEAM_MIXED } else { BEAM_CHINESE };
+            // BEAM_INITIALS is terminal; an initial before the end (a locked letter) continues in the mixed beam.
+            let dst_beam = if word.initials && at_end {
+                BEAM_INITIALS
+            } else if japanese || already_mixed || word.initials {
+                BEAM_MIXED
+            } else {
+                BEAM_CHINESE
+            };
             let src_cell = Self::cell(prev_pos, src_beam);
             let (src_count, src_nodes) = (usize::from(self.counts[src_cell]), self.slots[src_cell]);
             for &prev_u16 in &src_nodes[..src_count] {
@@ -340,7 +347,7 @@ impl NineKeyLatticeSoA {
         self.read_arena.push_str(word.reading);
         if !word.tail.is_empty() { self.read_arena.push(' '); self.read_arena.push_str(word.tail); }
         let r_len = (self.read_arena.len() - r_off as usize) as u16;
-        let common = if word.initials { word.common && prev_len == 0 } else { self.common[prev] };
+        let common = if word.initials { word.common && (prev_len == 0 || !word.tail.is_empty()) } else { self.common[prev] };
 
         self.text_off.push(t_off); self.text_len.push(new_len); self.text_hash.push(new_hash);
         self.prefix_hash.push(prev_hash); self.prefix_len.push(prev_len as u16);

@@ -1,0 +1,17 @@
+# Chat abbreviations, kept by hand: neither SCOWL nor the counted text has them in lower case.
+# key	spelling	weighted count	flags (columns of english.tsv)
+brb	brb	1000	-
+btw	btw	1000	-
+idc	idc	1000	-
+idk	idk	1000	-
+imo	imo	1000	-
+lol	lol	1000	-
+np	np	1000	-
+nvm	nvm	1000	-
+omg	omg	1000	-
+pls	pls	1000	-
+rn	rn	1000	-
+tbh	tbh	1000	-
+thx	thx	1000	-
+tmr	tmr	1000	-
+ttyl	ttyl	1000	-

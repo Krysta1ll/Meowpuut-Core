@@ -282,8 +282,8 @@ fn revocation_files_are_root_signed_and_add_only() {
 }
 
 #[test]
-fn twelve_skins_at_most() {
-    let dir = temp_dir("twelve");
+fn only_so_many_skins() {
+    let dir = temp_dir("so_many");
     let mut state = State::default();
     for k in 0..limits::INSTALLED {
         let mut issue = Issue::sample("a");
@@ -291,11 +291,11 @@ fn twelve_skins_at_most() {
         issue.manifest["id"] = json!(issue.id);
         state = install(&issue, "a", &state, &dir).unwrap();
     }
-    let mut thirteenth = Issue::sample("a");
-    thirteenth.id = "skin99".into();
-    thirteenth.manifest["id"] = json!("skin99");
-    assert_eq!(install(&thirteenth, "a", &state, &dir).unwrap_err().code, Code::TooManySkins);
-    // Reinstalling one of the twelve is fine.
+    let mut one_more = Issue::sample("a");
+    one_more.id = "skin99".into();
+    one_more.manifest["id"] = json!("skin99");
+    assert_eq!(install(&one_more, "a", &state, &dir).unwrap_err().code, Code::TooManySkins);
+    // Reinstalling one of them is fine.
     let mut again = Issue::sample("a");
     again.id = "skin3".into();
     again.manifest["id"] = json!("skin3");

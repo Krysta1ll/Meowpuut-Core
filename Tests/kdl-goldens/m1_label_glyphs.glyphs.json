@@ -1,0 +1,92 @@
+[
+  {
+    "bbox_pt": [
+      10.08837890625,
+      13.400390625,
+      39.8232421875,
+      21.19921875
+    ],
+    "bbox_px": [
+      26,
+      36,
+      128,
+      72
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "Aa喵"
+  },
+  {
+    "bbox_pt": [
+      70.00927734375,
+      13.400390625,
+      39.9814453125,
+      21.19921875
+    ],
+    "bbox_px": [
+      206,
+      36,
+      128,
+      72
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "Aa喵"
+  },
+  {
+    "bbox_pt": [
+      129.6884765625,
+      13.400390625,
+      40.623046875,
+      21.19921875
+    ],
+    "bbox_px": [
+      385,
+      36,
+      130,
+      72
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "Aa喵"
+  },
+  {
+    "bbox_pt": [
+      189.45556640625,
+      13.400390625,
+      41.0888671875,
+      21.19921875
+    ],
+    "bbox_px": [
+      564,
+      36,
+      132,
+      72
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "Aa喵"
+  },
+  {
+    "bbox_pt": [
+      18.0,
+      52.0,
+      204.0,
+      24.0
+    ],
+    "bbox_px": [
+      50,
+      152,
+      620,
+      80
+    ],
+    "key_index": null,
+    "kind": "glyph_run",
+    "pixel_atlas": true,
+    "text": "米米莫與莫莫"
+  }
+]

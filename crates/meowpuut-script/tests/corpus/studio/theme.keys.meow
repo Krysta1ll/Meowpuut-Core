@@ -1,0 +1,24 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  warmth: num = 0.08 in 0..0.2
+}
+
+let capL = hsl(warmth, 0.40, 0.96)
+let capD = hsl(warmth, 0.12, 0.17)
+
+palette light {
+  keys: ${capL} util ${shade(capL, -0.08)} text #2B2A28 border #CFC5B1 accent #D98E5F
+}
+
+palette dark {
+  keys: ${capD} util ${shade(capD, -0.03)} text #ECE7DC border #3A4048 accent #F0A878
+}
+
+keycap {
+  style: shape rounded rim none profile flat r 8 opacity 96% shadow 30% border 0.5pt press tint
+}
+
+type {
+  font: rounded regular auto scale 100% / 90% / 102%
+}

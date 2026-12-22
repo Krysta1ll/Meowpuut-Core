@@ -1,0 +1,18 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  peaks: num = 3 in 2..5 step 1
+}
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+}
+
+motifs {
+  for i in 0..peaks {
+    mountainRange at ${(i + 0.5) / peaks * 100} 82% scale 0.9x rot 0deg #3E6B68 @ 24%
+  }
+}
+
+layout { }
+type { }

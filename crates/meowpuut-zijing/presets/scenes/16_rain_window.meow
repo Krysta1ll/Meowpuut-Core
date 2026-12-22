@@ -1,0 +1,85 @@
+@meow 8.0 for deco.wallpaper
+
+// 聽雨窗: 莫莫湊到窗邊聽雨，米米莫在紙箱裡探頭。
+// 街的字景當窗外的城；窗框、雨絲、窗台與紙箱以 Mew 繪圖疊在其上。
+
+cart {
+  needs: cats draw kit
+}
+
+kit {
+  deck: #ECE8DC / #151413
+  ink: #46443F / #BBB8AE
+  bar: #8095A2 / #647B93
+  key: #CAB69A / #655443
+  keyText: #3F372E / #DED9CB
+  accent: #C4402A / #E2573A
+}
+
+// 宿主每一幀以時鐘（秒）重烘這個 view（字景同樣依時鐘烘焙）；烘焙時不能讀 time，所以由參數帶入。
+params {
+  secs: num = 0
+}
+
+view {
+  draw.clear(kit.deck)
+
+  // 0 手機與鍵盤條、1 筆電、2 大螢幕
+  let cls = box.w < 600 ? 0 : (box.w < 2200 ? 1 : 2)
+  let k = cls == 2 ? 3.5 : (cls == 1 ? 2.5 : 1)
+  let u = cls == 2 ? 2 : 1
+  let px = cls == 0 ? 2 : 3
+  let w = box.w
+  let h = box.h
+
+  draw.push()
+  draw.scale(k, k)
+  draw.field("rain-window", 0, 0, w / k, h / k, {cell: 6, passes: 2})
+  draw.pop()
+
+  // 窗台線以下是室內：蓋掉字景的空地，留下窗台。
+  let sill = h * (cls == 0 ? 0.84 : (cls == 1 ? 0.87 : 0.88))
+  draw.rect(0, sill, w, h - sill, kit.deck)
+
+  // 雨絲：每滴的起點與速度由編號決定，隨時鐘往下落再回到頂端。
+  let density = cls == 0 ? 0.37 : 1
+  for i in 0..160 {
+    if hash(i * 4 + 1) < density {
+      let fall = fract(hash(i * 4 + 2) + secs * (0.22 + 0.2 * hash(i * 4 + 3)))
+      let dropLen = (4 + floor(hash(i * 4 + 4) * 6) * 2) * u
+      draw.rect(w * hash(i * 4 + 1) / density, h * (0.04 + fall * 0.7), 2 * u, dropLen, kit.bar)
+    }
+  }
+
+  // 窗框：上橫梁與立柱
+  let top = h * (cls == 0 ? 0.18 : 0.15)
+  draw.rect(0, top, w, 4 * u, kit.ink)
+  draw.rect(0, top + 8 * u, w, 2 * u, kit.ink)
+  for i in 0..3 {
+    if cls > 0 || i < 2 {
+      let f = cls == 0 ? (i == 0 ? 0.05 : 0.91) : (i == 0 ? 0.055 : (i == 1 ? 0.44 : 0.92))
+      draw.rect(w * f, 0, 4 * u, sill, kit.ink)
+      draw.rect(w * f + 8 * u, 0, 2 * u, sill, kit.ink)
+    }
+  }
+
+  // 窗台
+  draw.rect(0, sill, w, 2 * u, kit.keyText)
+  draw.rect(0, sill + 5 * u, w, 2 * u, kit.keyText)
+
+  // 莫莫與紙箱裡探頭的米米莫
+  let cs = 22 * px
+  let momo = w * (cls == 0 ? 0.50 : (cls == 1 ? 0.32 : 0.40))
+  let mimi = w * (cls == 0 ? 0.20 : (cls == 1 ? 0.20 : 0.30))
+  draw.cat("momo", "sit", momo + cs / 2, sill - cs / 2, cs)
+  draw.cat("mimimo", "peek", mimi + 12 * px, sill - cs / 2, cs)
+  let bx = mimi - 2 * px
+  let bw = 25 * px
+  let bh = 4 * px
+  draw.rect(bx, sill - bh, bw, bh + 2 * u, kit.keyText)
+  draw.rect(bx + 2 * u, sill - bh + 2 * u, bw - 4 * u, bh - 2 * u, kit.key)
+  draw.rect(bx + bw * 0.49, sill - bh, 2 * u, bh, kit.keyText)
+  draw.rect(bx - 2 * px, sill - bh - px, 12 * px, px, kit.keyText)
+  draw.rect(bx + 15 * px, sill - bh - 2 * px, 12 * px, px, kit.keyText)
+  draw.rect(bx + bw - 5 * px, sill - 4 * px, 3 * px, 2 * px, kit.accent)
+}

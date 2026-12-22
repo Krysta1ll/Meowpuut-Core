@@ -1,0 +1,5 @@
+@meow 8.0 for keyboard.theme
+
+effects {
+  sound: wood pitch 1.0x vol 70% bell off
+}

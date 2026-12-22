@@ -107,7 +107,7 @@
   },
   "batch_5": {
     "written_date": "2026-11-23",
-    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm, hand-authored per micro-topic)",
+    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm, one prompt per micro-topic)",
     "hydrogen-chat-5": 22524,
     "hydrogen-written-5": 20075,
     "hydrogen-mixed-5": 2346,
@@ -122,7 +122,7 @@
   },
   "batch_6": {
     "written_date": "2026-11-23",
-    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_6, hand-authored)",
+    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_6)",
     "tw_counts": {
       "chat": 35474,
       "written": 18374,
@@ -139,7 +139,7 @@
   },
   "batch_7": {
     "written_date": "2026-11-23",
-    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_7, hand-authored)",
+    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_7)",
     "tw_counts": {
       "chat": 56947,
       "written": 24554,
@@ -158,7 +158,7 @@
   },
   "batch_8": {
     "written_date": "2026-11-23",
-    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_8, hand-authored)",
+    "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_8)",
     "tw_counts": {
       "chat": 17950,
       "written": 2707,
@@ -177,9 +177,7 @@
   "batch_9_vertex_hydrogen": {
     "written_date": "2026-11-23",
     "author": "Meowpuut project (Vertex AI Batch Prediction publishers/google/models/gemini-4-hydrogen global)",
-    "job_name": "projects/272762785868/locations/global/batchPredictionJobs/4006410777211699200",
     "reqs_succeeded": 5743,
-    "actual_batch_usd": 91.529,
     "stats": {
       "raw": 950367,
       "kept": 915706,

@@ -1,0 +1,111 @@
+{
+  "assets": {
+    "customShader": {
+      "code": "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {\n  float2 p = uv * float2(14.0, 5.5);\n  float colId = floor(p.x);\n  float seed = fract(sin(colId * 91.7) * 43758.5);\n  float speed = 0.45 + seed * 0.55 + wpm * 0.35;\n  float yShift = p.y + time * speed + seed * 6.28;\n  float2 cell = fract(float2(p.x, yShift)) - 0.5;\n  cell.x += sin(time * 1.4 + seed * 12.0) * 0.12;\n  float drop = smoothstep(0.24, 0.05, length(cell * float2(1.15, 0.85)));\n  float trail = smoothstep(0.11, 0.0, abs(cell.x)) * smoothstep(-0.05, 0.45, cell.y) * 0.42;\n  float dHit = distance(uv, hitUV);\n  float ring = exp(-abs(dHit - hitAge * 0.65) * 20.0) * exp(-hitAge * 2.2) * 0.55;\n  float bokeh = exp(-distance(uv, float2(0.26, 0.30)) * 5.2) * 0.25 + exp(-distance(uv, float2(0.76, 0.38)) * 4.8) * 0.22;\n  float3 warm = mix(accent, float3(0.98, 0.84, 0.62), 0.45);\n  float3 rgb = warm * (bokeh + (drop + trail) * 0.72) + float3(0.75, 0.88, 1.0) * (drop * 0.45 + ring);\n  float alpha = clamp(bokeh * 0.55 + (drop + trail) * 0.52 + ring, 0.0, 0.68);\n  return float4(rgb, alpha);\n}",
+      "opacity": 0.85
+    }
+  },
+  "effects": {
+    "keyPopups": true,
+    "particles": {
+      "dark": [
+        "#F4A8B8",
+        "#FFD1DC"
+      ],
+      "density": 1.0,
+      "kind": "none",
+      "light": [
+        "#E8839B",
+        "#F7B7C4"
+      ]
+    }
+  },
+  "keycap": {
+    "borderWidth": 0.5,
+    "cornerRadius": 8.0,
+    "opacity": 0.94,
+    "pressStyle": "tint",
+    "shadow": 0.35
+  },
+  "layout": {
+    "bottomOffset": 0.0,
+    "bottomRow": [
+      "symbols",
+      "toggleLang",
+      "space",
+      "return"
+    ],
+    "keyGap": 5.0,
+    "keyHeightDelta": 0,
+    "quickMarks": [
+      "，",
+      "。",
+      "？",
+      "！",
+      "、"
+    ],
+    "rowGap": 10.0,
+    "sideMargin": 4.0
+  },
+  "meta": {
+    "base": "current",
+    "id": "diy_rain",
+    "name": "雨夜霓虹",
+    "schema": 2
+  },
+  "palette": {
+    "dark": {
+      "accent": "#F4A5B8",
+      "barBg": "#2A2528",
+      "deck": [
+        "#1C191B",
+        "#161416"
+      ],
+      "deckAngle": 180.0,
+      "ink": "#F6F0F2",
+      "inkSecondary": "#B8AAB0",
+      "keyBorder": "#4A4146",
+      "keyChar": "#352F33",
+      "keyText": "#FAF5F7",
+      "keyUtility": "#282326",
+      "pill": [
+        "#F4A5B8",
+        "#E38CA3"
+      ],
+      "pillText": "#1E1418"
+    },
+    "light": {
+      "accent": "#B83B5E",
+      "barBg": "#FBF6F7",
+      "deck": [
+        "#F3EBEF",
+        "#ECE2E8"
+      ],
+      "deckAngle": 180.0,
+      "ink": "#2B2226",
+      "inkSecondary": "#6E5E65",
+      "keyBorder": "#DDD0D6",
+      "keyChar": "#FFFFFF",
+      "keyText": "#231B1F",
+      "keyUtility": "#E5DCE0",
+      "pill": [
+        "#B83B5E",
+        "#9F2D4E"
+      ],
+      "pillText": "#FFFFFF"
+    }
+  },
+  "surface": {
+    "glassShape": "capsule",
+    "glassStrength": "balanced",
+    "material": "glass"
+  },
+  "typography": {
+    "candidateScale": 1.0,
+    "caseDisplay": "auto",
+    "fontFamily": "system",
+    "fontWeight": "regular",
+    "keyScale": 1.0,
+    "utilityScale": 1.0
+  }
+}

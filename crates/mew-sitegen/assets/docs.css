@@ -1,0 +1,42 @@
+/* Generated reader layout. Both navigation and article follow the site grid. */
+.doc-main { display: grid; grid-template-columns: var(--columns); gap: var(--gutter); align-items: start; }
+.doc-nav { grid-column: span 3; position: sticky; top: 16px; max-height: calc(100dvh - 32px);
+  overflow-y: auto; padding: 4px 12px 12px 2px; border-top: 1px solid var(--ink); font-size: var(--small); }
+.doc-nav h2 { margin: 12px 0 8px; font-size: var(--small); }
+.doc-nav ul { margin: 0; padding: 0; list-style: none; }
+.doc-nav ul ul { padding-left: 12px; }
+.doc-nav li { margin-block: 4px; }
+.doc-nav a { text-decoration: none; }
+.doc-nav a:hover, .doc-nav a[aria-current] { text-decoration: underline; }
+.doc-nav a[aria-current] { color: var(--stamp); font-weight: 700; }
+.doc-main .doc { grid-column: 5 / -1; min-width: 0; max-width: 52rem; overflow-wrap: anywhere; }
+.doc h2 { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 16px; }
+.doc h3 { margin-top: 24px; }
+.doc p, .doc li { line-height: 1.75; }
+.doc table { display: block; max-width: 100%; overflow-x: auto; }
+@media (max-width: 52rem) {
+  .doc-main { display: flex; flex-direction: column; gap: 24px; }
+  .doc-main > * { width: 100%; }
+  .doc-nav { position: static; max-height: 8rem; border-bottom: 1px solid var(--line); }
+}
+.doc :not(pre) > code { background: var(--paper2); padding: 0 3px; word-break: break-word; }
+.doc table { margin: 12px 0; }
+.doc pre.src { font-size: 13px; line-height: 1.55; max-height: none; }
+.doc-status { margin: 0 0 24px; border-left-color: #2f6da8; }
+.doc-status .dev-notice-title { color: inherit; }
+.doc-meta { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 10px; }
+.doc-index li { margin: 4px 0; }
+figure.mew-block { margin: 14px 0; }
+figure.mew-block figcaption { font-size: 13px; color: var(--ink2); padding-top: 4px; display: flex; gap: 14px; flex-wrap: wrap; }
+figure.mew-block.fail pre.src { border-left: 3px solid var(--stamp); }
+figure.mew-block.unchecked pre.src { border-style: dashed; }
+.code-list { columns: 2 260px; font-size: 14px; }
+.diag { border-top: 1px solid var(--line); padding-top: 6px; }
+.diag h3 { scroll-margin-top: 12px; }
+.diag .summary { color: var(--ink2); margin: 0 0 8px; }
+.t-keyword { color: var(--stamp); font-weight: 600; }
+.t-type { color: var(--ink); }
+.t-bool, .t-number, .t-color { color: var(--ink); font-style: italic; }
+.t-string { color: var(--ink2); font-style: italic; }
+.t-op, .t-punct { color: var(--ink2); }
+.t-foreign { text-decoration: wavy underline var(--stamp); }

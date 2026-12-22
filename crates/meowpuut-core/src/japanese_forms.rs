@@ -53,6 +53,15 @@ const SHORT_BASE: i32 = 800;
 /// A noun of one or two kana before する: most such nouns do not take it (花して).
 const SHORT_SURU_NOUN: i32 = 600;
 
+/// お or ご before a noun (お水, ご連絡).
+const POLITE: i32 = 300;
+/// Weight of a function word typed alone (か, です, だよ): what its kana nearly always means.
+const FUNCTION_WORD: i32 = 10000;
+/// Weight of a number with a counter: below the everyday words of the same reading (虹 and 二時).
+const COUNTED: i32 = 5500;
+/// `JapaneseRow::word` of a text that no word of the image is part of.
+const NO_WORD: u32 = u32::MAX;
+
 // What a string met in the search may be. A rule applies to a string whose types meet its
 // `when`, and gives a string of type `gives`.
 /// 一段 dictionary form.
@@ -249,6 +258,8 @@ const RULES: &[Rule] = &[
     // Negative and wishes inflect as i-adjectives.
     step("ない", "", ADJ, STEM_A, STEP),
     step("ないで", "", TE, STEM_A, STEP),
+    step("なきゃ", "", ALONE, STEM_A, STEP),
+    step("なくちゃ", "", ALONE, STEM_A, STEP),
     step("たい", "", ADJ, STEM_I, STEP),
     step("やすい", "", ADJ, STEM_I, STEP),
     step("にくい", "", ADJ, STEM_I, STEP),
@@ -357,6 +368,19 @@ const TAILS: &[Tail] = &[
     tail("ので", FINAL, PREDICATE | ATTRIBUTIVE),
     tail("のに", FINAL, PREDICATE | ATTRIBUTIVE),
     tail("し", FINAL, PREDICATE | COPULA),
+    tail("わ", FINAL, PREDICATE),
+    tail("かも", FINAL, NOUN | PREDICATE),
+    tail("かもしれない", FINAL, NOUN | PREDICATE),
+    tail("かもしれません", FINAL, NOUN | PREDICATE),
+    tail("ください", FINAL, NOUN | CASE),
+    tail("なさい", FINAL, NOUN),
+    tail("ございます", FINAL, NOUN),
+    tail("ございました", FINAL, NOUN),
+    tail("ございません", FINAL, NOUN),
+    // After a name or a person; what follows takes the two for a noun.
+    tail("さん", NOUN, NOUN),
+    tail("ちゃん", NOUN, NOUN),
+    tail("くん", NOUN, NOUN),
     // Copula.
     tail("だ", COPULA, NOUN),
     tail("です", COPULA, NOUN | ADJ | APAST),
@@ -428,7 +452,26 @@ impl JapaneseQuery {
         consumed: usize,
         budget: usize,
     ) -> usize {
+        let used = self.search_forms(lexicon, mode, group, consumed, budget, "");
+        // お and ご go before most nouns, and the image lists few of them: the rest of the key is searched as one.
+        let polite = ["お", "ご"].into_iter().find(|&polite| mode == JapaneseMode::Japanese && self.key.starts_with(polite));
+        match polite {
+            Some(polite) => used + self.search_forms(lexicon, mode, group, consumed, budget.saturating_sub(used), polite),
+            None => used,
+        }
+    }
+
+    fn search_forms(
+        &mut self,
+        lexicon: &JapaneseLexicon,
+        mode: JapaneseMode,
+        group: usize,
+        consumed: usize,
+        budget: usize,
+        polite: &'static str,
+    ) -> usize {
         let JapaneseQuery { forms, hits, built, key, .. } = self;
+        let key = &key[polite.len()..];
         let FormScratch { arena, nodes, searched } = forms;
         arena.clear();
         nodes.clear();
@@ -450,6 +493,7 @@ impl JapaneseQuery {
             pushed: 0,
             whole: key.len(),
             beside,
+            polite,
         };
         search.run();
         search.used
@@ -473,6 +517,8 @@ struct Search<'a> {
     whole: usize,
     /// `BESIDE_WORD` when the whole input already has a word of the list, else 0.
     beside: i32,
+    /// お or ご taken off before the search, else empty: only nouns and 連用形 (お待ち) are looked up.
+    polite: &'static str,
 }
 
 impl Search<'_> {
@@ -480,28 +526,36 @@ impl Search<'_> {
         if self.whole == 0 {
             return;
         }
+        let polite = !self.polite.is_empty();
+        let whole = if polite { NOUN | STEM_I } else { WHOLE };
+        if !self.pinyin && !polite {
+            self.function_words();
+        }
         // The key without one or two function words; in pinyin mode none is taken off.
         if !self.pinyin {
             for outer in TAILS {
                 let Some(rest) = self.strip(self.whole, outer.kana) else { continue };
-                let types = outer.after & FORM_TYPES;
+                let types = before_tail(outer.after, polite);
                 self.push(Node { start: 0, len: rest, types, steps: 0, tails: 1, cost: TAIL + self.beside });
                 for inner in TAILS.iter().filter(|inner| outer.after & inner.is != 0) {
                     let Some(base) = self.strip(rest, inner.kana) else { continue };
-                    let types = inner.after & FORM_TYPES;
+                    let types = before_tail(inner.after, polite);
                     self.push(Node { start: 0, len: base, types, steps: 0, tails: 2, cost: 2 * TAIL + self.beside });
                 }
             }
         }
         // The whole key goes last onto the stack, so that it is searched first.
-        self.push(Node { start: 0, len: self.whole, types: WHOLE, steps: 0, tails: 0, cost: 0 });
+        self.push(Node { start: 0, len: self.whole, types: whole, steps: 0, tails: 0, cost: if polite { self.beside } else { 0 } });
         while let Some(node) = self.nodes.pop() {
             if self.used >= self.budget {
                 break;
             }
             // The whole key as it is was the exact lookup; every other string starts later in
             // the arena or is shorter.
-            if node.start != 0 || node.len != self.whole {
+            if node.start == 0 && node.types & NOUN != 0 && !self.pinyin && !polite {
+                self.numbers(node.len, node.cost);
+            }
+            if polite || node.start != 0 || node.len != self.whole {
                 self.words(node.start, node.len, node.types, node.cost);
             }
             if !self.pinyin && node.types & (VS | VS_NOUN) != 0 && node.len > "する".len() {
@@ -512,6 +566,40 @@ impl Search<'_> {
             }
             self.expand(node);
         }
+    }
+
+    /// The whole key when it is nothing but one or two function words (か, です, ですか, かもしれない).
+    fn function_words(&mut self) {
+        let Some(key) = self.arena.get(..self.whole).and_then(|key| std::str::from_utf8(key).ok()) else { return };
+        let fits = TAILS.iter().any(|outer| {
+            key.strip_suffix(outer.kana)
+                .is_some_and(|rest| rest.is_empty() || TAILS.iter().any(|inner| inner.kana == rest && outer.after & inner.is != 0))
+        });
+        if fits {
+            let start = self.built.len();
+            self.built.push_str(key);
+            self.keep_text(start, FUNCTION_WORD, FLAG_FORM | FLAG_REVIEWED);
+        }
+    }
+
+    /// The readings of `arena[..len]` as a number with a counter, each with the rest of the key behind it.
+    fn numbers(&mut self, len: usize, cost: i32) {
+        let Some(key) = self.arena.get(..self.whole).and_then(|key| std::str::from_utf8(key).ok()) else { return };
+        let (Some(number), Some(rest)) = (key.get(..len), key.get(len..)) else { return };
+        let mut texts = Vec::new();
+        super::numbers::counted(number, &mut |text| texts.push([text, rest].concat()));
+        for text in texts {
+            let start = self.built.len();
+            self.built.push_str(&text);
+            self.keep_text(start, COUNTED - cost, FLAG_FORM);
+        }
+    }
+
+    /// Adds the text at `built[start..]`, which no posting stands behind.
+    fn keep_text(&mut self, start: usize, weight: i32, flags: u8) {
+        let row = JapaneseRow { word: NO_WORD, weight: weight.max(1), kind: KIND_READING, flags };
+        let text = Text::Built { start, len: self.built.len() - start };
+        keep_form(self.hits, self.built, self.lexicon, self.group, Hit { row, text, consumed: self.consumed }, start);
     }
 
     /// Length of `arena[..len]` without `ending`, when it ends so and something is left.
@@ -593,7 +681,7 @@ impl Search<'_> {
         let Some(index) = self.search(start, len) else { return };
         // A string that a rule wrote (not the input less its function words) is inflected.
         let inflected = start != 0;
-        let Search { lexicon, pinyin, arena, hits, built, group, consumed, whole, .. } = self;
+        let Search { lexicon, pinyin, arena, hits, built, group, consumed, whole, polite, .. } = self;
         let lexicon: &JapaneseLexicon = lexicon;
         let reading = arena.get(start..start + len).and_then(|bytes| std::str::from_utf8(bytes).ok());
         let input = arena.get(..*whole).and_then(|bytes| std::str::from_utf8(bytes).ok());
@@ -615,6 +703,15 @@ impl Search<'_> {
             let Some(bit) = WORD_TYPES.into_iter().find(|&bit| fitting(bit)) else { continue };
             let mut deduction = cost;
             let kana = reading.chars().count();
+            if !polite.is_empty() {
+                // ご goes before words of two kanji read as in Chinese (連絡), お before the others; neither before a
+                // word that is written in kana.
+                let kanji = surface.chars().take_while(|ch| matches!(ch, '\u{4E00}'..='\u{9FFF}')).count();
+                if kana < 2 || kanji < if *polite == "ご" { 2 } else { 1 } {
+                    continue;
+                }
+                deduction += POLITE;
+            }
             if bit & (NOUN | NA | SURU) != 0 && kana < 2 {
                 deduction += SHORT_BASE;
             }
@@ -631,11 +728,23 @@ impl Search<'_> {
                 flags: FLAG_FORM | (posting.flags & FLAG_PINYIN_OK),
             };
             let start = built.len();
-            if build_surface(built, surface, reading, input, bit == VK) {
+            built.push_str(polite);
+            if !build_surface(built, surface, reading, input, bit == VK) {
+                built.truncate(start);
+            } else {
                 let text = Text::Built { start, len: built.len() - start };
                 keep_form(hits, built, lexicon, *group, Hit { row, text, consumed: *consumed }, start);
             }
         }
+    }
+}
+
+/// The types in `after`, what a function word may follow; after お and ご only nouns and 連用形 used as one (お待ち).
+fn before_tail(after: u32, polite: bool) -> u32 {
+    match (polite, after & NOUN != 0) {
+        (false, _) => after & FORM_TYPES,
+        (true, true) => NOUN | STEM_I,
+        (true, false) => 0,
     }
 }
 

@@ -1,0 +1,4 @@
+@meow 8.0 for keyboard.canvas
+
+view:
+  draw.clear(kit.deck)

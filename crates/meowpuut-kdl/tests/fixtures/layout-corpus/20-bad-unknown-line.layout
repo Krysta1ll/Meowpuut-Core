@@ -1,0 +1,5 @@
+// 20-bad-unknown-line
+// expect: E-KDL-001
+layout {
+  bogus: 1
+}

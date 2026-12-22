@@ -1,0 +1,4 @@
+source: docs/mew/AI_PROMPTS.md:606
+kind: valid
+nested: inside a ```text block
+note: flagship example of the canvas prompt template

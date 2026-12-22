@@ -1,0 +1,9 @@
+// 40-bad-fn-theme-fuel
+// expect: E-BUD-001
+layout keys(k) {
+  var x = 0
+  for i in 0..64 { for j in 0..64 { x = x + i
+    x = x + j
+    x = x - 1 } }
+  size: 1u + 0.0001u * (k.row + k.col + k.page + k.text_step), 1row
+}

@@ -1,0 +1,3 @@
+source: docs/mew/LANGUAGE.md:325
+kind: valid
+note: L§4.1 example A (T0, header swapped on an old script)

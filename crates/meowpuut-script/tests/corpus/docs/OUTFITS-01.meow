@@ -1,0 +1,93 @@
+@meow 8.0 for pet.pattern
+
+params {
+  longer: num = 0.7 in 0.4..1
+  flare: num = 0.4 in 0..1
+}
+
+garment {
+  name: "小雨斗篷"
+  slot: outer
+  for: both
+  regions: shell hood lining
+}
+
+cloth pvc {
+  preset: vinyl
+  thickness: 0.6
+}
+
+cloth soft {
+  preset: cotton
+}
+
+// half-width of the cape at the neck and at the hem, from the cat's own measurements
+let neckHalf = body.neck / 4 + 0.6
+let hemHalf = body.chest / 4 + 2 + flare * 4
+let drop = body.back * (0.45 + 0.35 * longer)
+
+panel back(neck, side_l, hem, side_r) {
+  region: shell
+  inside: lining
+  cloth: pvc
+  place: back at 0.5 0.15 turn 0
+  path.move(-neckHalf, 0)
+  path.edge(neck)
+  path.quad(0, 1.2, neckHalf, 0)
+  path.edge(side_r)
+  path.line(hemHalf, drop)
+  path.edge(hem)
+  path.quad(0, drop + 2 + flare * 2, -hemHalf, drop)
+  path.edge(side_l)
+  path.close()
+}
+
+fn front(dir: num) {
+  path.move(0, 0)
+  path.edge(neck)
+  path.line(dir * body.front * 0.45, 1)
+  path.edge(placket)
+  path.line(dir * body.front * 0.4, drop * 0.55)
+  path.edge(hem)
+  path.quad(dir * 2, drop * 0.7, -dir * (hemHalf - neckHalf), drop * 0.75)
+  path.edge(side)
+  path.close()
+}
+
+panel front_l(neck, placket, hem, side) {
+  region: shell
+  inside: lining
+  cloth: pvc
+  place: side_l at 0.3 0.1 turn 0
+  front(-1)
+}
+
+panel front_r(neck, placket, hem, side) {
+  region: shell
+  inside: lining
+  cloth: pvc
+  place: side_r at 0.3 0.1 turn 0
+  front(1)
+}
+
+let hoodW = body.head / 2 + 1.5
+let hoodH = body.head * 0.42
+
+panel hood(face, crown, nape) {
+  region: hood
+  cloth: pvc
+  place: head_top at 0.5 0.8 turn 0
+  path.move(0, 0)
+  path.edge(face)
+  path.quad(hoodW * 0.2, -hoodH, hoodW * 0.75, -hoodH)
+  path.edge(crown)
+  path.cubic(hoodW * 1.05, -hoodH, hoodW * 1.1, -2, hoodW, 0)
+  path.edge(nape)
+  path.close()
+}
+
+seam back.side_l ~ front_l.side gather 1.31
+seam back.side_r ~ front_r.side gather 1.31
+seam hood.nape ~ back.neck gather 1.22
+pin front_l.neck to Neck
+pin front_r.neck to Neck

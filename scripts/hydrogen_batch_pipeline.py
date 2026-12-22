@@ -176,7 +176,7 @@ def cmd_ingest(args):
     ev_meta = json.loads(ev_meta_path.read_text(encoding="utf-8"))
     batch_entry = {
         "written_date": "2026-11-23",
-        "author": f"Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_{batch}, hand-authored)",
+        "author": f"Meowpuut project (Gemini 4 Hydrogen Low swarm wave batch_{batch})",
         "tw_counts": tw_counts,
         "stats": dict(stats),
     }

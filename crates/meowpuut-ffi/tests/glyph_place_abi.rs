@@ -1,16 +1,12 @@
-//! The journey's place for the ledger (`mp_glyph_place_of_characters`, cargo feature `glyph`) and the place codes
-//! of the pet ledger (`meowpuut_pets::book`), which does not depend on the journey: the two must agree.
+//! The journey's place for the ledger (`mp_glyph_place_of_characters`, cargo feature `glyph`).
 //! Run: cargo test -p meowpuut-ffi --features glyph --test glyph_place_abi
 #![cfg(feature = "glyph")]
 #![allow(unsafe_code)]
 #![allow(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
-use std::ptr::{null, null_mut};
-
 use meowpuut_ffi::*;
 use meowpuut_glyph::journey::{self, Journey};
 use meowpuut_glyph::scenes::{self, ALL};
-use meowpuut_pets::book::{PLACE_CODE_MAX, ROAD_ORDER};
 
 const HEADER: &str = include_str!("../include/meowpuut.h");
 
@@ -47,39 +43,6 @@ fn the_place_is_where_the_journey_has_got_to() {
         assert_eq!(mp_glyph_place_of_characters(characters), expected);
     }
     // (A count past journey::MAX_DISTANCE is capped by the journey itself: meowpuut-glyph tests/journey_parity.rs.)
-}
-
-/// The ledger's road order (pets, `book::ROAD_ORDER`) is the journey's: the sea first, the common places by index,
-/// the rare ones last and the rarer further. A change of the scenes that breaks this is a change of the format.
-#[test]
-fn the_ledger_ranks_the_places_as_the_journey_has_them() {
-    assert!(ALL.len() <= usize::from(PLACE_CODE_MAX), "a place code is four bits");
-    let sea = scenes::index_of("海").unwrap();
-    let mut expected = vec![0u8, sea as u8 + 1];
-    expected.extend(scenes::common().into_iter().filter(|&i| i != sea).map(|i| i as u8 + 1));
-    expected.extend((ALL.len() as u8 + 1)..=PLACE_CODE_MAX);
-    let mut rares = scenes::rares();
-    rares.sort_by(|&a, &b| ALL[b].rare.total_cmp(&ALL[a].rare));
-    expected.extend(rares.into_iter().map(|i| i as u8 + 1));
-    assert_eq!(ROAD_ORDER.to_vec(), expected);
-    assert_eq!(ALL[usize::from(ROAD_ORDER[14]) - 1].name, "月");
-    assert_eq!(ALL[usize::from(ROAD_ORDER[15]) - 1].name, "月球");
-}
-
-#[test]
-fn place_of_characters_into_the_ledger_and_back() {
-    let pets = unsafe { mp_pets_from_bytes(null(), 0, null_mut()) };
-    let clock = MPPetsClock { mono_ms: 5, day: 20_406, minute: 600 };
-    let mut places = Vec::new();
-    for (day, characters) in [(20_406_u32, 300_i64), (20_407, 2_000), (20_409, 40_000)] {
-        let place = mp_glyph_place_of_characters(characters);
-        places.push(place as u8);
-        assert_eq!(unsafe { mp_pets_reach_place(pets, &MPPetsClock { day, ..clock }, place) }, 1);
-    }
-    let mut out = [0u8; 3];
-    assert_eq!(unsafe { mp_pets_mark_places(pets, out.as_mut_ptr(), out.len()) }, 3);
-    assert_eq!(out.to_vec(), places);
-    unsafe { mp_pets_free(pets) };
 }
 
 #[test]

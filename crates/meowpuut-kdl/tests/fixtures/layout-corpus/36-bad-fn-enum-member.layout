@@ -1,0 +1,5 @@
+// 36-bad-fn-enum-member
+// expect: E-TYP-006
+layout keys(k) {
+  if k.role == left { shape: pill }
+}

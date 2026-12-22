@@ -1,0 +1,444 @@
+{
+  "calls": {
+    "mixer_create": {
+      "c": "mpl_vm_mixer_create() (a later mixer_create first destroys the previous mixer with mpl_vm_mixer_destroy)",
+      "jni": "NativeEngine.mplVmMixerCreate() -> mixer (mplVmMixerDestroy(mixer) before the next)"
+    },
+    "mixer_render": {
+      "c": "mpl_vm_mixer_render(m, starts, n_starts, volume, out, frames, ended_ids, n_starts + MPL_VM_MIXER_VOICES, &n_ended); starts[i] = {id, pcm table entry (null: pcm NULL, len 0), gain}",
+      "jni": "NativeEngine.mplVmMixerRender(mixer, ids, pcm: Array<ByteBuffer> (direct, native order, the pcm table entry; null entry: allocateDirect(0)), gains, nStarts, volume, out: ByteBuffer (direct, frames * 2 bytes), frames, ended: LongArray(nStarts + 8)) -> nEnded"
+    }
+  },
+  "format": "mew-vm-vector/1",
+  "name": "g16_mixer",
+  "note": "48 kHz mono s16. Build the pcm table first: pcm[i] = mpl_vm_synth_pcm(patch, semitone), checked against samples and fnv1a64. A start's pcm is an index into it (null = an empty voice, len 0). Starts begin at the buffer's first frame in order; a start beyond 8 sounding voices steals the oldest. expect.ended = ended_ids[0..n_ended] in order (stolen or empty starts, then voices finished in this buffer); peak = max |sample| of out; fnv1a64 over out's little-endian bytes. Limiter: voices sum with -12 dBFS headroom, an instant-attack / 50 ms-release peak limiter holds the sum <= -12 dBFS, then x volume, truncated: |sample| <= 8230 x volume",
+  "ops": [
+    {
+      "op": "mixer_create"
+    },
+    {
+      "expect": {
+        "ended": [],
+        "fnv1a64": "0x3e75d050a5ece25f",
+        "peak": 6359,
+        "rc": 0
+      },
+      "frames": 1000,
+      "op": "mixer_render",
+      "starts": [
+        {
+          "gain": 1.0,
+          "id": 1,
+          "pcm": 0
+        }
+      ],
+      "volume": 1.0
+    },
+    {
+      "expect": {
+        "ended": [
+          1
+        ],
+        "fnv1a64": "0xbe0ac8b4f3aa243e",
+        "peak": 459,
+        "rc": 0
+      },
+      "frames": 1000,
+      "op": "mixer_render",
+      "starts": [],
+      "volume": 1.0
+    },
+    {
+      "op": "mixer_create"
+    },
+    {
+      "expect": {
+        "ended": [],
+        "fnv1a64": "0x04bb7bef38fc876c",
+        "peak": 8230,
+        "rc": 0
+      },
+      "frames": 1000,
+      "op": "mixer_render",
+      "starts": [
+        {
+          "gain": 1.0,
+          "id": 11,
+          "pcm": 1
+        },
+        {
+          "gain": 1.0,
+          "id": 12,
+          "pcm": 2
+        },
+        {
+          "gain": 1.0,
+          "id": 13,
+          "pcm": 3
+        },
+        {
+          "gain": 1.0,
+          "id": 14,
+          "pcm": 4
+        },
+        {
+          "gain": 1.0,
+          "id": 15,
+          "pcm": 5
+        },
+        {
+          "gain": 1.0,
+          "id": 16,
+          "pcm": 6
+        },
+        {
+          "gain": 1.0,
+          "id": 17,
+          "pcm": 7
+        },
+        {
+          "gain": 1.0,
+          "id": 18,
+          "pcm": 8
+        }
+      ],
+      "volume": 1.0
+    },
+    {
+      "expect": {
+        "ended": [],
+        "fnv1a64": "0xac61d438686e972c",
+        "peak": 4115,
+        "rc": 0
+      },
+      "frames": 1000,
+      "op": "mixer_render",
+      "starts": [],
+      "volume": 0.5
+    },
+    {
+      "expect": {
+        "ended": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18
+        ],
+        "fnv1a64": "0x79b4da79586cdf65",
+        "peak": 0,
+        "rc": 0
+      },
+      "frames": 1000,
+      "op": "mixer_render",
+      "starts": [],
+      "volume": 0.0
+    },
+    {
+      "op": "mixer_create"
+    },
+    {
+      "expect": {
+        "ended": [],
+        "fnv1a64": "0x202660dba9227da2",
+        "peak": 8230,
+        "rc": 0
+      },
+      "frames": 256,
+      "op": "mixer_render",
+      "starts": [
+        {
+          "gain": 0.5,
+          "id": 21,
+          "pcm": 1
+        },
+        {
+          "gain": 0.5,
+          "id": 22,
+          "pcm": 2
+        },
+        {
+          "gain": 0.5,
+          "id": 23,
+          "pcm": 3
+        },
+        {
+          "gain": 0.5,
+          "id": 24,
+          "pcm": 4
+        },
+        {
+          "gain": 0.5,
+          "id": 25,
+          "pcm": 5
+        },
+        {
+          "gain": 0.5,
+          "id": 26,
+          "pcm": 6
+        },
+        {
+          "gain": 0.5,
+          "id": 27,
+          "pcm": 7
+        },
+        {
+          "gain": 0.5,
+          "id": 28,
+          "pcm": 8
+        }
+      ],
+      "volume": 1.0
+    },
+    {
+      "expect": {
+        "ended": [
+          21
+        ],
+        "fnv1a64": "0xf237c5f652e25092",
+        "peak": 6000,
+        "rc": 0
+      },
+      "frames": 256,
+      "op": "mixer_render",
+      "starts": [
+        {
+          "gain": 0.75,
+          "id": 29,
+          "pcm": 1
+        }
+      ],
+      "volume": 1.0
+    },
+    {
+      "expect": {
+        "ended": [
+          22,
+          31,
+          23
+        ],
+        "fnv1a64": "0x8a3fbbf78186451c",
+        "peak": 6173,
+        "rc": 0
+      },
+      "frames": 256,
+      "op": "mixer_render",
+      "starts": [
+        {
+          "gain": 0.25,
+          "id": 30,
+          "pcm": 2
+        },
+        {
+          "gain": 1.0,
+          "id": 31,
+          "pcm": null
+        },
+        {
+          "gain": 1.0,
+          "id": 32,
+          "pcm": 3
+        }
+      ],
+      "volume": 0.75
+    },
+    {
+      "expect": {
+        "ended": [
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          32
+        ],
+        "fnv1a64": "0xcd8b837b8dece0ba",
+        "peak": 8230,
+        "rc": 0
+      },
+      "frames": 2400,
+      "op": "mixer_render",
+      "starts": [],
+      "volume": 1.0
+    }
+  ],
+  "pcm": [
+    {
+      "fnv1a64": "0xf30c3c52fb11ca6d",
+      "patch": {
+        "attack": 0.002,
+        "cutoff": 12000.0,
+        "decay": 0.01,
+        "freq": 660.0,
+        "gain": 0.8,
+        "hold": 0.005,
+        "release": 0.01,
+        "sustain": 0.5,
+        "to": 660.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 0
+      },
+      "samples": 1296,
+      "semitone": 0
+    },
+    {
+      "fnv1a64": "0x5d865bdd96da37c1",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 0
+    },
+    {
+      "fnv1a64": "0xef0b120da11d56d4",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 2
+    },
+    {
+      "fnv1a64": "0xafe16f51dcd8c555",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 4
+    },
+    {
+      "fnv1a64": "0x8a2a87a4185d0511",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 5
+    },
+    {
+      "fnv1a64": "0x78eb61ad5a0a792f",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 7
+    },
+    {
+      "fnv1a64": "0x2437c1976a01c3a4",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 9
+    },
+    {
+      "fnv1a64": "0xca245ed6e9db1eb7",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 11
+    },
+    {
+      "fnv1a64": "0xd6e96e82dcf917c9",
+      "patch": {
+        "attack": 0.0,
+        "cutoff": 12000.0,
+        "decay": 0.0,
+        "freq": 440.0,
+        "gain": 1.0,
+        "hold": 0.05,
+        "release": 0.0,
+        "sustain": 1.0,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "samples": 2400,
+      "semitone": 12
+    }
+  ],
+  "row": "G-16"
+}

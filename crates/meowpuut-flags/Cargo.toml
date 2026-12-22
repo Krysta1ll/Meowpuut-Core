@@ -1,0 +1,13 @@
+[package]
+name = "meowpuut-flags"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The one flag rule of Meowpuut: what counts as a flag, found and removed the same way everywhere"
+
+# No dependencies on purpose: the engine, the skin verifier (and so Mew) and the closed activity
+# crate share this rule without depending on each other (docs/REPOSITORIES.md).
+[dependencies]
+
+[lints]
+workspace = true

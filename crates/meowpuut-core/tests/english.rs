@@ -51,7 +51,8 @@ fn rust_packer_writes_the_shipped_bytes() {
         eprintln!("skipped: xz not available");
         return;
     };
-    let rust = pack(&english, &pairs, PACK_LIMIT).unwrap();
+    let chat = std::fs::read_to_string(root().join("DataSources/mimo-english/chat.tsv")).unwrap();
+    let rust = pack(&[english, chat].concat(), &pairs, PACK_LIMIT).unwrap();
     assert_eq!(rust.len(), python.len());
     assert!(rust == python, "first difference at byte {:?}", rust.iter().zip(&python).position(|(a, b)| a != b));
 }

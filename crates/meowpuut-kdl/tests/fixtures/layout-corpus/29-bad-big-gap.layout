@@ -1,0 +1,6 @@
+// 29-bad-big-gap
+// expect: E-LAY-003, E-LAY-004, E-LAY-005
+// warn: W-LAY-010
+layout {
+  pitch: gap 30 row 40
+}

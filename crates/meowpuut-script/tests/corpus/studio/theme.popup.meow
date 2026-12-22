@@ -1,0 +1,9 @@
+@meow 8.0 for keyboard.theme
+
+keycap {
+  popup: rounded fill #FFFFFF / #3A4048 text #2B2A28 / #ECE7DC
+}
+
+effects {
+  popups: on
+}

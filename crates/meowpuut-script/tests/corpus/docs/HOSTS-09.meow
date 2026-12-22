@@ -1,0 +1,47 @@
+@meow 8.0 for deco.charge
+
+cart {
+  needs: battery cats draw kit rand time
+  rate: 24
+  poster: 48
+}
+
+struct Bubble { x: num, y: num, r: num }
+
+state {
+  fill: num = 0
+  bubbles: list<Bubble, 12>
+}
+
+on start {
+  state.fill = 0
+}
+
+on tick {
+  state.fill += (battery.level - state.fill) * min(1, 2 * time.dt)
+  if battery.charging && time.every(0.5) {
+    state.bubbles.push({x: rand.range(0.38, 0.62), y: 0, r: rand.range(2, 5)})
+  }
+  for b in state.bubbles {
+    b.y += 0.25 * time.dt
+    if b.y > state.fill {
+      state.bubbles.remove(b)
+    }
+  }
+}
+
+view {
+  let tw = box.w * 0.36
+  let th = box.h * 0.42
+  let tx = (box.w - tw) / 2
+  let ty = box.h * 0.26
+  draw.clear(kit.deck)
+  draw.rrect(tx, ty, tw, th, kit.radius, alpha(kit.ink, 0.08))
+  draw.rrect(tx, ty + th * (1 - state.fill), tw, th * state.fill, kit.radius, kit.accent)
+  for b in state.bubbles {
+    draw.circle(b.x * box.w, ty + th * (1 - b.y), b.r, alpha(kit.pillText, 0.7))
+  }
+  draw.rrect(tx, ty, tw, th, kit.radius, kit.border, {outline: kit.stroke})
+  draw.text(fmt("{}%", round(battery.level * 100)), box.w / 2, ty + th + 44, {size: 34, color: kit.ink, align: "center"})
+  draw.cat("momo", battery.level >= 1 ? "cheer" : "sit", box.w / 2, ty - 40, 80)
+}

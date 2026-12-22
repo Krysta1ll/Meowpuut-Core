@@ -1,0 +1,24 @@
+@meow 8.0 for deco.widget
+
+cart {
+  sizes: small
+}
+
+fn napping() -> bool {
+  return clock.hour >= 22 || clock.hour < 7
+}
+
+fn batteryDots(x0: num, y0: num) {
+  for i in 0..5 {
+    let lit = battery.level > i * 0.2 + 0.05
+    draw.circle(x0 + i * 11, y0, 3.5, lit ? kit.accent : alpha(kit.ink, 0.3))
+  }
+}
+
+view small {
+  draw.rrect(0, 0, box.w, box.h, kit.radius, napping() ? shade(kit.deck, -0.10) : kit.deck)
+  draw.clock(14, 34, {size: 26, color: kit.ink, weight: "bold"})
+  draw.cat("mimimo", napping() ? "sleep" : "sit", box.w - 40, box.h - 38, 52)
+  batteryDots(18, box.h - 18)
+  a11y(L.battery, {value: round(battery.level * 100)})
+}

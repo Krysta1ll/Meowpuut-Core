@@ -1,0 +1,4 @@
+source: crates/meowpuut-skin/src/ugc_safety.rs:242 with the header changed to @meow 8.0
+kind: error
+code: E-SHD-008
+why: C-style shader body: the C front end is L2 (L§10.6)

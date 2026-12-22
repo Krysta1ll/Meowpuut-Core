@@ -26,8 +26,6 @@ DEFAULT_OUT_DIR = ROOT / ".build/colab-corpus"
 DEFAULT_LEXICON_DIRS = (
     ROOT / ".build/lexicon-stage1",
     ROOT / ".build/lexicon",
-    ROOT.parent / "Meowpuut-iOS/iOS/Generated",
-    ROOT.parent.parent / "Meowpuut/iOS/Generated",
 )
 HAN_ONLY = re.compile(r"^[㐀-䶿一-鿿]{2,8}$")
 

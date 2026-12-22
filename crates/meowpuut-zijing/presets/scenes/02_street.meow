@@ -1,0 +1,13 @@
+@meow 8.0 for deco.wallpaper
+// 字景 街 Street: meowpuut-glyph's shipped place `street`, drawn by the host through `draw.field`.
+// Light/dark and the clock come from the host, so the picture never pauses while visible.
+// One MDL1 list holds at most 65 535 ops, and the full-depth picture costs about 0.2 op per pt²,
+// so boxes above the keyboard's (~120 000 pt²) draw the field at a whole-number scale k:
+// the same picture in larger cells, every layer kept.
+view {
+  let k = max(1, ceil(sqrt(box.w * box.h / 120000)))
+  draw.push()
+  draw.scale(k, k)
+  draw.field("street", 0, 0, box.w / k, box.h / k, {cell: 6, passes: 3})
+  draw.pop()
+}

@@ -1,0 +1,106 @@
+@meow 8.0 for web.playground
+
+cart {
+  needs: cats draw haptic kit pads save sfx time
+  rate: 60
+  pads: keys
+}
+
+struct Layer { x: num, w: num }
+
+let W = 320
+let H = 160
+let ROW_H = 14
+let FLOOR = 150
+let START_W = 120
+
+save { best: num = 0 }
+
+state {
+  phase: "ready" | "play" | "over" = "ready"
+  x: num = 0
+  w: num = 120
+  dir: num = 1
+  speed: num = 110
+  score: num = 0
+  tower: list<Layer, 6>
+}
+
+fn reset() {
+  state.phase = "ready"
+  state.x = 0
+  state.w = START_W
+  state.dir = 1
+  state.speed = 110
+  state.score = 0
+  state.tower.clear()
+  state.tower.push({x: (W - START_W) / 2, w: START_W})
+}
+
+on start { reset() }
+
+on press(p) {
+  if state.phase == "over" {
+    reset()
+    return
+  }
+  if state.phase == "ready" {
+    state.phase = "play"
+    return
+  }
+  let top = state.tower[len(state.tower) - 1]
+  let left = max(state.x, top.x)
+  let right = min(state.x + state.w, top.x + top.w)
+  if right - left < 4 {
+    state.phase = "over"
+    if state.score > save.best { save.best = state.score }
+    sfx.play("thud")
+    return
+  }
+  if len(state.tower) >= 6 { state.tower.removeAt(0) }
+  state.tower.push({x: left, w: right - left})
+  state.w = right - left
+  state.score += 1
+  state.speed = min(110 + state.score * 8, 260)
+  sfx.play("pop")
+  haptic.tap("light")
+}
+
+on tick {
+  if state.phase != "play" { return }
+  state.x += state.dir * state.speed * time.dt
+  if state.x < 0 {
+    state.x = 0
+    state.dir = 1
+  }
+  if state.x + state.w > W {
+    state.x = W - state.w
+    state.dir = -1
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+  draw.rect(0, FLOOR, W, H - FLOOR, kit.deck2)
+  var n = 0
+  for l in state.tower {
+    draw.rrect(l.x, FLOOR - (n + 1) * ROW_H, l.w, ROW_H - 2, 5, n % 2 == 0 ? kit.pill : kit.accent2)
+    n += 1
+  }
+  if state.phase == "play" {
+    draw.rrect(state.x, FLOOR - (n + 1) * ROW_H - 6, state.w, ROW_H - 2, 5, kit.accent)
+  }
+  let top = state.tower[max(len(state.tower) - 1, 0)]
+  draw.cat("mimimo", state.phase == "over" ? "tumble" : "sit", top.x + top.w / 2, FLOOR - n * ROW_H - 12, 22)
+  draw.cat("momo", state.score > 0 && state.score >= save.best ? "cheer" : "peek", 24, FLOOR - 10, 18)
+  draw.number(state.score, W - 16, 20, {size: 18, color: kit.ink, align: "right"})
+  if state.phase == "ready" {
+    draw.text(L.tapToStart, W / 2, 40, {size: 12, color: kit.inkSoft, align: "center"})
+  }
+  if state.phase == "over" {
+    draw.text(L.tapToRetry, W / 2, 40, {size: 12, color: kit.inkSoft, align: "center"})
+    draw.text(L.best, W / 2 - 4, 58, {size: 11, color: kit.inkSoft, align: "right"})
+    draw.number(save.best, W / 2 + 4, 58, {size: 12, color: kit.ink})
+  }
+  a11y(L.score, {value: state.score})
+}

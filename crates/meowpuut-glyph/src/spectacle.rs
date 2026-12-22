@@ -2,13 +2,14 @@
 //! `GlyphSpectacle`): the wind that comes on harder the faster the person types,
 //! the cats that run and kick up dust, the storm of type that sweeps the sky, a
 //! firework of type over the horizon (by day a flock of birds put to flight), and
-//! the birds that settle on the candidates and are startled off by new ones.
+//! the birds that settle on the candidates and are startled off by new ones (iOS
+//! 1.3.0's pixel birds: a margin of paper round each, the eye in paper).
 //!
 //! Nothing here is stored but the ticks each effect began at: every glyph is a
 //! function of that and of the tick. Only the speed of typing is looked at,
 //! never what was typed.
 
-use crate::noise::h2;
+use crate::noise::{h2, q};
 
 /// A grain of dust a running cat kicks up, in points on the front layer.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,25 +53,112 @@ pub const STORM_COUNT: i32 = 110;
 /// Ticks the rocket climbs, and the whole of a firework or flock.
 pub const ROCKET: i32 = 3;
 pub const BURST: i32 = 13;
-pub const FLOCK: i32 = 18;
 pub const DUST_LIFE: i32 = 6;
 const DUST: [char; 5] = ['・', '˙', '､', ',', '゜'];
-/// Ticks after new candidates before a bird settles, the ticks of its landing, and of the flight of one put to flight.
-pub const SETTLE: i32 = 16;
-pub const LAND: i32 = 5;
+/// Ticks a bird glides down onto a word, and the ticks after new candidates before it sits (the glide starts after two).
+pub const LAND: i32 = 8;
+pub const SETTLE: i32 = LAND + 2;
+/// Ticks of the flight of a bird put to flight: two or three beats on the spot, then away.
 pub const FLY: i32 = 14;
+/// Birds in the day's flock (iOS `paintFlock`).
+pub const FLOCK: i32 = 14;
+/// From this much stir on (0..1, as iOS `gust`) the wind's lines race across the sky.
+pub const WIND_FROM: f64 = 0.25;
 
-#[derive(Clone, Copy, Debug)]
-struct Bird {
-    span_at: f64,
-    land_at: i32,
-    from_x: f64,
-    flush_at: i32,
-    flush_x: f64,
-    flush_dir: i32,
+/// A bird sitting, 9 × 6, two points a pixel: `X` ink, `o` the eye in paper (iOS `paintPerched`). Facing right.
+pub const PERCHED_BIRD: [&str; 6] = [".....XXX.", "....XXoXX", "X..XXXXX.", "XXXXXXXX.", ".XXXXXX..", "...X.X..."];
+/// A bird flying, 7 × 4, its wings up and down by turns (iOS `Flyers`).
+pub const FLYER_UP: [&str; 4] = ["X.....X", ".X...X.", "..XXX..", "...XX.."];
+pub const FLYER_DOWN: [&str; 4] = ["...XX..", "..XXX..", ".X...X.", "X.....X"];
+
+/// How a bird is drawn this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BirdPose {
+    /// On a word: its feet on `y`, centred on `x`.
+    Sitting,
+    /// In the air, centred on (`x`, `y`).
+    WingsUp,
+    WingsDown,
 }
 
-const BIRD: Bird = Bird { span_at: 0.0, land_at: NEVER, from_x: 0.0, flush_at: NEVER, flush_x: 0.0, flush_dir: 1 };
+/// A bird in the picture: where, how, which way it faces (1 right, -1 left), and how many points a pixel of it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BirdDraw {
+    pub x: f64,
+    pub y: f64,
+    pub pose: BirdPose,
+    pub facing: i32,
+    pub unit: f64,
+}
+
+/// What a cell of a bird is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BirdCell {
+    Ink,
+    Paper,
+}
+
+impl BirdDraw {
+    fn rows(&self) -> &'static [&'static str] {
+        match self.pose {
+            BirdPose::Sitting => &PERCHED_BIRD,
+            BirdPose::WingsUp => &FLYER_UP,
+            BirdPose::WingsDown => &FLYER_DOWN,
+        }
+    }
+
+    /// The bird's top-left corner, on its own grid of `unit` points so the pixels pack (iOS keeps the flyers on it; the
+    /// one sitting is put on it too, and rounded up, so its feet never come down into the word).
+    #[must_use]
+    pub fn origin(&self) -> (f64, f64) {
+        let rows = self.rows();
+        let (w, h, u) = (rows[0].len() as f64, rows.len() as f64, self.unit);
+        match self.pose {
+            BirdPose::Sitting => (q(self.x - w * u / 2.0, u), ((self.y - h * u) / u).floor() * u),
+            _ => (q(self.x - w * u / 2.0, u), q(self.y - h * u / 2.0, u)),
+        }
+    }
+
+    /// Every cell of the bird that is drawn, as (x, y, side, what): its ink, its eye, and the margin of paper round it.
+    pub fn cells(&self, mut f: impl FnMut(f64, f64, f64, BirdCell)) {
+        let rows = self.rows();
+        let (w, h) = (rows[0].len() as i32, rows.len() as i32);
+        let at = |c: i32, r: i32| -> u8 {
+            if !(0..h).contains(&r) || !(0..w).contains(&c) {
+                return b'.';
+            }
+            let line = rows[r as usize].as_bytes();
+            line[if self.facing > 0 { c } else { w - 1 - c } as usize]
+        };
+        let on = |c: i32, r: i32| at(c, r) != b'.';
+        let (x0, y0) = self.origin();
+        let u = self.unit;
+        for r in -1..=h {
+            for c in -1..=w {
+                let (x, y) = (x0 + f64::from(c) * u, y0 + f64::from(r) * u);
+                match at(c, r) {
+                    b'X' => f(x, y, u, BirdCell::Ink),
+                    b'.' if on(c - 1, r) || on(c + 1, r) || on(c, r - 1) || on(c, r + 1) => f(x, y, u, BirdCell::Paper),
+                    b'.' => {}
+                    _ => f(x, y, u, BirdCell::Paper),
+                }
+            }
+        }
+    }
+}
+
+/// The birds on the candidates: where each sits (x, the top of the words' type), as iOS `GlyphWorld.perches` left them.
+#[derive(Clone, Copy, Debug, Default)]
+struct Perch {
+    at: [Option<f64>; 2],
+    y: f64,
+}
+
+impl Perch {
+    fn any(&self) -> bool {
+        self.at.iter().any(Option::is_some)
+    }
+}
 
 /// The effects' state.
 #[derive(Clone, Debug)]
@@ -83,10 +171,13 @@ pub struct Spectacle {
     hurry_from: i32,
     hurry_last: i32,
     held: Option<String>,
-    birds: [Bird; 2],
+    /// The birds sitting, or gliding down to sit at `land_at`.
+    perched: Perch,
+    land_at: i32,
+    /// The birds put to flight at `flush_at`, from where they sat.
+    flushed: Perch,
+    flush_at: i32,
     signature: i32,
-    spans: Vec<f64>,
-    top: f64,
 }
 
 impl Default for Spectacle {
@@ -100,10 +191,11 @@ impl Default for Spectacle {
             hurry_from: NEVER,
             hurry_last: NEVER,
             held: None,
-            birds: [BIRD; 2],
+            perched: Perch::default(),
+            land_at: NEVER,
+            flushed: Perch::default(),
+            flush_at: NEVER,
             signature: 0,
-            spans: Vec::new(),
-            top: 0.0,
         }
     }
 }
@@ -216,12 +308,11 @@ impl Spectacle {
         self.burst_at = NEVER;
         self.hurry_from = NEVER;
         self.hurry_last = NEVER;
-        for b in &mut self.birds {
-            b.land_at = NEVER;
-            b.flush_at = NEVER;
-        }
+        self.perched = Perch::default();
+        self.land_at = NEVER;
+        self.flushed = Perch::default();
+        self.flush_at = NEVER;
         self.signature = 0;
-        self.spans.clear();
     }
 
     /// A line was sent (Return with nothing being composed): at night a firework of type, by day a flock put to flight. One at a time.
@@ -271,8 +362,8 @@ impl Spectacle {
         out
     }
 
-    /// The firework (when `night`) or the flock of birds. `ground` is the ridge's
-    /// height, `width` the keyboard's. `shell` and `spark` are the glyphs a burst is made of.
+    /// The firework, at night (by day the line sent puts up a [`Spectacle::flock`] instead, and this is empty).
+    /// `ground` is the ridge's height, `width` the keyboard's. `shell` and `spark` are the glyphs a burst is made of.
     #[must_use]
     pub fn burst(&self, m: Moment, night: bool, width: f64, ground: f64, shell: char, spark: &[char]) -> Vec<FxGlyph> {
         let age = since(m.tick, self.burst_at);
@@ -328,19 +419,51 @@ impl Spectacle {
                     }
                 }
             }
-        } else {
-            // the flock goes up from the ground all at once, fanning out, and is off the top edge in a dozen ticks
-            let agef = f64::from(age);
-            for k in 0..FLOCK {
-                let dx = (h2(k, 8) - 0.5) * 9.0;
-                let rise = 9.0 + 5.0 * h2(k, 9);
-                let bx = x0 + (h2(k, 10) - 0.5) * width * 0.7 + dx * agef;
-                let by = ground - 4.0 - rise * agef;
-                let size = if h2(k, 11) < 0.5 { 16 } else { 22 };
-                out.push(FxGlyph { ch: if (age + k) & 1 == 0 { 'へ' } else { 'ー' }, x: bx, y: by, size, red: false });
-            }
         }
         out
+    }
+
+    /// By day, the sent line's flock ([`Spectacle::burst`] draws the night's firework): pixel birds go up from the
+    /// ground in three waves, fanning out, their wings beating, and are off the top edge in a dozen ticks (iOS `paintFlock`).
+    pub fn flock(&self, m: Moment, width: f64, ground: f64, mut f: impl FnMut(BirdDraw)) {
+        let age = since(m.tick, self.burst_at);
+        if !m.on || !(0..=BURST).contains(&age) {
+            return;
+        }
+        let x0 = (width - 40.0).min(self.burst_x.max(40.0));
+        for k in 0..FLOCK {
+            let vx = (h2(k, 901) - 0.35) * 10.0;
+            let vy = 9.0 + h2(k, 902) * 8.0;
+            let t = f64::from(age) - f64::from(k % 3) * 0.5;
+            if t < 0.0 {
+                continue;
+            }
+            let x = x0 + (h2(k, 903) - 0.5) * 120.0 + vx * t;
+            let y = ground - 2.0 - vy * t + t * t * 0.15;
+            if y <= -12.0 {
+                continue;
+            }
+            let pose = if (age + k) & 1 == 0 { BirdPose::WingsUp } else { BirdPose::WingsDown };
+            f(BirdDraw { x, y, pose, facing: if vx >= 0.0 { 1 } else { -1 }, unit: if k % 3 == 0 { 3.0 } else { 2.0 } });
+        }
+    }
+
+    /// The wind's lines when the typing is fast (iOS `paintShowpieces`): from a quarter of the stir, more of them and
+    /// faster the faster the typing, each two or three dashes, now and then led by a wave. Glyph, x, y in points.
+    pub fn wind(&self, m: Moment, width: f64, sky_foot: f64, mut f: impl FnMut(char, f64, f64)) {
+        let g = (self.excite * (FRANTIC - CALM) / 5.0).min(1.0); // iOS stirs over five keys a second, this over eight
+        if !m.on || g <= WIND_FROM {
+            return;
+        }
+        let span = width + 80.0;
+        for k in 0..(g * 20.0) as i32 {
+            let speed = (16.0 + 14.0 * h2(k, 811)) * g;
+            let x = (h2(k, 812) * span + f64::from(m.tick) * speed).rem_euclid(span) - 40.0;
+            let y = 4.0 + h2(k, 813) * sky_foot;
+            for n in 0..if k % 3 == 0 { 3 } else { 2 } {
+                f(if n == 0 && k % 4 == 1 { '〜' } else { 'ー' }, q(x - f64::from(n) * 9.0, 2.0), q(y, 2.0));
+            }
+        }
     }
 
     /// The dust behind a cat whose left edge is at `x` and whose feet are at `feet`.
@@ -376,84 +499,71 @@ impl Spectacle {
     }
 
     fn birds_busy(&self, m: Moment) -> bool {
-        self.birds.iter().any(|b| {
-            (b.land_at != NEVER && since(m.tick, b.land_at) <= LAND + 1)
-                || (b.flush_at != NEVER && since(m.tick, b.flush_at) <= FLY + 1)
-                || (b.land_at != NEVER && m.tick >= b.land_at)
-        })
+        (self.flushed.any() && since(m.tick, self.flush_at) <= FLY + 1) || (self.perched.any() && m.tick <= self.land_at)
     }
 
-    /// The candidates now on the bar: `sig` says which they are, `edges` are the
-    /// left and right edge of each one's type, `text_top` the line the type's top
-    /// stands on. A new set startles the birds that were sitting on the old one;
-    /// one or two settle on the new one a moment later.
+    /// The candidates now on the bar: `sig` says which they are, `edges` are the left and right edge of each one's type
+    /// (the selected one left out), `text_top` the line the type's top stands on. A bird comes to the first and the
+    /// third (the first two when there are only two), somewhere in the middle of the word; a new set startles the birds
+    /// that sat on the old one (iOS `GlyphWorld.perches`).
     pub fn candidates(&mut self, m: Moment, sig: i32, edges: &[f64], text_top: f64) {
         if sig == self.signature {
             return;
         }
         self.signature = sig;
-        self.spans = edges.to_vec();
-        self.top = text_top;
         if !m.on {
+            self.perched = Perch::default();
             return;
         }
         let n = edges.len() / 2;
-        for (k, b) in self.birds.iter_mut().enumerate() {
-            let k = k as i32;
-            if b.land_at != NEVER && m.tick >= b.land_at.wrapping_add(LAND) {
-                // it was sitting: it is startled
-                b.flush_at = m.tick;
-                b.flush_x = b.span_at;
-                b.flush_dir = if h2(sig, k + 3) < 0.5 { -1 } else { 1 };
-            }
-            b.land_at = NEVER;
-            if n > 0 && k < (if n >= 3 { 2 } else { 1 }) {
-                let pick = ((h2(sig, k + 11) * n as f64) as usize).min(n - 1);
-                let l = edges[2 * pick];
-                let r = edges[2 * pick + 1];
-                b.span_at = l + (r - l) * (0.25 + 0.5 * h2(sig, k + 17));
-                b.from_x = b.span_at + if h2(sig, k + 23) < 0.5 { -40.0 } else { 40.0 };
-                b.land_at = m.tick.wrapping_add(SETTLE + k * 7);
-            }
-        }
-    }
-
-    /// The birds, startled and settled, as glyphs in the picture.
-    #[must_use]
-    pub fn perched(&self, m: Moment) -> Vec<FxGlyph> {
-        if !m.on {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        for b in &self.birds {
-            let f = since(m.tick, b.flush_at);
-            if b.flush_at != NEVER && (0..=FLY).contains(&f) {
-                // two or three beats on the spot, then away
-                let away = f64::from((f - 2).max(0));
-                out.push(FxGlyph {
-                    ch: if f & 1 == 0 { 'へ' } else { 'ー' },
-                    x: b.flush_x + f64::from(b.flush_dir) * 7.0 * away,
-                    y: self.top - 4.0 - 1.5 * f64::from(f.min(2)) - 5.0 * away,
-                    size: 10,
-                    red: false,
-                });
-            }
-            let a = since(m.tick, b.land_at);
-            if b.land_at != NEVER && a >= 0 {
-                if a < LAND {
-                    let t = (f64::from(a) + 1.0) / f64::from(LAND);
-                    out.push(FxGlyph {
-                        ch: if a & 1 == 0 { 'へ' } else { 'ー' },
-                        x: b.from_x + (b.span_at - b.from_x) * t,
-                        y: self.top - 4.0 - 26.0 * (1.0 - t) * (1.0 - t),
-                        size: 10,
-                        red: false,
-                    });
-                } else {
-                    out.push(FxGlyph { ch: if (m.tick / 3) % 9 == 0 { 'ー' } else { 'へ' }, x: b.span_at, y: self.top - 4.0, size: 12, red: false });
+        let picks: [Option<usize>; 2] = if n > 2 { [Some(0), Some(2)] } else { [(n > 0).then_some(0), (n > 1).then_some(1)] };
+        let mut next = Perch { at: [None; 2], y: q(text_top, 1.0) };
+        for (k, pick) in picks.iter().enumerate() {
+            if let Some(p) = *pick {
+                let (l, r) = (edges[2 * p], edges[2 * p + 1]);
+                if l.is_finite() && r.is_finite() {
+                    next.at[k] = Some(q(l + (r - l) * (0.25 + 0.4 * h2(l as i32, k as i32 + 61)), 2.0));
                 }
             }
         }
-        out
+        if self.perched.any() && m.tick >= self.land_at {
+            self.flushed = self.perched; // they were sitting: they are startled
+            self.flush_at = m.tick;
+        }
+        self.perched = next;
+        self.land_at = m.tick.wrapping_add(SETTLE);
+    }
+
+    /// The birds on the candidates this frame: those put to flight, beating their wings where they sat and then away up
+    /// and out (the first to the left, the second to the right); those gliding down onto the words, and those sitting
+    /// (the first facing right, the second left).
+    pub fn birds(&self, m: Moment, mut f: impl FnMut(BirdDraw)) {
+        if !m.on {
+            return;
+        }
+        let flap = |up: bool| if up { BirdPose::WingsUp } else { BirdPose::WingsDown };
+        let fl = since(m.tick, self.flush_at);
+        if (0..=FLY).contains(&fl) {
+            for (n, x) in self.flushed.at.iter().enumerate() {
+                let Some(x) = *x else { continue };
+                let away = f64::from((fl - 2).max(0));
+                let dir = if n == 0 { -1 } else { 1 };
+                let y = self.flushed.y - 6.0 - if fl < 3 { f64::from(fl & 1) * 2.0 } else { away * 6.0 + away * away * 0.4 };
+                if y > -12.0 {
+                    f(BirdDraw { x: x + f64::from(dir) * away * 5.0, y, pose: flap(fl & 1 == 0), facing: dir, unit: 2.0 });
+                }
+            }
+        }
+        let land = self.land_at.wrapping_sub(m.tick);
+        for (n, x) in self.perched.at.iter().enumerate() {
+            let Some(x) = *x else { continue };
+            let dir = if n == 0 { 1 } else { -1 };
+            if (1..=LAND).contains(&land) {
+                let lf = f64::from(land);
+                f(BirdDraw { x: x - f64::from(dir) * lf * 6.0, y: self.perched.y - 6.0 - lf * 5.0, pose: flap(land & 1 == 0), facing: dir, unit: 2.0 });
+            } else if land <= 0 {
+                f(BirdDraw { x, y: self.perched.y, pose: BirdPose::Sitting, facing: dir, unit: 2.0 });
+            }
+        }
     }
 }

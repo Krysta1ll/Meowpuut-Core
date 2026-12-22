@@ -1,0 +1,59 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  material: glass
+  glass: capsule balanced
+}
+
+palette light {
+  deck: #F3EBEF -> #ECE2E8 @ 180deg
+  bar: #FBF6F7 ink #2B2226 / #6E5E65
+  pill: #B83B5E -> #9F2D4E text #FFFFFF
+  keys: #FFFFFF util #E5DCE0 text #231B1F border #DDD0D6 accent #B83B5E
+}
+
+palette dark {
+  deck: #1C191B -> #161416 @ 180deg
+  bar: #2A2528 ink #F6F0F2 / #B8AAB0
+  pill: #F4A5B8 -> #E38CA3 text #1E1418
+  keys: #352F33 util #282326 text #FAF5F7 border #4A4146 accent #F4A5B8
+}
+
+keycap {
+  style: r 8 opacity 0.94 shadow 0.35 border 0.5pt press tint
+}
+
+effects {
+  popups: on
+  particles: none 1x [#E8839B, #F7B7C4] / [#F4A8B8, #FFD1DC]
+}
+
+layout {
+  metrics: height +0pt gap 5pt / 10pt margin 4pt bottom 0pt
+  row: symbols toggleLang space return
+  marks: ， 。 ？ ！ 、
+}
+
+type {
+  family: system
+  weight: regular
+  case: auto
+  scale: 1 / 1 / 1
+}
+
+fn deckLegacy(uv: vec2, time: num, hitUV: vec2, hitAge: num, wpm: num, accent: vec3) -> vec4 {
+  let center: vec2 = mix(vec2(0.5, 0.52), hitUV, exp(-hitAge * 1.2) * 0.65)
+  let rel: vec2 = (uv - center) * vec2(1.55, 1.0)
+  let r: num = max(length(rel), 0.03)
+  let warped: vec2 = uv + (rel / (r * r + 0.06)) * (0.014 + 0.012 * wpm)
+  let gx: num = smoothstep(0.035, 0.0, abs(fract(warped.x * 12.0 + time * 0.05) - 0.5))
+  let gy: num = smoothstep(0.035, 0.0, abs(fract(warped.y * 8.0) - 0.5))
+  let photonRing: num = exp(-abs(r - 0.19) * 32.0) * (0.65 + 0.35 * sin(atan2(rel.y, rel.x) * 3.0 - time * 2.2))
+  let accretion: num = exp(-abs(r - 0.23) * 14.0) * 0.32
+  let gold: vec3 = mix(accent, vec3(0.96, 0.84, 0.58), 0.55)
+  let col: vec3 = gold * (photonRing + accretion + (gx + gy) * 0.22)
+  return vec4(col, clamp(photonRing * 0.62 + accretion + (gx + gy) * 0.12, 0.0, 0.65))
+}
+
+deckShader @ 85% { use deckLegacy }
+

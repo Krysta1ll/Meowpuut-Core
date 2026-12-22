@@ -1,0 +1,75 @@
+@meow 8.0 for deco.pet
+
+cart {
+  needs: cats clock draw kit rand save time touch
+  rate: 12
+  poster: 36
+  entries: 6
+}
+
+let PACE = 0.06
+
+save { pats: num = 0 }
+
+state {
+  mood: "walk" | "sit" | "sleep" | "cheer" = "sit"
+  x: num = 0.5
+  facing: num = 1
+  until: num = 0
+}
+
+fn isNight() -> bool {
+  return clock.hour >= 22 || clock.hour < 7
+}
+
+on start {
+  state.x = rand.range(0.2, 0.8)
+  state.until = 2
+}
+
+// Android：使用者點了寵物帶。iOS 上這個事件不會發生。
+on touch(t) {
+  state.mood = "cheer"
+  state.until = time.t + 2
+  save.pats += 1
+}
+
+on tick {
+  if state.mood == "cheer" && time.t < state.until {
+    return
+  }
+  if isNight() {
+    state.mood = "sleep"
+    return
+  }
+  if time.t >= state.until {
+    state.mood = rand.chance(0.6) ? "walk" : "sit"
+    state.facing = rand.chance(0.5) ? 1 : -1
+    state.until = time.t + rand.range(3, 9)
+  }
+  if state.mood == "walk" {
+    state.x += state.facing * PACE * time.dt
+    if state.x < 0.1 {
+      state.x = 0.1
+      state.facing = 1
+    }
+    if state.x > 0.9 {
+      state.x = 0.9
+      state.facing = -1
+    }
+  }
+}
+
+view {
+  let px = state.x * box.w
+  let hop = state.mood == "walk" ? abs(sin(time.t * 6)) * 3 : 0
+  draw.ellipse(px, box.h - 10, 26, 5, alpha(kit.ink, 0.18))
+  draw.cat("momo", state.mood, px, box.h - 44 - hop, 72, {flipX: state.facing < 0})
+  if state.mood == "sleep" {
+    draw.icon("zzz", px + 30, box.h - 88, 18, kit.inkSoft)
+  }
+  if state.mood == "cheer" {
+    draw.icon("heart", px + 30, box.h - 88, 16, kit.accent)
+    draw.number(save.pats, px + 44, box.h - 82, {size: 12, color: kit.inkSoft})
+  }
+}

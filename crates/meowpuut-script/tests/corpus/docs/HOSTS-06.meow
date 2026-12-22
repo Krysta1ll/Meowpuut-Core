@@ -1,0 +1,25 @@
+@meow 8.0 for deco.lock
+
+cart {
+  needs: battery cats date draw kit
+  sizes: circular rectangular
+  refresh: 60min
+}
+
+view circular {
+  let c = box.w / 2
+  draw.arc(c, c, c - 4, 0, 360deg, alpha(kit.ink, 0.25), {width: kit.stroke})
+  draw.arc(c, c, c - 4, -90deg, -90deg + 360deg * battery.level, kit.ink, {width: kit.stroke})
+  draw.cat("mimimo", battery.charging ? "cheer" : "sit", c, c + 2, box.w * 0.55)
+  a11y(L.battery, {value: round(battery.level * 100)})
+}
+
+view rectangular {
+  draw.cat("momo", "loaf", box.h / 2, box.h / 2, box.h * 0.8)
+  draw.text(fmt("{}/{}", date.month, date.day), box.h + 6, box.h * 0.45, {size: 20, color: kit.ink, weight: "bold"})
+  for d in 0..7 {
+    let today = d == date.weekday - 1
+    draw.circle(box.h + 10 + d * 11, box.h * 0.75, today ? 4 : 2.5, alpha(kit.ink, today ? 1 : 0.4))
+  }
+  a11y(L.today, {value: date.day})
+}

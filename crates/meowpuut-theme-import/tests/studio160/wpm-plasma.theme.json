@@ -1,0 +1,111 @@
+{
+  "assets": {
+    "customShader": {
+      "code": "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {\n  float2 p = (uv - 0.5) * float2(3.4, 2.2);\n  float energy = 0.35 + wpm * 0.85 + combo * 0.35;\n  float t = time * (0.45 + wpm * 1.15);\n  for (int i = 0; i < 4; ++i) {\n    float fi = float(i) + 1.0;\n    p += 0.32 / fi * sin(fi * p.yx * 1.65 + float2(t, -t * 0.82));\n  }\n  float field = 0.5 + 0.5 * sin(p.x * 2.4 + p.y * 2.1);\n  float ridge = pow(clamp(field, 0.0, 1.0), 2.4);\n  float pulse = exp(-distance(uv, hitUV) * 5.5) * exp(-hitAge * 2.8) * 0.45;\n  float3 cold = mix(float3(0.16, 0.32, 0.56), accent, 0.45);\n  float3 hot = mix(accent, float3(0.98, 0.78, 0.48), clamp(wpm + 0.25, 0.0, 1.0));\n  float3 col = mix(cold, hot, ridge);\n  return float4(col, clamp((ridge * 0.36 * energy) + pulse, 0.0, 0.62));\n}",
+      "opacity": 0.85
+    }
+  },
+  "effects": {
+    "keyPopups": true,
+    "particles": {
+      "dark": [
+        "#F4A8B8",
+        "#FFD1DC"
+      ],
+      "density": 1.0,
+      "kind": "none",
+      "light": [
+        "#E8839B",
+        "#F7B7C4"
+      ]
+    }
+  },
+  "keycap": {
+    "borderWidth": 0.5,
+    "cornerRadius": 8.0,
+    "opacity": 0.94,
+    "pressStyle": "tint",
+    "shadow": 0.35
+  },
+  "layout": {
+    "bottomOffset": 0.0,
+    "bottomRow": [
+      "symbols",
+      "toggleLang",
+      "space",
+      "return"
+    ],
+    "keyGap": 5.0,
+    "keyHeightDelta": 0,
+    "quickMarks": [
+      "，",
+      "。",
+      "？",
+      "！",
+      "、"
+    ],
+    "rowGap": 10.0,
+    "sideMargin": 4.0
+  },
+  "meta": {
+    "base": "current",
+    "id": "diy_plasma",
+    "name": "手速電漿",
+    "schema": 2
+  },
+  "palette": {
+    "dark": {
+      "accent": "#F4A5B8",
+      "barBg": "#2A2528",
+      "deck": [
+        "#1C191B",
+        "#161416"
+      ],
+      "deckAngle": 180.0,
+      "ink": "#F6F0F2",
+      "inkSecondary": "#B8AAB0",
+      "keyBorder": "#4A4146",
+      "keyChar": "#352F33",
+      "keyText": "#FAF5F7",
+      "keyUtility": "#282326",
+      "pill": [
+        "#F4A5B8",
+        "#E38CA3"
+      ],
+      "pillText": "#1E1418"
+    },
+    "light": {
+      "accent": "#B83B5E",
+      "barBg": "#FBF6F7",
+      "deck": [
+        "#F3EBEF",
+        "#ECE2E8"
+      ],
+      "deckAngle": 180.0,
+      "ink": "#2B2226",
+      "inkSecondary": "#6E5E65",
+      "keyBorder": "#DDD0D6",
+      "keyChar": "#FFFFFF",
+      "keyText": "#231B1F",
+      "keyUtility": "#E5DCE0",
+      "pill": [
+        "#B83B5E",
+        "#9F2D4E"
+      ],
+      "pillText": "#FFFFFF"
+    }
+  },
+  "surface": {
+    "glassShape": "capsule",
+    "glassStrength": "balanced",
+    "material": "glass"
+  },
+  "typography": {
+    "candidateScale": 1.0,
+    "caseDisplay": "auto",
+    "fontFamily": "system",
+    "fontWeight": "regular",
+    "keyScale": 1.0,
+    "utilityScale": 1.0
+  }
+}

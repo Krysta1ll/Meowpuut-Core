@@ -1,0 +1,5 @@
+// 21-bad-height-150
+// expect: E-LAY-015
+layout {
+  height: 150%
+}

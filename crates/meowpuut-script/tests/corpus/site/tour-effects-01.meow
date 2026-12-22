@@ -1,0 +1,34 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  y: num = 80
+  vy: num = 0
+}
+
+fn bob(t: num) -> num {
+  return 6 * sin(t * 2.4)
+}
+
+fn puff() {
+  state.vy = -150
+  sfx.play("pop")
+}
+
+fn body(y: num) {
+  draw.cat("mimimo", state.vy < 0 ? "puff" : "glide", 84, y, 24)
+}
+
+on press(p) {
+  puff()
+}
+
+on tick {
+  state.vy += 420 * time.dt
+  state.y = clamp(state.y + state.vy * time.dt, 10, 150)
+}
+
+view {
+  draw.clear(kit.deck)
+  body(state.y + bob(time.t))
+  a11y(L.tapToStart)
+}

@@ -1,0 +1,23 @@
+[package]
+name = "meowpuut-theme-import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared keyboard theme import for the mobile apps and browser playground"
+
+[dependencies]
+meowpuut-script = { path = "../meowpuut-script" }
+meowpuut-skin = { path = "../meowpuut-skin" }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+
+[dev-dependencies]
+# The corpus test builds each theme through both keyboard paths; `meowpuut-kdl` depends on this crate, which
+# Cargo allows for a dev-dependency.
+meowpuut-kdl = { path = "../meowpuut-kdl" }
+sha2 = { version = "=0.11.1", default-features = false }
+
+[lints]
+workspace = true

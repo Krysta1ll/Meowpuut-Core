@@ -1,0 +1,24 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  pads: keys
+}
+
+state {
+  beat: num = 0
+}
+
+on press(p) {
+  sfx.note(pad.col(p.index), {scale: "pentatonic", voice: "kalimba", octave: 1 - pad.row(p.index), gain: 0.8})
+  haptic.tap("light")
+  state.beat = 1
+}
+
+on tick {
+  state.beat = max(state.beat - 2.5 * time.dt, 0)
+}
+
+view {
+  draw.cat("momo", "sit", 24, 132 - 4 * state.beat, 30)
+  a11y(L.playAnyKey)
+}

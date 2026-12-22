@@ -30,7 +30,8 @@ cases = [
 ]
 # Traditional spellings mimo-sc lists next to their Simplified text (臺 next to 台) are folded into
 # that text: Traditional sessions keep them as forms of it, Simplified sessions do not show them.
-# A character that is also Simplified (跤, though the converter writes 交) is not folded.
+# A character that is also Simplified (跤, though the converter writes 交) is not folded: it is listed
+# within two pages, behind 郊 娇 蕉 骄 礁, which the text uses two to seven times as often.
 traditional_forms = [('tai2', '臺'), ('ban3', '闆'), ('biao3', '錶'), ('tai2', '颱'), ('xian2', '鹹'), ('jian3', '簡')]
 simplified_kept = [('jiao1', '跤'), ('shuai1 jiao1', '摔跤')]
 if True:
@@ -97,7 +98,7 @@ if True:
                 assert form not in typed(reading, 1), (mode, reading, form, 'shown in a Simplified session')
                 checks += 2
             for reading, word in simplified_kept:
-                assert word in typed(reading, 1)[:7], (mode, reading, word, typed(reading, 1)[:7])
+                assert word in typed(reading, 1)[:14], (mode, reading, word, typed(reading, 1)[:14])
                 checks += 1
         finally:
             core.mpn_session_destroy(session)

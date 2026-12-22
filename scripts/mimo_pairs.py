@@ -164,8 +164,17 @@ class Lexicon:
             if len(hant) == 1 and len(hans) == 1 and HAN.match(hant) and best.get(hant, ("", -1))[1] < weight:
                 best[hant] = (hans, weight)
         self.to_simplified = {ord(t): s for t, (s, _) in best.items() if s != t}
+        # A character that is also its own Simplified form (著 zhu4 next to 着, 乾 qian2 next to 干, 於 the
+        # surname next to 于) is left alone unless the text is Traditional: mapped in Simplified text,
+        # 著名 was split 着+名 and 著 counted 0. Text is Traditional when it has a character only
+        # Traditional writes.
+        own = {s for (_, _, _, s), _ in zhuyin_rows if len(s) == 1}
+        self.traditional_only = re.compile("[" + "".join(re.escape(chr(c)) for c in self.to_simplified if chr(c) not in own) + "]")
         self.longest = max(len(f) for f in self.ids)
         self.prefixes = {f[:k] for f in self.ids for k in range(1, len(f) + 1)}
+
+    def simplified(self, text: str) -> str:
+        return text.translate(self.to_simplified) if self.traditional_only.search(text) else text
 
     def split(self, run: str) -> list[int]:
         """Most likely split of a run of Han characters into word ids (UNKNOWN for a character the lexicon lacks)."""
@@ -318,7 +327,7 @@ def source_texts(src: dict, excluded_tatoeba_ids=frozenset()):
     return lines(path)
 
 
-def exclusions(files: list[str], to_simplified: dict):
+def exclusions(files: list[str], simplified):
     """Texts (simplified Han characters, 5 or more) and Tatoeba ids from test and held-out sets."""
     texts, ids = set(), set()
     for path in files:
@@ -335,7 +344,7 @@ def exclusions(files: list[str], to_simplified: dict):
                 ids.add(str(item["tatoeba"]))
             ids.update(re.findall(r"^tat-(\d+)$", str(item.get("id", ""))))
             ids.update(re.findall(r"Tatoeba sentence #(\d+)", str(item.get("source", ""))))
-    han = {"".join(HAN_RUN.findall(t.translate(to_simplified))) for t in texts}
+    han = {"".join(HAN_RUN.findall(simplified(t))) for t in texts}
     return {t for t in han if len(t) >= 5}, ids
 
 
@@ -404,7 +413,7 @@ def clauses(name: str, lex: Lexicon, exclude: list[str], stats: Counter):
     term (the whole line of a source of sentences, the clause in an article).
     Returns the iterator and what was excluded."""
     src = sources()[name]
-    texts, ids = exclusions(exclude, lex.to_simplified)
+    texts, ids = exclusions(exclude, lex.simplified)
     head4 = {t[:4] for t in texts}
     lengths = sorted({len(t) for t in texts})
 
@@ -419,7 +428,7 @@ def clauses(name: str, lex: Lexicon, exclude: list[str], stats: Counter):
 
     def walk():
         for document in documents:
-            document = document.translate(lex.to_simplified)
+            document = lex.simplified(document)
             if sentences and blocked.search(document):
                 stats["sentences_blocked"] += 1
                 continue

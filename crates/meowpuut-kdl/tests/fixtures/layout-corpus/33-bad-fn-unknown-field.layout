@@ -1,0 +1,5 @@
+// 33-bad-fn-unknown-field
+// expect: E-NAM-002
+layout keys(k) {
+  if k.label == space { shape: pill }
+}

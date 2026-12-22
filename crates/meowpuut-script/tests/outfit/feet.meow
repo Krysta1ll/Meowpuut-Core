@@ -1,0 +1,20 @@
+@meow 8.0 for pet.outfit
+// feet — 短襪: rib knit, toe in a second colour
+outfit {
+  name: "雙色短襪"
+  for: both
+}
+fn sock(panelUV: vec2) -> color { return panelUV.y > 0.78 ? #F2EEE6 : #7A9A6B }
+fn rib(uv: vec2) -> num { return 0.5 + 0.5 * sin(uv.x * 6.28318 / 0.3) }
+fabric knit {
+  color: use sock
+  relief: use rib depth 0.4
+  response: knit
+  shade: 0.62
+}
+wear feet {
+  base: sock.short
+  shape: height 0.3
+  main: knit
+  cuff: knit
+}

@@ -1,0 +1,4 @@
+# Corpus cases that fail today, read by tests/corpus.rs. One per line:
+#   <group>/<id>  <who is wrong: impl | spec | site> <short reason>
+# The judgement and the diagnostic produced are in RESULTS.md. An entry
+# that starts passing fails the suite until it is removed here.

@@ -111,5 +111,6 @@ fn key_edits_do_not_lead_input_valid_as_typed() {
     s.add_japanese_word("taberu", "食べる", 7000);
     let row = first(&mut s, "taberu", 2);
     assert!(!row.is_empty() && row[0] != "他和如", "taberu: {row:?}");
-    assert_eq!(first(&mut s, "nidaoleema", 1), ["你到了嗎"]);
+    // A doubled letter that is a syllable of its own is read as typed first, the correction right after it.
+    assert_eq!(first(&mut s, "nidaoleema", 2), ["你到了餓嗎", "你到了嗎"]);
 }

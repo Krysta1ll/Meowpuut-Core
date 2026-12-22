@@ -1,0 +1,36 @@
+[package]
+name = "meowpuut-script-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WebAssembly C ABI over meowpuut-script for the meowpuut.com playground: one JSON result document per run, one reference document. No logic of its own"
+
+# `cdylib` is the playground's `mew.wasm`; `rlib` lets `mew-sitegen` build the
+# docs from the very same result document the playground shows.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# `mew_garment_bake` for the studio Worker. Off for the playground: it adds
+# the import `env.mew_garment_progress`, and the playground instantiates the
+# module without imports.
+garment = ["dep:meowpuut-garment"]
+default = ["zijing"]
+zijing = ["dep:meowpuut-zijing"]
+
+[dependencies]
+meowpuut-kdl = { path = "../meowpuut-kdl" }
+meowpuut-garment = { path = "../meowpuut-garment", optional = true }
+meowpuut-script = { path = "../meowpuut-script" }
+meowpuut-studio-api = { path = "../meowpuut-studio-api" }
+meowpuut-theme-import = { path = "../meowpuut-theme-import" }
+sha2 = { version = "=0.11.1", default-features = false }
+meowpuut-zijing = { path = "../meowpuut-zijing", optional = true }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std", "raw_value"] }
+
+# Not `workspace = true`: the workspace forbids `unsafe_code`, and a forbid
+# cannot be lifted. Here it is denied crate-wide and allowed only on the
+# `abi` module (the C ABI); every other module forbids it again.
+[lints.rust]
+unsafe_code = "deny"

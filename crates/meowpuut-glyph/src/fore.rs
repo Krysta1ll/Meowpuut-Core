@@ -493,8 +493,14 @@ impl Near {
                 draw_frame(&mut TopClip { g: &mut *g, min_y: 0.0 }, c, &st);
             }
         }
+        self.draw_passing(g, c);
+    }
+
+    /// What passes, alone, when it is in the picture: for the drawing in front of the cats, which the caller clips
+    /// to where they stand (Android `GlyphController.drawForeLive`).
+    pub fn draw_passing(&self, g: &mut dyn Sink, c: Colors) {
         if self.passes() || self.held {
-            draw_fore(&mut TopClip { g, min_y: 0.0 }, c, &st, self.fore_at, 0.0);
+            draw_fore(&mut TopClip { g, min_y: 0.0 }, c, &self.state(), self.fore_at, 0.0);
         }
     }
 }

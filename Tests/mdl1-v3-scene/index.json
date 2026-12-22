@@ -1,0 +1,168 @@
+{
+  "goldens": [
+    {
+      "mdl": "scene_emitters.mdl",
+      "name": "scene_emitters",
+      "note": "EMITTER: petal burst on any key, continuous sparkle sprites (add), hearts on return from key 12",
+      "ops": [
+        "0x57",
+        "0x57",
+        "0x57"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_emitter_kernel16.mdl",
+      "name": "scene_emitter_kernel16",
+      "note": "EMITTER kernel 16 naming SHADER_DEF 1 (pos/look are the host's to run)",
+      "ops": [
+        "0x49",
+        "0x57"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_timeline_once.mdl",
+      "name": "scene_timeline_once",
+      "note": "TIMELINE once on space: ty bounce, alpha dip, tint to blue, over a RECT",
+      "ops": [
+        "0x10",
+        "0x58",
+        "0x02",
+        "0x11"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_timeline_live_cat.mdl",
+      "name": "scene_timeline_live_cat",
+      "note": "TIMELINE live 3 s loop: rocking rotation and a catPose cycle on a CAT",
+      "ops": [
+        "0x10",
+        "0x58",
+        "0x0c",
+        "0x11"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_react.mdl",
+      "name": "scene_react",
+      "note": "REACT: candidate pick fires a trigger-10 TIMELINE, return an EMITTER; 3 s / 10 s pauses set cat poses",
+      "ops": [
+        "0x10",
+        "0x58",
+        "0x04",
+        "0x11",
+        "0x57",
+        "0x59"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_transitions.mdl",
+      "name": "scene_transitions",
+      "note": "TRANSITION: appear slide up 40 pt, dismiss iris, mode wipe from the right",
+      "ops": [
+        "0x5a",
+        "0x5a",
+        "0x5a"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_reduce_motion.mdl",
+      "name": "scene_reduce_motion",
+      "note": "Reduce Motion: no EMITTER or TIMELINE, REACT keeps only its cat-pose row, every TRANSITION is fade",
+      "ops": [
+        "0x02",
+        "0x59",
+        "0x5a",
+        "0x5a",
+        "0x5a"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_clip_path.mdl",
+      "name": "scene_clip_path",
+      "note": "CLIP_PATH: a star (nonzero) over a full-view RECT, two nested squares (evenodd hole)",
+      "ops": [
+        "0x10",
+        "0x5c",
+        "0x02",
+        "0x11",
+        "0x10",
+        "0x5c",
+        "0x02",
+        "0x11"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_grad_conic.mdl",
+      "name": "scene_grad_conic",
+      "note": "GRAD_CONIC: a full hue wheel in a circle, a 270° gauge (light tones)",
+      "ops": [
+        "0x5d",
+        "0x5d"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_path_feather.mdl",
+      "name": "scene_path_feather",
+      "note": "PATH_EX bit 2: a star with a 6 pt feather",
+      "ops": [
+        "0x4b"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_path_shadow.mdl",
+      "name": "scene_path_shadow",
+      "note": "PATH_EX bit 3: a star with a path shadow (4, 6) blur 10",
+      "ops": [
+        "0x4b"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    },
+    {
+      "mdl": "scene_path_subpath_grad.mdl",
+      "name": "scene_path_subpath_grad",
+      "note": "PATH_EX bit 4: one linear gradient per subpath (outer orange left-right, inner blue top-down)",
+      "ops": [
+        "0x4b"
+      ],
+      "png": null,
+      "raster": "reference raster validates at MDL1 v2 and cannot draw v3 scene ops; bytes-only golden",
+      "version": 3
+    }
+  ],
+  "view": [
+    402.0,
+    297.0
+  ]
+}

@@ -1,0 +1,43 @@
+@meow 8.0 for pet.outfit
+
+params {
+  stripe: color = #C8553D
+  ground: color = #F1E6D2
+}
+
+outfit {
+  name: "條紋毛衣"
+  for: both
+}
+
+fn stripes(uv: vec2, side: num) -> color {
+  let band = step(0.5, fract(uv.y / 1.6))
+  let base = mix(ground, stripe, band)
+  return side > 0.5 ? shade(ground, -0.08) : base
+}
+
+fn rib(uv: vec2) -> num {
+  return 0.5 + 0.5 * sin(uv.x * 3.14159 * 2.0 / 0.35)
+}
+
+fabric knit {
+  color: use stripes
+  relief: use rib depth 0.6
+  response: knit
+  shade: 0.62
+}
+
+fabric cuffKnit {
+  color: use stripes
+  relief: use rib depth 0.9
+  response: knit
+  shade: 0.58
+}
+
+wear body {
+  base: sweater.crew
+  shape: length 0.55 collar 0.3 sleeve 0.4
+  main: knit
+  cuff: cuffKnit
+  collar: cuffKnit
+}

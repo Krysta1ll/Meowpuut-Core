@@ -1,0 +1,13 @@
+[package]
+name = "meowpuut-ime-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Deterministic audit of the input-method engine over a built lexicon (scripts/ime-audit.py)"
+
+[dependencies]
+meowpuut-core = { path = "../meowpuut-core" }
+
+[lints]
+workspace = true

@@ -18,6 +18,7 @@
 use crate::fore::{self, Near};
 use crate::pools::Pools;
 use crate::scape::{DiscInfo, Scape, Tear};
+use crate::scenes::LayerKind;
 use crate::sink::Sink;
 use crate::theme::{Colors, Layout, Theme};
 use crate::world::{CatId, FrontFrame, World, CAT_SPACE, FPS};
@@ -32,6 +33,24 @@ pub enum Key {
     Other,
 }
 
+/// The sun or moon the keyboard's own type is cut out of ([`Engine::eclipse`]), in points: a point is in it when it is
+/// inside the circle and above `horizon`. There the type is paper and has no halo, so the disc shows round it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eclipse {
+    pub x: f64,
+    pub y: f64,
+    pub r: f64,
+    pub horizon: f64,
+}
+
+impl Eclipse {
+    /// Whether the point (`px`, `py`) is on the disc.
+    #[must_use]
+    pub fn covers(&self, px: f64, py: f64) -> bool {
+        py < self.horizon && (px - self.x).hypot(py - self.y) <= self.r
+    }
+}
+
 /// One picture and its world.
 pub struct Engine {
     pub pools: Pools,
@@ -39,6 +58,7 @@ pub struct Engine {
     pub scape: Scape,
     layout: Layout,
     has_candidates: bool,
+    bar_items: bool,
     bar_label: Option<(f64, f64)>,
     /// Show the two cats (the setting).
     pub show_cats: bool,
@@ -61,6 +81,7 @@ impl Engine {
             scape: Scape::new(),
             layout: Layout::none(),
             has_candidates: false,
+            bar_items: false,
             bar_label: None,
             show_cats: true,
             worn: None,
@@ -131,6 +152,17 @@ impl Engine {
         self.dirty_layout = true;
     }
 
+    /// The keyboard was called up again and more has been committed since (iOS `GlyphWorld.caughtUp`): the place goes by
+    /// the new distance, and the picture stays where it was (GLYPH-DEPTH.md 5f), with no step taken and nothing laid
+    /// out again. A distance not past the world's own changes nothing.
+    pub fn caught_up(&mut self, distance: i64) {
+        let w = &mut self.world;
+        if distance > w.distance {
+            w.distance = distance;
+            w.place_at = w.place_at.max(distance);
+        }
+    }
+
     /// 0 輕量, 1 標準, 2 完整, 3 極致. `opaque`: the system asks for more contrast, so the picture is a plain sheet and nothing moves.
     pub fn configure(&mut self, dark: bool, level: i32, still: bool, opaque: bool, crab: bool) {
         let lv = level.clamp(0, 3);
@@ -186,6 +218,16 @@ impl Engine {
         }
     }
 
+    /// The bar holds anything at all (the idle row's quick marks and its mode label included): the land thins along it
+    /// as it does for candidates, so what stands there is read clear of the land (Android 26A035 sets its idle row
+    /// apart). The place's name still crosses an idle bar; only candidates keep it off ([`Engine::set_candidates`]).
+    pub fn set_bar_items(&mut self, any: bool) {
+        if self.bar_items != any {
+            self.bar_items = any;
+            self.world.dirty = true;
+        }
+    }
+
     /// The wall clock, as the caller reads it: `hm` is `hh * 100 + mm` (or -1), `now_ms` milliseconds.
     pub fn set_clock(&mut self, hm: i32, now_ms: i64) {
         self.world.clock_hm = hm;
@@ -196,7 +238,13 @@ impl Engine {
 
     /// A key went down at (`x`, `y`) in keyboard points. `composing`: a reading is being typed, so a commit follows Space or Return.
     pub fn key(&mut self, kind: Key, x: f64, y: f64, composing: bool, letter: &str) {
-        let at = if self.world.theme.level >= 2 && !self.world.theme.opaque { Some((x, y)) } else { None };
+        self.key_at(kind, Some((x, y)), composing, letter);
+    }
+
+    /// [`Engine::key`] where the place may be withheld (`None`): a secret or sensitive field's key still moves the
+    /// world, but nothing in it shows where on the keyboard it was.
+    pub fn key_at(&mut self, kind: Key, at: Option<(f64, f64)>, composing: bool, letter: &str) {
+        let at = at.filter(|_| self.world.theme.level >= 2 && !self.world.theme.opaque);
         let w = &mut self.world;
         match kind {
             Key::Letter => w.letter(letter, at),
@@ -224,12 +272,14 @@ impl Engine {
         self.world.cheer(cat);
     }
 
-    /// Text was committed (`graphemes` of it). A word rises through the seam, unless the picture is the safe one.
-    pub fn committed(&mut self, text: &str, graphemes: i32, japanese: bool, secret: bool) {
+    /// Text was committed (`graphemes` of it). A chosen word rises through the seam, unless the picture is the safe one.
+    /// `readable`: the field allows its text to be read for the secret words or shown (false in a password or
+    /// no-learning field); `chosen`: a candidate was picked.
+    pub fn committed(&mut self, text: &str, graphemes: i32, japanese: bool, readable: bool, chosen: bool) {
         let top = if self.world.theme.opaque { 10.0 } else { 5.0 - self.layout.lift };
         let sky = self.scape.sky_offset();
         let bar = self.layout.bar_top;
-        self.world.committed(text, graphemes, japanese, secret, sky, bar, top);
+        self.world.committed(text, graphemes, japanese, readable, chosen, sky, bar, top);
     }
 
     /// Debug and tests: hold one moment of the arrival (0..1), or `None` to let it run.
@@ -380,7 +430,7 @@ impl Engine {
         self.wear();
         let colors = Colors::of(self.world.theme.dark);
         let opaque = self.world.theme.opaque;
-        self.scape.hush(self.has_candidates, !opaque, self.bar_label);
+        self.scape.hush(self.has_candidates || self.bar_items, !opaque, self.bar_label);
         if opaque {
             // The safe picture: one plain sheet, and a rule for the cats to stand on.
             let (w, h) = (self.scape.width(), self.scape.height());
@@ -403,6 +453,29 @@ impl Engine {
         } else {
             self.scape.disc(self.world.theme.dark)
         }
+    }
+
+    /// The sun or moon as the keyboard's type is cut out of it (legacy `Eclipse`, Android `GlyphCanvasSink` DiscCut):
+    /// only a whole, lit disc (formed, out of the fog, not the Earth, not a crescent), and only above `horizon`, the
+    /// highest land in its columns, where nothing of the land stands in front of it.
+    #[must_use]
+    pub fn eclipse(&self) -> Option<Eclipse> {
+        let d = self.disc()?;
+        let spec = self.scape.disc_spec()?;
+        if d.earth || spec.crescent || self.scape.formed() < 1.0 || self.world.fog < 1.0 || d.r <= 0.0 {
+            return None;
+        }
+        let horizon = self
+            .scape
+            .layers()
+            .iter()
+            .filter(|l| l.spec.kind != LayerKind::Stems && l.n > 0 && l.sub > 0.0)
+            .flat_map(|l| {
+                let at = |x: f64| ((x / l.sub).floor() as i64).clamp(0, l.n as i64 - 1) as usize;
+                l.ridge[at(d.x - d.r)..=at(d.x + d.r)].iter().map(|&v| f64::from(v))
+            })
+            .fold(f64::INFINITY, f64::min);
+        Some(Eclipse { x: d.x, y: d.y, r: d.r, horizon: horizon.min(self.scape.height()) })
     }
 
     /// What stands in front of the keys.

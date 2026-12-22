@@ -1,0 +1,33 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  material: enamel 72%
+  glass: cloud soft
+}
+
+palette light {
+  deck: #E9EEF4 -> #D7E0EA @ 180deg
+  bar: #F1F4F8 ink #1E2A36 / #5B6B7A
+  pill: #35618C -> #264A6E text #F6F9FC
+  keys: #F3F6FA util #DCE4EC text #1B2733 border #AEBCCB accent #35618C
+}
+
+fn ripple(uv: vec2, time: num, hitUV: vec2, hitAge: num, accent: vec3) -> vec4 {
+  let d = distance(uv, hitUV)
+  let ring = 1.0 - smoothstep(0.0, 0.03, abs(d - hitAge * 0.6))
+  let fade = clamp(1.0 - hitAge * 1.6, 0.0, 1.0)
+  let drift = 0.5 + 0.5 * sin(uv.x * 6.0 + time * 0.4)
+  return vec4(mix(accent, vec3(1.0), 0.3 * drift), 0.10 + 0.5 * ring * fade)
+}
+
+fn glaze(keyUV: vec2, time: num, pressAge: num, keyColor: vec3, accent: vec3) -> vec4 {
+  let band = 0.5 + 0.5 * sin((keyUV.x + keyUV.y) * 5.0 + time * 0.6)
+  let lift = clamp(1.0 - pressAge * 3.0, 0.0, 1.0)
+  return vec4(mix(keyColor, accent, 0.25 * band + 0.5 * lift), 0.5)
+}
+
+deckShader @ 36% { use ripple }
+capShader @ 40% { use glaze }
+
+layout { }
+type { }

@@ -1,0 +1,16 @@
+[package]
+name = "meowpuut-studio-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The visual studio's JSON surface (S0 CORE_API): one request document in, one answer document out, plus the draft session. Shared by mew.wasm and the C and JNI entries; no logic of its own, every op calls meowpuut_script::studio"
+
+[dependencies]
+meowpuut-kdl = { path = "../meowpuut-kdl" }
+meowpuut-script = { path = "../meowpuut-script" }
+meowpuut-theme-import = { path = "../meowpuut-theme-import" }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

@@ -55,7 +55,7 @@ pub struct ChoicesSoA {
     pub latin_first: bool,
     complete_unique: Vec<u32>,
     pub(crate) complete_primary: Vec<u32>,
-    complete_rest: Vec<u32>,
+    late: Vec<u32>,
     first: Vec<u32>,
     order: Vec<u32>,
     added: Vec<(u64, usize, u32)>,
@@ -88,7 +88,7 @@ impl ChoicesSoA {
             latin_first: false,
             complete_unique: Vec::with_capacity(256),
             complete_primary: Vec::with_capacity(256),
-            complete_rest: Vec::with_capacity(128),
+            late: Vec::with_capacity(128),
             first: Vec::with_capacity(16),
             order: Vec::with_capacity(cap),
             added: Vec::with_capacity(CANDIDATE_LIMIT + 16),
@@ -188,6 +188,15 @@ impl ChoicesSoA {
         &self.read_arena[s..s + self.read_len[i] as usize]
     }
 
+    /// A multi-word reading of the whole input that is not also one lexicon word for it.
+    fn is_sentence_path(&self, idx: u32) -> bool {
+        let i = idx as usize;
+        self.score_kind[i] == CandidateScoreKind::Path
+            && !self.complete.iter().any(|&u| {
+                self.score_kind[u as usize] == CandidateScoreKind::Lexicon && self.text_hash[u as usize] == self.text_hash[i] && self.text(u) == self.text(idx)
+            })
+    }
+
     fn collect_lattice(&mut self, lattice: &NineKeyLatticeSoA, keys: &KeyInputSoA, lexicon: &Lexicon) {
         let (end, full, trigrams) = (keys.len, keys.consumed(keys.len), lexicon.trigrams());
         for &n_u16 in &lattice.slots[NineKeyLatticeSoA::cell(end, BEAM_CHINESE)][..lattice.count(end, BEAM_CHINESE)] {
@@ -245,7 +254,6 @@ impl ChoicesSoA {
             }
         }
         self.complete_primary.clear();
-        self.complete_rest.clear();
         for i in 0..self.complete_unique.len() {
             let idx = self.complete_unique[i];
             let (p_len, p_hash) = (self.prefix_len[idx as usize], self.prefix_hash[idx as usize]);
@@ -303,15 +311,46 @@ impl ChoicesSoA {
         let (mut c_pos, mut j_pos, mut p_pos, mut i_pos, mut l_pos) = (0, 0, 0, 0, 0);
         self.first.clear();
         if lead && l_pos < self.latin.len() { self.first.push(self.latin[l_pos]); l_pos += 1; }
+        let strong_initial_beats_complete = spelled
+            && !one_syllable
+            && self.initials.first().is_some_and(|&ini| {
+                let top_c = self.complete_primary[0];
+                let margin = if self.is_sentence_path(top_c) { 0.0 } else { 1.0 };
+                self.common[ini as usize] && self.score[ini as usize] > self.score[top_c as usize] + margin
+            });
         if typing || trailing_vowel_trap {
-            let end_p = (p_pos + 2).min(self.partial.len());
-            self.first.extend_from_slice(&self.partial[p_pos..end_p]);
-            p_pos = end_p;
+            // Keep one leading spelled prefix at #0 when a common mixed-initial word follows,
+            // so the full-consumption completion sits at #1 instead of behind two partials.
+            let p_take = if self.initials.first().is_some_and(|&ini| self.common[ini as usize]) { 1 } else { 2 };
+            let mut distinct = 0usize;
+            while p_pos < self.partial.len() && distinct < p_take {
+                let p = self.partial[p_pos];
+                let dup = self.first.iter().any(|&f| {
+                    self.text_hash[f as usize] == self.text_hash[p as usize]
+                        && self.consumed[f as usize] == self.consumed[p as usize]
+                        && self.text(f) == self.text(p)
+                });
+                self.first.push(p);
+                p_pos += 1;
+                if !dup { distinct += 1; }
+            }
         }
         if common_initial_lead {
             let end_i = (i_pos + 4).min(self.initials.len());
             self.first.extend_from_slice(&self.initials[i_pos..end_i]);
             i_pos = end_i;
+        }
+        if strong_initial_beats_complete {
+            let top_c_score = self.score[self.complete_primary[0] as usize];
+            let margin = if self.is_sentence_path(self.complete_primary[0]) { 0.0 } else { 1.0 };
+            let winners = self.initials[i_pos..]
+                .iter()
+                .take(2)
+                .take_while(|&&c| self.common[c as usize] && self.score[c as usize] > top_c_score + margin)
+                .count();
+            let end_is = i_pos + winners;
+            self.first.extend_from_slice(&self.initials[i_pos..end_is]);
+            i_pos = end_is;
         }
         let end_c2 = (c_pos + 2).min(self.complete_primary.len());
         self.first.extend_from_slice(&self.complete_primary[c_pos..end_c2]);
@@ -320,6 +359,13 @@ impl ChoicesSoA {
         if j_pos < self.japanese.len() { self.first.push(self.japanese[j_pos]); j_pos += 1; }
         let extra_c = if one_syllable {
             if self.initials.is_empty() { PAGE.saturating_sub(self.first.len()) } else { 2 }
+        } else if trailing_vowel_trap && self.initials.get(i_pos).is_some_and(|&c| self.common[c as usize]) {
+            0
+        } else if self.initials.get(i_pos).is_some_and(|&c| {
+            self.common[c as usize]
+                && self.complete_primary.get(c_pos).is_none_or(|&nxt| self.score[c as usize] > self.score[nxt as usize])
+        }) {
+            0
         } else {
             3
         };
@@ -345,17 +391,7 @@ impl ChoicesSoA {
             *pos = end_pt;
         }
 
-        self.order.clear();
-        self.order.extend_from_slice(&self.first);
-        self.order.extend_from_slice(&self.complete_primary[c_pos..]);
-        self.order.extend_from_slice(&self.complete_rest);
-        let p_mid = (p_pos + LEADING_PARTIALS).min(self.partial.len());
-        self.order.extend_from_slice(&self.partial[p_pos..p_mid]);
-        self.order.extend_from_slice(&self.initials[i_pos..]);
-        self.order.extend_from_slice(&self.latin[l_pos..]);
-        self.order.extend_from_slice(&self.second_latin);
-        self.order.extend_from_slice(&self.japanese[j_pos..]);
-        self.order.extend_from_slice(&self.partial[p_mid..]);
+        self.order_after_first_page(lexicon.pairs().is_some(), c_pos, p_pos, i_pos, l_pos, j_pos);
 
         self.added.clear();
         let mut rank = 0usize;
@@ -377,8 +413,165 @@ impl ChoicesSoA {
             rank += 1;
         }
     }
+    /// `order`: the first page, then the rest in the order of a full-Pinyin row (row.rs; `gated`
+    /// when there is a pair table, as there): sentence readings scoring more than the margin below
+    /// the best one, or past the ones kept counting those on the first page, follow the leading
+    /// partials; the partials that start the best reading lead them, longest first; kept-trailing-key
+    /// readings below the margin come last. `*_pos` are the first page's cursors.
+    fn order_after_first_page(&mut self, gated: bool, c_pos: usize, p_pos: usize, i_pos: usize, l_pos: usize, j_pos: usize) {
+        self.order.clear();
+        self.order.extend_from_slice(&self.first);
+        self.late.clear();
+        let mut late_paths = 0;
+        if let Some(&top) = self.complete_primary.first().filter(|_| gated) {
+            let (margin, kept) = crate::row::path_margin(self.text(top));
+            let floor = self.score[top as usize] - margin;
+            let mut paths = self.complete_primary.get(1..c_pos).unwrap_or(&[]).iter().filter(|&&c| self.is_sentence_path(c)).count();
+            for k in c_pos..self.complete_primary.len() {
+                let c = self.complete_primary[k];
+                if self.is_sentence_path(c) {
+                    // The first page may already hold more than `kept`.
+                    if paths >= kept || self.score[c as usize] < floor {
+                        self.late.push(c);
+                        continue;
+                    }
+                    paths += 1;
+                }
+                self.order.push(c);
+            }
+            late_paths = self.late.len();
+            let (arena, off, len) = (&self.arena, &self.text_off, &self.text_len);
+            let text = |i: u32| &arena[off[i as usize] as usize..][..usize::from(len[i as usize])];
+            let best = text(top);
+            // Stable: each group keeps the longest-first order.
+            self.partial[p_pos..].sort_by_key(|&p| !best.starts_with(text(p)));
+            let mut keep = p_pos;
+            for r in p_pos..self.partial.len() {
+                let p = self.partial[r];
+                if self.score_kind[p as usize] == CandidateScoreKind::Path && self.score[p as usize] < floor {
+                    self.late.push(p);
+                } else {
+                    self.partial[keep] = p;
+                    keep += 1;
+                }
+            }
+            self.partial.truncate(keep);
+        } else {
+            self.order.extend_from_slice(&self.complete_primary[c_pos..]);
+        }
+        let p_mid = (p_pos + LEADING_PARTIALS).min(self.partial.len());
+        self.order.extend_from_slice(&self.partial[p_pos..p_mid]);
+        self.order.extend_from_slice(&self.late[..late_paths]);
+        self.order.extend_from_slice(&self.initials[i_pos..]);
+        self.order.extend_from_slice(&self.latin[l_pos..]);
+        self.order.extend_from_slice(&self.second_latin);
+        self.order.extend_from_slice(&self.japanese[j_pos..]);
+        self.order.extend_from_slice(&self.partial[p_mid..]);
+        self.order.extend_from_slice(&self.late[late_paths..]);
+    }
 }
 
 impl Default for ChoicesSoA {
     fn default() -> Self { Self::new() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(c: &mut ChoicesSoA, text: &str, consumed: usize, score: f64, kind: CandidateKind, score_kind: CandidateScoreKind) -> u32 {
+        c.push_item(text, "", 0, 0, consumed, score, kind, score_kind, true)
+    }
+
+    fn position(c: &ChoicesSoA, idx: u32) -> usize {
+        c.order.iter().position(|&o| o == idx).expect("listed")
+    }
+
+    /// A long first reading with only multi-word readings: four on the first page already pass
+    /// `PATHS_KEPT`, so the ones after it go behind the leading words even within the margin.
+    #[test]
+    fn sentence_readings_past_the_kept_ones_on_the_first_page_follow_the_leading_words() {
+        let mut c = ChoicesSoA::new();
+        let path = |c: &mut ChoicesSoA, t: &str, s: f64| item(c, t, 14, s, CandidateKind::Path, CandidateScoreKind::Path);
+        let top = path(&mut c, "我們今天去上學", -10.0);
+        let page: Vec<u32> = (1..=4).map(|k| path(&mut c, &format!("我們今天去上{k}"), -10.0 - 0.1 * k as f64)).collect();
+        let near = [path(&mut c, "我們今天去尚學", -10.5), path(&mut c, "我們今天趣上學", -10.6)];
+        let far = path(&mut c, "我門金天去上學", -20.0);
+        let words: Vec<u32> = [("我們今天", 12), ("我們", 6), ("我", 2)]
+            .iter().map(|&(t, n)| item(&mut c, t, n, -9.0, CandidateKind::Partial, CandidateScoreKind::Lexicon)).collect();
+        c.complete_primary.push(top);
+        c.complete_primary.extend_from_slice(&page);
+        c.complete_primary.extend_from_slice(&near);
+        c.complete_primary.push(far);
+        c.partial.extend_from_slice(&words);
+        c.first.push(top);
+        c.first.extend_from_slice(&page);
+
+        c.order_after_first_page(true, 5, 0, 0, 0, 0);
+        assert_eq!(&c.order[..5], &c.first[..]);
+        assert_eq!(&c.order[5..8], &words[..]);
+        assert_eq!(&c.order[8..], &[near[0], near[1], far]);
+
+        // Ungated (no pair table): the order before the gate.
+        c.order_after_first_page(false, 5, 0, 0, 0, 0);
+        assert_eq!(&c.order[5..8], &[near[0], near[1], far]);
+    }
+
+    /// With only the best reading on the first page, `PATHS_KEPT` more within the margin stay
+    /// before the leading words and the next goes behind them.
+    #[test]
+    fn kept_sentence_readings_count_from_the_first_page() {
+        let mut c = ChoicesSoA::new();
+        let path = |c: &mut ChoicesSoA, t: &str, s: f64| item(c, t, 14, s, CandidateKind::Path, CandidateScoreKind::Path);
+        let top = path(&mut c, "我們今天去上學", -10.0);
+        let rest: Vec<u32> = (1..=3).map(|k| path(&mut c, &format!("我們今天去上{k}"), -10.0 - 0.1 * k as f64)).collect();
+        let word = item(&mut c, "我們", 6, -9.0, CandidateKind::Partial, CandidateScoreKind::Lexicon);
+        c.complete_primary.push(top);
+        c.complete_primary.extend_from_slice(&rest);
+        c.partial.push(word);
+        c.first.push(top);
+
+        c.order_after_first_page(true, 1, 0, 0, 0, 0);
+        assert_eq!(c.order, vec![top, rest[0], rest[1], word, rest[2]]);
+    }
+
+    /// Input ending in 2, 3 or 6 keeps readings without the last key (collect_lattice): those below
+    /// the margin go after everything, past the 24 leading partials and the rest; the word that
+    /// starts the best reading leads the partials after the first page.
+    #[test]
+    fn trailing_key_readings_below_the_margin_come_last_with_many_partials() {
+        let mut c = ChoicesSoA::new();
+        let top = item(&mut c, "明天", 8, -7.5, CandidateKind::Exact, CandidateScoreKind::Lexicon);
+        let trailing = |c: &mut ChoicesSoA, t: &str, s: f64| item(c, t, 7, s, CandidateKind::Partial, CandidateScoreKind::Path);
+        let page = [trailing(&mut c, "您會啊", -22.0), trailing(&mut c, "命題啊", -23.0)];
+        let low = trailing(&mut c, "明體啊", -23.7);
+        let word = |c: &mut ChoicesSoA, t: &str, n: usize, s: f64| item(c, t, n, s, CandidateKind::Partial, CandidateScoreKind::Lexicon);
+        let longer = word(&mut c, "命題", 6, -12.8);
+        let fillers: Vec<u32> = (0..33).map(|k| word(&mut c, &format!("字{k}"), 4, -10.0 - 0.01 * k as f64)).collect();
+        let ming = word(&mut c, "明", 4, -10.5);
+        let ini = item(&mut c, "mt", 8, -30.0, CandidateKind::Correction, CandidateScoreKind::Path);
+        let lat = item(&mut c, "mingtian", 8, -30.0, CandidateKind::Unknown, CandidateScoreKind::None);
+        let jp = item(&mut c, "ミン", 8, -30.0, CandidateKind::Japanese, CandidateScoreKind::Lexicon);
+        c.complete_primary.push(top);
+        c.partial.extend_from_slice(&page);
+        c.partial.push(low);
+        c.partial.push(longer);
+        c.partial.extend_from_slice(&fillers);
+        c.partial.push(ming);
+        assert!(c.partial.len() >= 32);
+        c.initials.push(ini);
+        c.latin.push(lat);
+        c.japanese.push(jp);
+        c.first.push(top);
+        c.first.extend_from_slice(&page);
+
+        c.order_after_first_page(true, 1, 2, 0, 0, 0);
+        assert_eq!(&c.order[..3], &c.first[..]);
+        assert_eq!(c.order[3], ming);
+        assert_eq!(c.order[4], longer);
+        assert_eq!(c.order.last(), Some(&low));
+        assert!(position(&c, low) > position(&c, ini).max(position(&c, lat)).max(position(&c, jp)));
+        assert!(fillers.iter().all(|&f| position(&c, f) < position(&c, low)));
+        assert_eq!(c.order.len(), 3 + 1 + 1 + 33 + 1 + 3);
+    }
 }

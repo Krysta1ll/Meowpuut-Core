@@ -284,7 +284,7 @@ fn the_journey_counts_only_what_was_committed_whatever_the_keys_do_to_the_pictur
     world.other(None);
     assert_eq!(before, world.distance, "the journey did not move");
     assert!(world.target > 0, "the picture did");
-    world.committed("你好", 2, false, false, 0, 0.0, 10.0);
+    world.committed("你好", 2, false, false, false, 0, 0.0, 10.0);
     assert_eq!(before + 2 * UNITS_PER_CHARACTER, world.distance);
     let target = world.target;
     for _ in 0..10 {

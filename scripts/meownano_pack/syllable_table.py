@@ -8,6 +8,7 @@ lists per bare pinyin syllable, and reports exact compact binary footprint.
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 import subprocess
@@ -15,6 +16,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 HAN_CHAR = re.compile(r"^[㐀-䶿一-鿿]$")
+OVERLAY = Path(__file__).resolve().parents[2] / "Resources/Lexicon/chinese.tsv"
+EVERYDAY_READING = math.log(0.2)  # least share of a character's uses read the way a hand-written row says
 KANJI_PINYIN = Path(__file__).resolve().parents[2] / "DataSources/mimo-jp/kanji-pinyin.tsv"
 
 
@@ -85,6 +88,7 @@ class SyllableTable:
         native_pinyin_tsv: Path,
         char2id: dict[str, int],
         converter: Path,
+        trad_uses: dict[str, dict[str, dict[int, int]]],
         min_weight: int = 0,
     ) -> "SyllableTable":
         trad_best: dict[str, dict[str, int]] = defaultdict(dict)
@@ -96,8 +100,15 @@ class SyllableTable:
         trad_word_mass: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         simp_word_mass: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         tone_split = re.compile(r"[1-5]")
+        # Readings of single characters listed by hand: everyday ones, also where compounds never use them.
+        everyday = {
+            (syl[:-1].replace("ü", "v"), ch)
+            for line in OVERLAY.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("#") and len(line.split("|")[0]) == 1
+            for hant, hans, syl, _priority in [line.split("|")]
+            for ch in (hant, hans)
+        }
 
-        import math
 
         # First pass: collect single-char rows (which define the exact set of ~415 valid full Pinyin syllables).
         # Second pass: scan full-pinyin multi-char words ONLY where every syllable is a valid full Pinyin
@@ -137,15 +148,8 @@ class SyllableTable:
                     multi_rows.append((bare, numbered, hant, hans, w))
 
         valid_syls = set(trad_best) | set(simp_best)
-        # Some rows pair a Simplified word with a different Traditional word of the same meaning
-        # (骑行环岛 / 單車環島, 矯形鞋墊 / 矯正鞋墊): the reading is the Simplified word's. A Traditional
-        # character takes a syllable only when the platform converter (scripts/ConvertScript.swift)
-        # turns it into the Simplified character beside it, or the data's own single-character rows
-        # pair the two or give it that reading; otherwise 車 lands under `xing` and 正 too.
-        to_simplified = simplified_forms(
-            converter, sorted({t for _, _, hant, hans, _ in multi_rows for t, s in zip(hant, hans) if t != s})
-        )
-        single_forms = {ch_t: frozenset(forms) for ch_t, forms in simp_forms_of.items()}
+        # Initials keys look like readings when every initial is a vowel (愛爾 a4e3): for a row of one-letter
+        # syllables only, the single-character rows say which characters are read a, o or e.
         single_trad = {sy: frozenset(chs) for sy, chs in trad_best.items()}
         for bare, numbered, hant, hans, w in multi_rows:
             syls = [s for s in tone_split.split(numbered) if s]
@@ -153,18 +157,14 @@ class SyllableTable:
                 continue
             if not all(sy in valid_syls for sy in syls):
                 continue
+            if len(bare) == len(hant) and any(ch not in single_trad.get(sy, ()) for ch, sy in zip(hant, syls)):
+                continue
             mass = math.exp(min(10.0, (w - 3000.0) / 900.0))
             for ch_t, ch_s, sy in zip(hant, hans, syls):
-                reads = (
-                    ch_t == ch_s
-                    or to_simplified[ch_t] == ch_s
-                    or ch_s in single_forms.get(ch_t, ())
-                    or ch_t in single_trad.get(sy, ())
-                )
-                if reads and ch_t != ch_s:
+                if ch_t != ch_s:
                     simp_mapped_chars.add(ch_s)
                     simp_forms_of[ch_t].add(ch_s)
-                if reads and ch_t in char2id and HAN_CHAR.match(ch_t):
+                if ch_t in char2id and HAN_CHAR.match(ch_t):
                     trad_word_chars.add(ch_t)
                     trad_word_mass[sy][ch_t] += mass
                     if ch_t not in trad_best[sy]:
@@ -176,21 +176,30 @@ class SyllableTable:
 
         # Japanese new forms (図 for 圖, 黒 for 黑) are listed as rare characters, and once in the lists the model
         # composes Japanese spellings from them (図書館 for tushuguan). A new form leaves the Chinese lists
-        # when it is not the Simplified form of its old form and no Chinese word uses it with that reading.
-        new_forms = []
+        # when it is not the Simplified form of its old form and no Chinese word of either script uses it with that
+        # reading (並 and 連 stay in the Simplified lists: they are Traditional too), under every syllable it is
+        # listed for: kanji-pinyin.tsv has 児 as er, the old form 兒 is also read ni.
+        old_forms: dict[str, set[str]] = defaultdict(set)
         for line in KANJI_PINYIN.read_text(encoding="utf-8").splitlines():
             if not line.startswith("#"):
-                kanji, sy, _route, old = line.split("\t")
+                kanji, _sy, _route, old = line.split("\t")
                 if old and old != kanji:
-                    new_forms.append((kanji, sy, old))
-        old_simplified = simplified_forms(converter, sorted({o for _, _, old in new_forms for o in old}))
-        for kanji, sy, old in new_forms:
-            if any(old_simplified[o] == kanji for o in old):
-                continue
-            for best, word_mass in ((trad_best, trad_word_mass), (simp_best, simp_word_mass)):
-                if kanji in best.get(sy, {}) and word_mass[sy][kanji] == 0.0:
-                    del best[sy][kanji]
-                    word_mass[sy].pop(kanji, None)
+                    old_forms[kanji].update(old)
+        old_simplified = simplified_forms(converter, sorted(set().union(*old_forms.values())))
+        japanese_only = {k for k, old in old_forms.items() if all(old_simplified[o] != k for o in old)}
+        word_readings = {
+            (ch, sy)
+            for word_mass in (trad_word_mass, simp_word_mass)
+            for sy, chs in word_mass.items()
+            for ch, mass in chs.items()
+            if mass > 0.0
+        }
+        for best, word_mass in ((trad_best, trad_word_mass), (simp_best, simp_word_mass)):
+            for sy, chs in best.items():
+                for ch in japanese_only & chs.keys():
+                    if (ch, sy) not in word_readings:
+                        del chs[ch]
+                        word_mass[sy].pop(ch, None)
 
         # Exclude strictly Simplified-only variants (e.g. `学` from `學/学`, `国` from `國/国`)
         # whose Traditional word-mass is negligible (< 0.5% of Simplified mass), while keeping
@@ -229,6 +238,9 @@ class SyllableTable:
                 if len(word) != len(syls):
                     continue
                 for ch_s, sy in zip(word, syls):
+                    # mimo-sc's single-character rows list every CJK character: they do not bring a new form back.
+                    if ch_s in japanese_only and (ch_s, sy) not in word_readings:
+                        continue
                     if ch_s in char2id and sy in valid_syls:
                         sc_char_mass[ch_s][sy] += float(prob)
             # Replace simp_word_mass for any character covered by mimo-sc and keep primary reading weight dominant
@@ -243,12 +255,15 @@ class SyllableTable:
                         max_w = max(max_w, simp_best[sy][ch_s])
                         if sy in simp_word_mass and ch_s in simp_word_mass[sy]:
                             simp_word_mass[sy][ch_s] = 0.0
+                best_sy, best_m = max(smap.items(), key=lambda kv: kv[1])
                 for sy, m_val in smap.items():
                     simp_word_mass[sy][ch_s] = m_val
                     if ch_s not in simp_best[sy]:
-                        simp_best[sy][ch_s] = max(2000, int(max_w * 0.8))
+                        # Only words read it so (和 hu, 适 kuo): as much below the main reading as they are rarer, on
+                        # the scale of `rare_readings` in compile-native-lexicon.py.
+                        share = m_val / best_m
+                        simp_best[sy][ch_s] = max(2000, int(max_w + 700 * math.log(share))) if share > 0.0 else 2000
                 # Ensure dominant Mainland reading (>50% probability) ranks above Taiwan-only readings
-                best_sy, best_m = max(smap.items(), key=lambda kv: kv[1])
                 if best_m / tot >= 0.5 and simp_best[best_sy].get(ch_s, 0) <= max_w:
                     simp_best[best_sy][ch_s] = max_w + 50
 
@@ -269,12 +284,45 @@ class SyllableTable:
         else:
             simp_trad_forms = frozenset()
 
+        # The same on the Traditional side: a Simplified form that words of mimo-tc almost never write (乐, 图, not 台 or
+        # 后) comes after every other character of its syllable. 着 is the form Hong Kong writes for 著.
+        tc_data = json.loads((native_pinyin_tsv.resolve().parents[2] / "DataSources/mimo-tc/mimo-tc.json").read_text("utf-8"))
+        tc_uses = Counter(ch for entry in tc_data["entries"] if len(entry[0]) > 1 for ch in entry[0])
+        trad_forms_of: dict[str, set[str]] = defaultdict(set)
+        for ch_t, forms in simp_forms_of.items():
+            for ch_s in forms - {ch_t}:
+                trad_forms_of[ch_s].add(ch_t)
+        trad_simp_forms = {
+            ch
+            for chs in trad_best.values()
+            for ch in chs
+            if ch in trad_forms_of and ch != "着" and tc_uses[ch] < 0.005 * sum(tc_uses[t] for t in trad_forms_of[ch])
+        }
+        for chs in trad_best.values():
+            for ch in trad_simp_forms & chs.keys():
+                chs[ch] = 1
+
+        # The readings of a Traditional character by how often the text writes it so (`tone_uses` of
+        # compile-native-lexicon.py), as mimo-sc's probabilities do for the Simplified ones: each listed word above
+        # counts about the same, so many rare ones made 咖 ga (咖哩) a tenth of 咖 (咖啡) and 什 shi (什錦) a fourteenth.
+        use_of: dict[str, dict[str, int]] = defaultdict(dict)
+        for sy, chs in trad_uses.items():
+            for ch, tones in chs.items():
+                if ch in trad_best.get(sy, ()):
+                    use_of[ch][sy] = sum(tones.values())
+        for ch, of_syls in use_of.items():
+            if sum(of_syls.values()) > 0:
+                for sy, chs in trad_best.items():
+                    if ch in chs:
+                        trad_word_mass[sy][ch] = float(of_syls.get(sy, 0))
+
         # Compute Bayesian emission log P(syllable | char) using true word-aligned frequency mass
         # whenever a character appears in multi-char words (fixes archaic 癌/yan, 吃/ji, 姊/jie!),
         # falling back to single-char softmax (tau=1000) only for chars with zero word evidence.
         def build_map(
             best_by_syl: dict[str, dict[str, int]],
             word_mass: dict[str, dict[str, float]],
+            last: set[str] | frozenset[str] = frozenset(),
         ) -> dict[str, list[tuple[str, int, int, float]]]:
             char_readings: dict[str, list[tuple[str, int, float]]] = defaultdict(list)
             for syl, chs in best_by_syl.items():
@@ -295,7 +343,8 @@ class SyllableTable:
                     eps = 1e-4 * tot_wm
                     z = tot_wm + eps * len(rlist)
                     for syl, _w, m_val in rlist:
-                        lp = max(-12.0, math.log(max((m_val + eps) / z, 1e-9)))
+                        floor = EVERYDAY_READING if (syl, ch) in everyday else -12.0
+                        lp = max(floor, math.log(max((m_val + eps) / z, 1e-9)))
                         log_emit[(syl, ch)] = round(lp * 20.0) / 20.0
                 else:
                     mx = max(w for _, w, _ in rlist)
@@ -305,6 +354,8 @@ class SyllableTable:
                         lp = max(-12.0, math.log(max(e / z, 1e-9)))
                         log_emit[(syl, ch)] = round(lp * 20.0) / 20.0
 
+            for key in [key for key in log_emit if key[1] in last]:
+                log_emit[key] = -12.0
             return {
                 syl: sorted(
                     ((ch, char2id[ch], w, log_emit[(syl, ch)]) for ch, w in chs.items()),
@@ -314,7 +365,7 @@ class SyllableTable:
             }
 
         return cls(
-            build_map(trad_best, trad_word_mass), build_map(simp_best, simp_word_mass), char2id, simp_trad_forms
+            build_map(trad_best, trad_word_mass, trad_simp_forms), build_map(simp_best, simp_word_mass), char2id, simp_trad_forms
         )
 
 
@@ -327,5 +378,5 @@ if __name__ == "__main__":
     _, _, V, *_ = struct.unpack("<12sIIIIfIIII16s", b[:64])
     vocab = struct.unpack(f"<{V}I", b[64 : 64 + 4 * V])
     char2id = {chr(cp): idx for idx, cp in enumerate(vocab) if idx >= 3 and cp > 0}
-    tbl = SyllableTable.from_native_pinyin(root / ".build/lexicon-v11/native-pinyin.tsv", char2id, Path(sys.argv[1]))
+    tbl = SyllableTable.from_native_pinyin(root / ".build/lexicon-v11/native-pinyin.tsv", char2id, Path(sys.argv[1]), {})
     print(json.dumps(tbl.stats(), indent=2, ensure_ascii=False))

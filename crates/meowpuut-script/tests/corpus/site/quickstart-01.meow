@@ -1,0 +1,8 @@
+@meow 8.0 for keyboard.theme
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+}
+
+layout { }
+type { }

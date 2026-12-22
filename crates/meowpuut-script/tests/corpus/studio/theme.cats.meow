@@ -1,0 +1,9 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  cats: perched sculpted
+}
+
+effects {
+  cats: perched
+}

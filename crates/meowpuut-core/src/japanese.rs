@@ -60,6 +60,8 @@ use crate::romaji::{normalise_key, to_kana, to_katakana, KanaResult};
 mod complete;
 #[path = "japanese_forms.rs"]
 mod forms;
+#[path = "japanese_numbers.rs"]
+mod numbers;
 
 /// First 12 bytes of an image.
 pub const MAGIC: &[u8; 12] = b"MIMO-JP-1\0\0\0";

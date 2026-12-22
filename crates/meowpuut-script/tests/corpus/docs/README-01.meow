@@ -1,0 +1,19 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  y: num = 80
+  vy: num = 0
+}
+
+on press(p) { state.vy = -150 }
+
+on tick {
+  state.vy += 420 * time.dt
+  state.y = clamp(state.y + state.vy * time.dt, 10, 150)
+}
+
+view {
+  draw.clear(kit.deck)
+  draw.cat("mimimo", "glide", 84, state.y, 24)
+  a11y(L.tapToStart)
+}

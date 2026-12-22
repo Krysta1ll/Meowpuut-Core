@@ -1,0 +1,5 @@
+// 23-bad-height-in-for
+// expect: E-LAY-015
+layout {
+  for zhuyin { height: 110% }
+}

@@ -1,0 +1,5 @@
+// 34-bad-fn-units
+// expect: E-TYP-001
+layout keys(k) {
+  size: 1u + 2pt, 1row
+}

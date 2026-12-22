@@ -5,6 +5,9 @@
   "source_files": {
     "https://www.unicode.org/Public/emoji/15.0/emoji-test.txt": "8445f23ac8388e096be19d0262e14fceff856ff52093f2356dc89485f1a853db"
   },
+  "filtered_file": "emoji-test.txt",
+  "filtered_file_sha256": "4e5038ccc1a6580d141916924aa072e0ef3c0090aa5d151aa35a5c7bf1cd06ac",
+  "filter": "The stored emoji-test.txt is the source file without 262 entry lines of the group Flags: those of the subgroups country-flag (258) and subdivision-flag (3), and the one of U+1F38C crossed flags in the subgroup flag; every other line, the subgroup headers and the subtotal and status count comments included, is byte for byte the source. source_files keeps the SHA-256 of the unfiltered file. To check: download it, drop every line that is neither blank nor a comment between '# subgroup: country-flag' and '# Flags subtotal', and drop the line that starts with '1F38C '.",
   "license": "Unicode-3.0",
   "license_sha256": {
     "LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"

@@ -1,0 +1,13 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  y: num = 0
+}
+
+on tick {
+  loop { state.y += 1 }
+}
+
+view {
+  draw.clear(kit.deck)
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "bbox_pt": [
+      24.5,
+      45.22265625,
+      20.0,
+      23.5546875
+    ],
+    "bbox_px": [
+      69,
+      131,
+      69,
+      80
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "喵"
+  },
+  {
+    "bbox_pt": [
+      68.0,
+      45.22265625,
+      40.0,
+      23.5546875
+    ],
+    "bbox_px": [
+      200,
+      131,
+      128,
+      80
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "貓咪"
+  },
+  {
+    "bbox_pt": [
+      128.5,
+      45.22265625,
+      60.0,
+      23.5546875
+    ],
+    "bbox_px": [
+      381,
+      131,
+      189,
+      80
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "米米莫"
+  },
+  {
+    "bbox_pt": [
+      209.0,
+      45.22265625,
+      40.0,
+      23.5546875
+    ],
+    "bbox_px": [
+      623,
+      131,
+      128,
+      80
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "莫莫"
+  },
+  {
+    "bbox_pt": [
+      271.0,
+      45.22265625,
+      40.0,
+      23.5546875
+    ],
+    "bbox_px": [
+      809,
+      131,
+      128,
+      80
+    ],
+    "key_index": null,
+    "kind": "text",
+    "pixel_atlas": false,
+    "text": "你好"
+  }
+]

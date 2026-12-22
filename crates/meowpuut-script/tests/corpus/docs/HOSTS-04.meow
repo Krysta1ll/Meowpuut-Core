@@ -1,0 +1,51 @@
+@meow 8.0 for deco.widget
+
+cart {
+  needs: battery cats clock date draw kit
+  sizes: small medium
+  refresh: 30min
+}
+
+kit {
+  deck: #F6F1E7 / #1B1F24
+  ink: #2B2A28 / #ECE7DC
+  accent: #D98E5F / #F0A878
+  radius: 22pt
+}
+
+fn napping() -> bool {
+  return clock.hour >= 22 || clock.hour < 7
+}
+
+fn backdrop() {
+  draw.rrect(0, 0, box.w, box.h, kit.radius, napping() ? shade(kit.deck, -0.10) : kit.deck)
+}
+
+fn batteryDots(x0: num, y0: num) {
+  for i in 0..5 {
+    let lit = battery.level > i * 0.2 + 0.05
+    draw.circle(x0 + i * 11, y0, 3.5, lit ? kit.accent : alpha(kit.ink, 0.3))
+  }
+}
+
+view small {
+  backdrop()
+  draw.clock(14, 34, {size: 26, color: kit.ink, weight: "bold"})
+  draw.cat("mimimo", napping() ? "sleep" : "sit", box.w - 40, box.h - 38, 52)
+  batteryDots(18, box.h - 18)
+  a11y(L.battery, {value: round(battery.level * 100)})
+}
+
+view medium {
+  backdrop()
+  draw.clock(18, 40, {size: 32, color: kit.ink, weight: "bold"})
+  draw.clock(18, 62, {size: 13, color: kit.inkSoft, format: "weekday"})
+  for d in 0..7 {
+    let today = d == date.weekday - 1
+    draw.circle(24 + d * 16, box.h - 44, today ? 5 : 3, today ? kit.accent : alpha(kit.ink, 0.25))
+  }
+  batteryDots(22, box.h - 18)
+  draw.cat("mimimo", napping() ? "sleep" : "loaf", box.w - 64, box.h - 50, 76)
+  draw.cat("momo", napping() ? "sleep" : "peek", box.w - 128, box.h - 34, 44)
+  a11y(L.battery, {value: round(battery.level * 100)})
+}

@@ -1,16 +1,25 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/meowpuut-activity",
     "crates/meowpuut-core",
+    "crates/meowpuut-flags",
+    "crates/meowpuut-garment",
     "crates/meowpuut-nano-kernels",
     "crates/meowpuut-lexicon",
+    "crates/meowpuut-candidates",
     "crates/meowpuut-client",
     "crates/meowpuut-ffi",
     "crates/meowpuut-glyph",
-    "crates/meowpuut-pets",
+    "crates/meowpuut-ime-audit",
+    "crates/meowpuut-kdl",
+    "crates/meowpuut-script",
+    "crates/meowpuut-script-wasm",
+    "crates/meowpuut-studio-api",
+    "crates/mew-sitegen",
     "crates/meowpuut-skin",
     "crates/meowpuut-skin-abi",
+    "crates/meowpuut-theme-import",
+    "crates/meowpuut-zijing",
 ]
 
 [workspace.package]
@@ -23,6 +32,13 @@ unsafe_code = "forbid"
 
 [profile.test]
 opt-level = 2
+
+# The lexicon gate (scripts/ime-audit.py) builds the audit with this: release speed without fat LTO.
+[profile.audit]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = false
 
 [profile.release]
 debug = "line-tables-only"

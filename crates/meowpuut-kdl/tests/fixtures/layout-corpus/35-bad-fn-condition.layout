@@ -1,0 +1,5 @@
+// 35-bad-fn-condition
+// expect: E-TYP-003
+layout keys(k) {
+  if k.row { shape: pill }
+}

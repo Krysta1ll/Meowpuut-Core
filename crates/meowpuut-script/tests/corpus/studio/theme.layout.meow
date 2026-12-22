@@ -1,0 +1,7 @@
+@meow 8.0 for keyboard.theme
+
+layout {
+  metrics: height +0pt gap 5pt / 9pt margin 5pt bottom 4pt
+  row: symbols toggleLang comma space period return
+  marks: ， 。 ？ ！
+}

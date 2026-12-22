@@ -1,0 +1,7 @@
+// 02-good-pitch
+// expect: ok
+// warn: W-LAY-010
+layout {
+  pitch: gap 6
+  shape: rrect 9
+}

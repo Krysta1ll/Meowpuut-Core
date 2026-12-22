@@ -1,0 +1,6 @@
+// 04-good-shape-and-space
+// expect: ok
+layout {
+  shape: squircle 9
+  key class=space: shape pill
+}

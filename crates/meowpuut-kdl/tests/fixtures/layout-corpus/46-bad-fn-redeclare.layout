@@ -1,0 +1,7 @@
+// 46-bad-fn-redeclare
+// expect: E-NAM-003
+layout keys(k) {
+  let x = 1u
+  let x = 2u
+  size: x, 1row
+}

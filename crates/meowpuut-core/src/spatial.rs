@@ -66,7 +66,12 @@ pub fn qwerty_dist_sq(a: u8, b: u8) -> f64 {
 /// Negative favors tight horizontal thumb slips (`e↔r`, `i↔o`, `n↔m`); positive penalizes farther keys.
 #[inline]
 pub fn key_sub_adjustment(typed: u8, intended: u8) -> f64 {
-    let d2 = qwerty_dist_sq(typed, intended);
+    sub_adjustment_for(qwerty_dist_sq(typed, intended))
+}
+
+/// [`key_sub_adjustment`] for a squared key distance `d2` (key pitches) on any plane.
+#[inline]
+pub fn sub_adjustment_for(d2: f64) -> f64 {
     if d2 <= 1.01 {
         -0.30
     } else if d2 <= 1.50 {
@@ -114,7 +119,7 @@ pub fn is_targeted_pinyin_insert(letters: &[u8], pos: usize, ch: u8) -> bool {
 
 /// Staggered QWERTY physical neighbours for fast covered-typo search.
 #[inline]
-fn tight_neighbors(ch: u8) -> &'static [u8] {
+pub(crate) fn tight_neighbors(ch: u8) -> &'static [u8] {
     match ch {
         b'q' => b"wa", b'w' => b"qeas", b'e' => b"wrsd", b'r' => b"etdf", b't' => b"ryfg",
         b'y' => b"tugh", b'u' => b"yihj", b'i' => b"uojk", b'o' => b"ipkl", b'p' => b"ol",
@@ -434,11 +439,11 @@ pub(crate) fn covered_typo_corrections_into(
     }
     // 3) Tight QWERTY neighbor substitutions.
     for i in 0..n {
-        for &near in tight_neighbors(letters[i]) {
+        for &near in scratch.plane.tight_neighbors(letters[i]) {
             buf[..n].copy_from_slice(letters);
             buf[i] = near;
             let cov = tables.single_point_cover(lexicon, &buf[..n], i, 0);
-            consider(n, &buf[..n], cov, (0.80 + key_sub_adjustment(letters[i], near)).max(0.25));
+            consider(n, &buf[..n], cov, (0.80 + scratch.plane.sub_adjustment(letters[i], near)).max(0.25));
         }
     }
 

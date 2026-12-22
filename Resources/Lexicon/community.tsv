@@ -243,7 +243,7 @@
 買家|买家|mai3 jia1|5200
 下架|下架|xia4 jia4|5000
 上架|上架|shang4 jia4|5000
-印表機|打印机|yin4 biao3 ji1|5000
+印表機|印表机|yin4 biao3 ji1|5000
 列印|列印|lie4 yin4|5400
 沒電|没电|mei2 dian4|6200
 待機|待机|dai4 ji1|5000
@@ -265,7 +265,9 @@
 死機|死机|si3 ji1|4800
 卡頓|卡顿|ka3 dun4|5400
 斷線|断线|duan4 xian4|5000
-無線網路|无线网络|wu2 xian4 wang3 luo4|5200
+無線網路|无线网路|wu2 xian4 wang3 lu4|5200
+胜肽|胜肽|sheng4 tai4|3200
+無線網絡|无线网络|wu2 xian4 wang3 luo4|5200
 網紅|网红|wang3 hong2|6400
 爆紅|爆红|bao4 hong2|5600
 爆款|爆款|bao4 kuan3|5000
@@ -274,3 +276,110 @@
 連載|连载|lian2 zai3|5400
 完結|完结|wan2 jie2|5600
 更新了|更新了|geng1 xin1 le5|5000
+# Everyday mainland apps, daily life, input/phone, gaming, and chat words.
+抖音|抖音|dou3 yin1|7400
+#outranks-ok
+小紅書|小红书|xiao3 hong2 shu1|7400
+美團|美团|mei3 tuan2|7200
+#outranks-ok
+拼多多|拼多多|pin1 duo1 duo1|7200
+支付寶|支付宝|zhi1 fu4 bao3|7400
+高德|高德|gao1 de2|6400
+#outranks-ok
+高德地圖|高德地图|gao1 de2 di4 tu2|6600
+餓了麼|饿了么|e4 le5 me5|6800
+閒魚|闲鱼|xian2 yu2|4900
+得物|得物|de2 wu4|6000
+網易雲|网易云|wang3 yi4 yun2|6800
+網易雲音樂|网易云音乐|wang3 yi4 yun2 yin1 yue4|6400
+百度網盤|百度网盘|bai3 du4 wang3 pan2|6600
+嗶哩嗶哩|哔哩哔哩|bi4 li1 bi4 li1|7000
+去哪兒|去哪儿|qu4 na3 er5|6400
+瑞幸|瑞幸|rui4 xing4|6600
+霸王茶姬|霸王茶姬|ba4 wang2 cha2 ji1|6400
+喜茶|喜茶|xi3 cha2|6400
+奈雪|奈雪|nai4 xue3|6000
+海底撈|海底捞|hai3 di3 lao1|6800
+滴滴打車|滴滴打车|di1 di1 da3 che1|6800
+順風車|顺风车|shun4 feng1 che1|6400
+菜鳥驛站|菜鸟驿站|cai4 niao3 yi4 zhan4|6800
+豐巢|丰巢|feng1 chao2|6200
+順豐|顺丰|shun4 feng1|7000
+#outranks-ok
+中通|中通|zhong1 tong1|6200
+韻達|韵达|yun4 da2|6200
+申通|申通|shen1 tong1|6200
+極兔|极兔|ji2 tu4|6000
+天貓|天猫|tian1 mao1|6600
+唯品會|唯品会|wei2 pin3 hui4|6200
+盒馬|盒马|he2 ma3|6400
+胖東來|胖东来|pang4 dong1 lai2|6200
+叮咚買菜|叮咚买菜|ding1 dong1 mai3 cai4|6000
+美團外賣|美团外卖|mei3 tuan2 wai4 mai4|6800
+微信支付|微信支付|wei1 xin4 zhi1 fu4|7000
+微信群|微信群|wei1 xin4 qun2|7000
+公眾號|公众号|gong1 zhong4 hao4|6800
+小程序|小程序|xiao3 cheng2 xu4|7000
+視頻號|视频号|shi4 pin2 hao4|6400
+企業微信|企业微信|qi3 ye4 wei1 xin4|6600
+釘釘|钉钉|ding1 ding1|6800
+騰訊會議|腾讯会议|teng2 xun4 hui4 yi4|6800
+金山文檔|金山文档|jin1 shan1 wen2 dang4|6200
+騰訊文檔|腾讯文档|teng2 xun4 wen2 dang4|6400
+知乎|知乎|zhi1 hu1|6800
+貼吧|贴吧|tie1 ba1|6400
+微博|微博|wei1 bo2|7200
+#outranks-ok
+剪貼板|剪贴板|jian3 tie1 ban3|7200
+常用語|常用语|chang2 yong4 yu3|6800
+#outranks-ok
+全鍵盤|全键盘|quan2 jian4 pan2|6400
+鎖屏|锁屏|suo3 ping2|6600
+截屏|截屏|jie2 ping2|6800
+錄屏|录屏|lu4 ping2|6600
+投屏|投屏|tou2 ping2|6400
+無線充|无线充|wu2 xian4 chong1|6000
+回收站|回收站|hui2 shou1 zhan4|6400
+安裝包|安装包|an1 zhuang1 bao1|6600
+付款碼|付款码|fu4 kuan3 ma3|6600
+發定位|发定位|fa1 ding4 wei4|6400
+轉微信|转微信|zhuan3 wei1 xin4|6200
+拉群|拉群|la1 qun2|6400
+退群|退群|tui4 qun2|6400
+拍一拍|拍一拍|pai1 yi1 pai1|6200
+打遊戲|打游戏|da3 you2 xi4|7400
+萌新|萌新|meng2 xin1|6400
+吃雞|吃鸡|chi1 ji1|6600
+王者榮耀|王者荣耀|wang2 zhe3 rong2 yao4|7200
+和平精英|和平精英|he2 ping2 jing1 ying1|6800
+金鏟鏟|金铲铲|jin1 chan3 chan3|6400
+蛋仔派對|蛋仔派对|dan4 zai3 pai4 dui4|6400
+崩鐵|崩铁|beng1 tie3|6400
+黑神話|黑神话|hei1 shen2 hua4|6600
+戀與深空|恋与深空|lian4 yu3 shen1 kong1|6400
+光遇|光遇|guang1 yu4|6400
+明日方舟|明日方舟|ming2 ri4 fang1 zhou1|6800
+原神|原神|yuan2 shen2|7000
+逆水寒|逆水寒|ni4 shui3 han2|6400
+奶茶店|奶茶店|nai3 cha2 dian4|6800
+燒烤攤|烧烤摊|shao1 kao3 tan1|6400
+麵包店|面包店|mian4 bao1 dian4|6400
+棒棒糖|棒棒糖|bang4 bang4 tang2|6600
+掃地機|扫地机|sao3 di4 ji1|6200
+暖手寶|暖手宝|nuan3 shou3 bao3|6200
+雙十一|双十一|shuang1 shi2 yi1|7000
+六一八|六一八|liu4 yi1 ba1|6400
+催發貨|催发货|cui1 fa1 huo4|6200
+打工魂|打工魂|da3 gong1 hun2|6000
+卷王|卷王|juan3 wang2|6400
+繃不住|绷不住|beng1 bu4 zhu4|7000
+摸摸頭|摸摸头|mo1 mo1 tou2|6800
+晚安安|晚安安|wan3 an1 an1|6200
+早安安|早安安|zao3 an1 an1|6000
+辛苦啦|辛苦啦|xin1 ku3 la5|4800
+拜託啦|拜托啦|bai4 tuo1 la5|4800
+謝謝啦|谢谢啦|xie4 xie5 la5|4800
+沒事啦|没事啦|mei2 shi4 la5|4800
+沖沖沖|冲冲冲|chong1 chong1 chong1|6400
+有億點|有亿点|you3 yi4 dian3|4800
+聽勸|听劝|ting1 quan4|6200

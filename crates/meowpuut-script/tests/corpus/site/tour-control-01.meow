@@ -1,0 +1,12 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  x: num = 160
+}
+
+view {
+  draw.clear(kit.deck)
+  if 0 < state.x < 320 {
+    draw.circle(state.x, 80, 6, kit.accent)
+  }
+}

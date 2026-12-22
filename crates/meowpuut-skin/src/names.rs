@@ -3,11 +3,12 @@
 //! * Skin IDs, kids and image/sound stems: lower case `[a-z0-9_-]{1,64}`,
 //!   never a Windows device name (`con`, `prn`, `aux`, `nul`, `com1`–`com9`,
 //!   `lpt1`–`lpt9`), so one name is one folder on every file system.
-//! * Archive file names: `<stem>.(json|png|wav)`; no slash, dot or capital.
+//! * Archive file names: `<stem>.(json|png|wav|meow|webp)`; no slash, dot or capital.
 //! * `"<id>@<rev>"` references: the ID rule plus a decimal u32 without a
 //!   leading zero, re-parsed on every load instead of being joined into a path.
 //! * Display names: 1–24 user-perceived characters, no control, format
-//!   (bidi, zero-width), separator, private-use or noncharacter code points.
+//!   (bidi, zero-width), separator, private-use or noncharacter code points,
+//!   and no flag ([`meowpuut_flags`]).
 //!
 //! # Examples
 //!
@@ -56,6 +57,10 @@ pub enum FileKind {
     Png,
     /// A sound.
     Wav,
+    /// A keyboard theme's Mew source.
+    Mew,
+    /// A picture of a Mew theme.
+    Webp,
     /// A local custom TrueType / OpenType font (UGC local-only).
     Font,
     /// A local animated background GIF / WebP (UGC local-only).
@@ -69,6 +74,8 @@ pub fn file_name(name: &str) -> Option<(&str, FileKind)> {
         "json" => FileKind::Json,
         "png" => FileKind::Png,
         "wav" => FileKind::Wav,
+        "meow" => FileKind::Mew,
+        "webp" => FileKind::Webp,
         _ => return None,
     };
     is_name(stem).then_some((stem, kind))
@@ -193,13 +200,15 @@ pub fn display_len(text: &str) -> usize {
 }
 
 /// A display name: 1–24 user-perceived characters, no forbidden code point,
-/// no leading or trailing white space, not starting with a combining mark.
+/// no leading or trailing white space, not starting with a combining mark,
+/// no flag.
 pub fn is_display_name(text: &str) -> bool {
     let n = display_len(text);
     (1..=DISPLAY_MAX).contains(&n)
         && text.trim() == text
         && !text.chars().next().is_some_and(extends)
         && !text.chars().any(is_forbidden_char)
+        && !meowpuut_flags::contains_flag(text)
 }
 
 #[cfg(test)]
@@ -258,6 +267,8 @@ mod tests {
             "a\u{E000}".into(),
             "a\u{FFFF}".into(),
             "a\u{E0041}".into(),
+            "a\u{1F1E6}\u{1F1E6}".into(),
+            "\u{1F38C}".into(),
         ] {
             assert!(!is_display_name(&bad), "{bad:?}");
         }

@@ -1,0 +1,29 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  material: enamel 90%
+  glass: capsule balanced
+  deckCorner: rounded
+  deckRadius: 27pt
+  cats: perched centenary
+}
+
+palette light {
+  deck: #E2E3E8 -> #EDE8E2 8.9% -> #EEE8DE 10.0% -> #EEE8DD 28.1% -> #EFE7D9 28.9% -> #F1E8DA 31.4% -> #EAE0CC 83.2% @ 180deg
+  bar: #FDF8EC ink #302A22 / #6D5D48
+  pill: #805E30 -> #684920 text #FFFFFF rim #F4DBAD
+  keys: #FFFDFA -> #F4EAD7 util #EDE0C8 -> #E3D3B6 text #302A22 border #A67C3D5C accent #836132 -> #66471E pressed #EFE2CC
+}
+
+palette dark {
+  deck: #363737 -> #2A2F37 8.1% -> #222A34 10.0% -> #212934 28.1% -> #1C2532 28.9% -> #1B2431 32.5% -> #161D28 83.2% @ 180deg
+  bar: #1A2535 ink #F8EFDC / #D4BE96
+  pill: #805E30 -> #684920 text #FFFFFF rim #F4DBAD
+  keys: #37465B -> #2A3648 util #243142 -> #1C2736 text #F8EFDC border #DFBD7A6B accent #836132 -> #66471E pressed #455770
+}
+
+keycap {
+  style: shape squircle rim hairline profile enamel r 8.5pt opacity 100% shadow 16% blur 0.67pt border 1pt press tint
+  sculpt: depth 0pt bevel #FFFFFFCC / #E6C6843D
+  hallmark: "100" foil #A67C3D / #DFBD7A
+}

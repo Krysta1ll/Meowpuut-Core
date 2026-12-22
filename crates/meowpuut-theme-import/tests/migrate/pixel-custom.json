@@ -1,0 +1,27 @@
+{
+  "meta": {"schema": 2, "id": "pixel_custom", "name": "像素", "base": "pixel"},
+  "surface": {"material": "pixel", "glassShape": "capsule", "glassStrength": "vivid"},
+  "palette": {
+    "light": {
+      "deck": ["#202030", "#303050"], "barBg": "#101018", "ink": "#F0F0F0", "inkSecondary": "#A0A0A0",
+      "pill": ["#FF4080"], "pillText": "#FFFFFF", "accent": "#FF4080", "keyChar": "#404060", "keyUtility": "#303048",
+      "keyText": "#F0F0F0", "keyBorder": "#000000"
+    },
+    "dark": {
+      "deck": ["#202030", "#303050"], "barBg": "#101018", "ink": "#F0F0F0", "inkSecondary": "#A0A0A0",
+      "pill": ["#FF4080"], "pillText": "#FFFFFF", "accent": "#FF4080", "keyChar": "#404060", "keyUtility": "#303048",
+      "keyText": "#F0F0F0", "keyBorder": "#000000"
+    }
+  },
+  "keycap": {"cornerRadius": 2.0, "opacity": 1.0, "shadow": 0.0, "borderWidth": 1.0, "pressStyle": "stepped", "shape": "rounded",
+    "sculpt": {"darkSkirtColor": "#000000"}},
+  "layout": {"keyHeightDelta": -2, "keyGap": 4.0, "rowGap": 8.0, "sideMargin": 3.0, "bottomOffset": 0.0,
+    "bottomRow": ["symbols", "toggleLang", "space", "return"], "quickMarks": []},
+  "typography": {"fontFamily": "pixel", "fontWeight": "regular", "caseDisplay": "auto", "keyScale": 1.0, "utilityScale": 1.0, "candidateScale": 1.0},
+  "effects": {"keyPopups": true, "particles": {"kind": "star", "light": ["#FFFF00"], "dark": ["#FFFF00"], "density": 1.0},
+    "pressEffect": {"kind": "neonBurst", "color": "#FF4080"}},
+  "assets": {
+    "cats": {"seating": "perched", "style": "sakura"},
+    "customShader": {"opacity": 0.8, "code": "float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5); }\nfloat4 meowShader(float2 q, float t, float2 h, float a, float w, float c, float n, float3 col) {\n  float2 cell = floor(q * 24.0);\n  float noise = hash(cell + floor(t * 4.0));\n  if (noise > 0.92) { return float4(col, 0.6); } else { return float4(col * 0.2, 0.1); }\n}"}
+  }
+}

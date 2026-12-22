@@ -8,6 +8,9 @@
 use super::tables::NanoTables;
 use crate::reading::TONES;
 
+/// Letters of the longest Pinyin syllable (`zhuang`).
+pub(super) const MAX_SYLLABLE_LETTERS: usize = 6;
+
 /// One parsed unit in a segmented input sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SegUnit {
@@ -20,8 +23,42 @@ pub struct SegUnit {
     pub byte_end: usize,
     /// Whether this unit is a bare initial / incomplete prefix (not a full Pinyin syllable).
     pub is_initial: bool,
+    /// The Zhuyin key of a bare first symbol, 0 for anything else. It says more than its Pinyin `token`: ㄗ is not
+    /// ㄓ though both start with `z`, and ㄢ is a first symbol of 安 though `an` is a whole syllable.
+    pub symbol: u8,
     /// Penalty applied when generated via typo or fuzzy-pinyin recovery (0.0 for exact).
     pub typo_cost_x10: i16,
+}
+
+impl SegUnit {
+    /// Whether this bare initial or first symbol begins `syllable`.
+    #[inline]
+    pub fn begins(&self, tables: &NanoTables, syllable: &str) -> bool {
+        if self.symbol != 0 {
+            tables.zhuyin.first_key(syllable) == Some(self.symbol)
+        } else {
+            syllable.starts_with(self.token.as_str())
+        }
+    }
+}
+
+/// `raw` read as nothing but first symbols (ㄗㄕ as 早上), or `None` when it has a tone: then it spells syllables.
+pub fn segment_zhuyin_first_symbols(tables: &NanoTables, raw: &str) -> Option<Vec<SegUnit>> {
+    raw.bytes()
+        .enumerate()
+        .filter(|(_, key)| *key != b'\'')
+        .map(|(at, key)| {
+            Some(SegUnit {
+                token: tables.zhuyin.init_to_pinyin(key)?.to_owned(),
+                tone: 0,
+                byte_start: at,
+                byte_end: at + 1,
+                is_initial: true,
+                symbol: key,
+                typo_cost_x10: 0,
+            })
+        })
+        .collect()
 }
 
 /// Top-K full-coverage syllable segmentations of continuous unsegmented Pinyin (handles `'` & tones `1..5`).
@@ -30,6 +67,7 @@ pub fn segment_pinyin_paths(
     tables: &NanoTables,
     raw: &str,
     max_paths: usize,
+    allow_latin: bool,
     allow_ja: bool,
 ) -> Vec<Vec<SegUnit>> {
     let bytes = raw.as_bytes();
@@ -87,6 +125,7 @@ pub fn segment_pinyin_paths(
                         byte_start: pos,
                         byte_end: end,
                         is_initial: false,
+                        symbol: 0,
                         typo_cost_x10: 0,
                     });
                     push_top_k(&mut dp[end], c + step_cost, next, max_paths);
@@ -96,7 +135,7 @@ pub fn segment_pinyin_paths(
 
         // 2) Try embedded spaceless English or Japanese token (len 2..=14) when at word boundary
         //    (e.g. `zhegebug`, `qushibuya`, `chiraamen`, `reviewzhefendoc`)
-        let max_en = 14.min(n - pos);
+        let max_en = if allow_latin { 14.min(n - pos) } else { 0 };
         for len in (2..=max_en).rev() {
             let slice = &bytes[pos..pos + len];
             if !slice.iter().all(|b| b.is_ascii_alphabetic()) {
@@ -140,7 +179,7 @@ pub fn segment_pinyin_paths(
                 if !is_latin && len <= 2 {
                     continue;
                 }
-                if !at_end && len <= 2 {
+                if !at_end && len <= 2 && pos > 0 {
                     continue;
                 }
                 let step_cost = if len <= 2 && pos > 0 && n > 8 {
@@ -160,6 +199,7 @@ pub fn segment_pinyin_paths(
                         byte_start: pos,
                         byte_end: pos + len,
                         is_initial: false,
+                        symbol: 0,
                         typo_cost_x10: 0,
                     });
                     push_top_k(&mut dp[pos + len], c + step_cost, next, max_paths);
@@ -186,6 +226,7 @@ pub fn segment_pinyin_paths(
                             byte_start: pos,
                             byte_end: end,
                             is_initial: true,
+                            symbol: 0,
                             typo_cost_x10: 0,
                         });
                         push_top_k(&mut dp[end], c + cost, next, max_paths);
@@ -208,6 +249,7 @@ pub fn segment_pinyin_paths(
         pos += 1;
     }
 
+    dp[n].retain(|(_, p)| !p.is_empty());
     dp[n].sort_by_key(|(c, _)| *c);
     let best_c = dp[n].first().map(|(c, _)| *c).unwrap_or(0);
     // Drop drastically worse paths (e.g. `man+g+m` cost 67 vs clean `mang+m` cost 36).
@@ -259,6 +301,7 @@ pub fn segment_pinyin_strict(tables: &NanoTables, raw: &str, max_paths: usize) -
                         byte_start: pos,
                         byte_end: end,
                         is_initial: false,
+                        symbol: 0,
                         typo_cost_x10: 0,
                     });
                     push_top_k(&mut dp[end], c + step_cost, next, max_paths);
@@ -266,6 +309,7 @@ pub fn segment_pinyin_strict(tables: &NanoTables, raw: &str, max_paths: usize) -
             }
         }
     }
+    dp[n].retain(|(_, p)| !p.is_empty());
     dp[n].sort_by_key(|(c, _)| *c);
     std::mem::take(&mut dp[n]).into_iter().map(|(_, p)| p).collect()
 }
@@ -319,6 +363,7 @@ pub fn segment_zhuyin_paths(tables: &NanoTables, raw: &str, max_paths: usize) ->
                         byte_start: pos,
                         byte_end: end,
                         is_initial: false,
+                        symbol: 0,
                         typo_cost_x10: 0,
                     });
                     push_top_k(&mut dp[end], c + step_cost, next, max_paths);
@@ -345,6 +390,7 @@ pub fn segment_zhuyin_paths(tables: &NanoTables, raw: &str, max_paths: usize) ->
                         byte_start: pos,
                         byte_end: end,
                         is_initial: true,
+                        symbol: bytes[pos],
                         typo_cost_x10: 0,
                     });
                     push_top_k(&mut dp[end], c + 28, next, max_paths);
@@ -352,6 +398,7 @@ pub fn segment_zhuyin_paths(tables: &NanoTables, raw: &str, max_paths: usize) ->
             }
         }
     }
+    dp[n].retain(|(_, p)| !p.is_empty());
     dp[n].sort_by_key(|(c, _)| *c);
     std::mem::take(&mut dp[n]).into_iter().map(|(_, p)| p).collect()
 }
@@ -440,6 +487,15 @@ pub fn generate_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: usize) -> V
     out
 }
 
+/// What a correction makes of the input, the best first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fix {
+    /// Of three syllables or more: a word of two is one key away from most input.
+    WholeWord,
+    HasWord,
+    NoWord,
+}
+
 /// Generates 1-edit typo valid strict syllable segmentations (`double`, `swap`, `neighbor`, `extra`, `omit`)
 /// with a dedicated per-class budget AND PREJT real-word prioritization so no class starves another!
 pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: usize) -> Vec<(i16, Vec<SegUnit>)> {
@@ -456,9 +512,18 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     // Long inputs: edit only from the last syllable of the longest prefix that still parses. A typo sits at or
     // after that point (`xiexienidebang|zhy`, `womenyiqiquchi|fnaba`), and per-class budgets would otherwise be
     // spent on edits at the front. Inputs up to 16 letters keep editing everywhere.
-    let edit_from = if n > 16 { last_parsed_syllable_start(tables, b) } else { 0 };
+    let starts = parsed_prefix_starts(tables, b);
+    let edit_from = if n > 16 { last_parsed_syllable_start(&starts) } else { 0 };
+    // Only an edit that can join a prefix and a rest that both split into syllables gives a candidate: the syllables
+    // around `b[i..end]`, the letters an edit replaces, start and end within a syllable's length of it. Elsewhere
+    // the edited text is not tried, so input that never parses costs no more as it grows.
+    let rest = parsed_suffixes(tables, b);
+    let may_parse = |i: usize, end: usize| {
+        (i.saturating_sub(MAX_SYLLABLE_LETTERS)..=i).any(|j| starts[j] != usize::MAX)
+            && (end..=(end + MAX_SYLLABLE_LETTERS).min(n)).any(|j| rest[j])
+    };
 
-    let mut raw_cands: Vec<(i16, bool, Vec<SegUnit>)> = Vec::new();
+    let mut raw_cands: Vec<(i16, Fix, Vec<SegUnit>)> = Vec::new();
     let mut seen: Vec<String> = vec![low.clone()];
     let mut prejt_tmp = Vec::new();
 
@@ -470,7 +535,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
         let paths = segment_pinyin_strict(tables, &cand, 1);
         for mut p in paths {
             // Check if the full sequence OR any 2-to-4 syllable span is a real PREJT word (e.g. `shi jian` in `shijianbugou`!)
-            let mut is_real_word = false;
+            let mut fix = Fix::NoWord;
             let pl = p.len();
             let mut key_buf = String::with_capacity(32);
             'span_chk: for s in 0..pl {
@@ -482,7 +547,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
                     }
                     tables.prejt.lookup(false, &key_buf, &mut prejt_tmp);
                     if !prejt_tmp.is_empty() {
-                        is_real_word = true;
+                        fix = if l == pl && l >= 3 { Fix::WholeWord } else { Fix::HasWord };
                         break 'span_chk;
                     }
                 }
@@ -492,7 +557,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
                 last.byte_end = raw.len();
                 last.typo_cost_x10 = cost;
             }
-            raw_cands.push((cost, is_real_word, p));
+            raw_cands.push((cost, fix, p));
             *bucket_added += 1;
         }
     };
@@ -500,7 +565,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     // 1) Deduplicate accidental doubled letter (`niihao -> nihao`)
     let mut cnt = 0;
     for i in edit_from..n.saturating_sub(1) {
-        if b[i] == b[i + 1] {
+        if b[i] == b[i + 1] && may_parse(i, i + 1) {
             let mut s = String::with_capacity(n - 1);
             s.push_str(&low[..i]);
             s.push_str(&low[i + 1..]);
@@ -511,7 +576,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     // 2) Adjacent transposition swap (`nhiao -> nihao`)
     cnt = 0;
     for i in edit_from..n.saturating_sub(1) {
-        if b[i] != b[i + 1] {
+        if b[i] != b[i + 1] && may_parse(i, i + 2) {
             let mut v = b.to_vec();
             v.swap(i, i + 1);
             if let Ok(s) = String::from_utf8(v) {
@@ -522,7 +587,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 3) QWERTY neighbor substitution (`nangul -> nanguo`, `texiap -> texiao`)
     cnt = 0;
-    for i in edit_from..n {
+    for i in (edit_from..n).filter(|&i| may_parse(i, i + 1)) {
         for &nb in qwerty_neighbors(b[i]) {
             let mut v = b.to_vec();
             v[i] = nb;
@@ -534,7 +599,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
 
     // 4) Extra stray key deletion (`nihaox -> nihao`)
     cnt = 0;
-    for i in edit_from..n {
+    for i in (edit_from..n).filter(|&i| may_parse(i, i + 1)) {
         let mut s = String::with_capacity(n - 1);
         s.push_str(&low[..i]);
         s.push_str(&low[i + 1..]);
@@ -545,7 +610,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     const OMIT_PRIORITY: &[u8] = b"ngiaoeu";
     cnt = 0;
     for &ins in OMIT_PRIORITY {
-        for i in edit_from.max(1)..=n {
+        for i in (edit_from.max(1)..=n).filter(|&i| may_parse(i, i)) {
             let mut s = String::with_capacity(n + 1);
             s.push_str(&low[..i]);
             s.push(ins as char);
@@ -555,7 +620,7 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     }
     const OMIT_REST: &[u8] = b"hrszcdlbtmpfjkqwxvy";
     let mut cnt_rest = 0;
-    for i in edit_from.max(1)..=n {
+    for i in (edit_from.max(1)..=n).filter(|&i| may_parse(i, i)) {
         for &ins in OMIT_REST {
             let mut s = String::with_capacity(n + 1);
             s.push_str(&low[..i]);
@@ -565,12 +630,12 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
         }
     }
 
-    // Prioritize real PREJT word matches, keeping at least 2 omit candidates in the final top `max_out`!
-    raw_cands.sort_by_key(|(cost, is_real, p)| (if *is_real { 0u8 } else { 1u8 }, *cost, p.len()));
+    // Corrections that make the whole input one word first, then those with a word in them, keeping at least 2 omit candidates in the final top `max_out`!
+    raw_cands.sort_by_key(|(cost, fix, p)| (*fix, *cost, p.len()));
     let mut picked: Vec<(i16, Vec<SegUnit>)> = Vec::with_capacity(max_out);
     let mut omit_picked = 0usize;
-    for (cost, is_real, p) in &raw_cands {
-        if *cost >= 11 && *is_real && omit_picked < 2 && picked.len() < max_out {
+    for (cost, fix, p) in &raw_cands {
+        if *cost >= 11 && *fix != Fix::NoWord && omit_picked < 2 && picked.len() < max_out {
             picked.push((*cost, p.clone()));
             omit_picked += 1;
         }
@@ -586,26 +651,48 @@ pub fn generate_typo_and_fuzzy_paths(tables: &NanoTables, raw: &str, max_out: us
     picked
 }
 
-/// Start of the last syllable of the longest prefix of `b` that splits into valid Pinyin syllables (0 if none does).
-fn last_parsed_syllable_start(tables: &NanoTables, b: &[u8]) -> usize {
+/// For each `j`, the smallest start of a final syllable of some full parse of `b[..j]` (`usize::MAX`: no parse).
+fn parsed_prefix_starts(tables: &NanoTables, b: &[u8]) -> Vec<usize> {
     let n = b.len();
-    // reach[j]: the smallest start of a final syllable of some full parse of `b[..j]` (`usize::MAX`: no parse).
-    let mut reach = vec![usize::MAX; n + 1];
-    reach[0] = 0;
-    let mut syl = String::with_capacity(6);
+    let mut starts = vec![usize::MAX; n + 1];
+    starts[0] = 0;
+    let mut syl = String::with_capacity(MAX_SYLLABLE_LETTERS);
     for i in 0..n {
-        if reach[i] == usize::MAX {
+        if starts[i] == usize::MAX {
             continue;
         }
-        for len in 1..=6.min(n - i) {
+        for len in 1..=MAX_SYLLABLE_LETTERS.min(n - i) {
             syl.clear();
             syl.extend(b[i..i + len].iter().map(|&c| c as char));
             if tables.is_valid_syl(&syl) {
-                reach[i + len] = reach[i + len].min(i);
+                starts[i + len] = starts[i + len].min(i);
             }
         }
     }
-    (1..=n).rev().find(|&j| reach[j] != usize::MAX).map_or(0, |j| reach[j])
+    starts
+}
+
+/// Whether `b[i..]` splits into valid Pinyin syllables, for each `i`.
+fn parsed_suffixes(tables: &NanoTables, b: &[u8]) -> Vec<bool> {
+    let n = b.len();
+    let mut rest = vec![false; n + 1];
+    rest[n] = true;
+    let mut syl = String::with_capacity(MAX_SYLLABLE_LETTERS);
+    for i in (0..n).rev() {
+        rest[i] = (1..=MAX_SYLLABLE_LETTERS.min(n - i)).any(|len| {
+            rest[i + len] && {
+                syl.clear();
+                syl.extend(b[i..i + len].iter().map(|&c| c as char));
+                tables.is_valid_syl(&syl)
+            }
+        });
+    }
+    rest
+}
+
+/// Start of the last syllable of the longest parsed prefix (0 if none is).
+fn last_parsed_syllable_start(starts: &[usize]) -> usize {
+    (1..starts.len()).rev().find(|&j| starts[j] != usize::MAX).map_or(0, |j| starts[j])
 }
 
 /// Whether more letters could still make `raw` plain Pinyin: whole syllables, then at most the start of one

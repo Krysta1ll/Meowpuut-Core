@@ -1,0 +1,9 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  pads: three
+}
+
+view {
+  draw.clear(kit.deck)
+}

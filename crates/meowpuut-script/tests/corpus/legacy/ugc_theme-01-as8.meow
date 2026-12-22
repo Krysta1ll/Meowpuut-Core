@@ -1,0 +1,38 @@
+@meow 8.0
+// AI generated retro studio theme
+surface {
+  material: brushedMetal 180%
+  glass: pill strong
+  barStyle: island
+  shader: glass 2.2x speed 0.8 scale 3.5 #FFF / #8899AAFF
+}
+palette {
+  deck: #1E2 -> #111 @ 180deg
+  bar: #1A1B1E ink #202124
+  pill: #C4512D
+  keys: #242529 util #1D1E22 text #28292D border #555 accent #C4512D
+}
+keycap {
+  style: shape superellipse rim gold profile dished r 24px opacity 120% shadow 90% border 4pt press bounce
+  sculpt: depth 14pt skirt #111 light 315 legend engraved ornament rivets subsurface 130%
+}
+layers {
+  glow at 50% 30% r 80% #FFF @ 92% anim breath
+}
+rigs {
+  gauge bind speed at 25% 40% scale 3.0x gain 5.0x #C9A96E @ 95%
+}
+effects {
+  popups: true
+  press: halo 0.3s 1.8x #F80
+  particles: none
+  sound: clicky pitch 1.9x vol 120% bell ring
+  cats: corners
+}
+layout {
+  metrics: height +18px gap 1pt / 20pt margin 24pt bottom 50pt
+  row: 123 space enter
+}
+type {
+  font: sans regular autoCap scale 96% / 72% / 140%
+}

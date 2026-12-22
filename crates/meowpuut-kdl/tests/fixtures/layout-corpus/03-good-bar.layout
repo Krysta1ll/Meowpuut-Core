@@ -1,0 +1,6 @@
+// 03-good-bar
+// expect: ok
+layout {
+  bar: line 52
+  chevron: end
+}

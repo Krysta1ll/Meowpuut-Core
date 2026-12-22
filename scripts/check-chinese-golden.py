@@ -146,14 +146,17 @@ def read_inputs(path):
     return rows
 
 
+def build_library():
+    """The release library of this checkout."""
+    env = {**os.environ, "PATH": f"{Path.home() / '.cargo/bin'}:{os.environ.get('PATH', '')}"}
+    subprocess.run(["cargo", "rustc", "--release", "-p", "meowpuut-ffi", "--crate-type", "cdylib"], cwd=ROOT, env=env, check=True)
+    ext = "dylib" if sys.platform == "darwin" else ("dll" if sys.platform == "win32" else "so")
+    prefix = "" if sys.platform == "win32" else "lib"
+    return ROOT / "target/release" / f"{prefix}meowpuut_ffi.{ext}"
+
+
 def load_core(lib):
-    if lib is None:
-        env = {**os.environ, "PATH": f"{Path.home() / '.cargo/bin'}:{os.environ.get('PATH', '')}"}
-        subprocess.run(["cargo", "build", "--release", "-p", "meowpuut-ffi"], cwd=ROOT, env=env, check=True)
-        ext = "dylib" if sys.platform == "darwin" else ("dll" if sys.platform == "win32" else "so")
-        prefix = "" if sys.platform == "win32" else "lib"
-        lib = ROOT / "target/release" / f"{prefix}meowpuut_ffi.{ext}"
-    core = ctypes.CDLL(str(lib))
+    core = ctypes.CDLL(str(lib or build_library()))
     ptr, text, number, size = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_size_t
     for name, result, arguments in (
             ("mpn_lexicon_create_from_base", ptr, (text, size, number)),

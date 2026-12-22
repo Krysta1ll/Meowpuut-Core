@@ -1,0 +1,3 @@
+source: docs/mew/CANVAS.md:831
+kind: fragment
+note: C§10 a bare `save { }` block, no header

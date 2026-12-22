@@ -1,0 +1,19 @@
+[package]
+name = "mew-sitegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Build-time generator for meowpuut.com /docs/ and /play/ data: Markdown to HTML with checked Mew examples, reference tables, prompts.json, reference.json, search.json"
+
+# pulldown-cmark is a dependency of this binary only (site DESIGN.md §2): it
+# must not reach meowpuut-script or any server binary.
+[dependencies]
+meowpuut-script = { path = "../meowpuut-script" }
+meowpuut-script-wasm = { path = "../meowpuut-script-wasm" }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

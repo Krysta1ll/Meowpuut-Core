@@ -1,0 +1,20 @@
+@meow 8.0 for pet.outfit
+// head — 貝雷帽: felt with a tiny raised tip
+outfit {
+  name: "小貝雷"
+  for: both
+}
+fn felt(uv: vec2) -> color { return mix(#5B6E8C, #66799A, noise2(uv * 0.8) * 0.5) }
+fn nap(uv: vec2) -> num { return noise2(uv * 6.0) }
+fabric wool {
+  color: use felt
+  relief: use nap depth 0.3
+  response: felt
+  shade: 0.6
+}
+wear head {
+  base: hat.beret
+  shape: tilt 0.7 size 0.4
+  main: wool
+  tip: wool
+}

@@ -1,0 +1,40 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  palette: "rose" | "ocean" | "sage" | "lavender" | "amber" | "graphite" = "rose"
+}
+
+let pill_top_l = palette == "ocean" ? #7892AD : palette == "sage" ? #7F9583 : palette == "lavender" ? #9A88B3 : palette == "amber" ? #A78B60 : palette == "graphite" ? #8B9099 : #AB8689
+let pill_bot_l = palette == "ocean" ? #5C7A9B : palette == "sage" ? #647D69 : palette == "lavender" ? #816EA0 : palette == "amber" ? #927242 : palette == "graphite" ? #717781 : #946D71
+let pill_top_d = palette == "ocean" ? #6F8FAE : palette == "sage" ? #7F9984 : palette == "lavender" ? #8F7FA8 : palette == "amber" ? #A88B63 : palette == "graphite" ? #7E848D : #A88D8C
+let pill_bot_d = palette == "ocean" ? #587894 : palette == "sage" ? #66806B : palette == "lavender" ? #75668D : palette == "amber" ? #8C714D : palette == "graphite" ? #666C75 : #8C716F
+
+surface {
+  material: glass 53%
+  glass: capsule balanced
+  deckCorner: rounded
+  deckRadius: 27pt
+  cats: perched sculpted
+}
+
+palette light {
+  deck: #E2E3E8 -> #E2DBDE 9.3% -> #E2D8DA 10.0% -> #E2D8DA 28.1% -> #E2D6D7 28.9% -> #E4D8DA 31.3% -> #E3E1E5 83.2% @ 180deg
+  bar: #F2EAEB ink #3A3334 / #7A7072
+  pill: ${pill_top_l} -> ${pill_bot_l} text #FFFFFF rim #FFFFFF
+  keys: #D6D0D0 util #CDC7CA space #D7D4D6 text #000000 border #FFFFFF5C sheen #FFFFFF80 balloon #FFFFFF balloonEdge #0000000F accent ${pill_bot_l} pressed #DCDBE3
+}
+
+palette dark {
+  deck: #383737 -> #443E3D 9.3% -> #47403E 10.0% -> #47403E 28.1% -> #4A4140 29.9% -> #49403F 37.0% -> #3B3938 83.2% @ 180deg
+  bar: #3A302C ink #F5EFE9 / #CCC2BA
+  pill: ${pill_top_d} -> ${pill_bot_d} text #FFFFFF rim #FFFFFF2E
+  keys: #342F32 util #322B2D space #322E31 text #FFFFFF border #FFFFFF29 balloon #6C6C70 balloonEdge #FFFFFF1A accent ${pill_bot_d} pressed #7B7A80
+}
+
+keycap {
+  style: shape squircle rim glass profile flat r 8.5pt opacity 100% shadow 22% blur 0.67pt border 0.34pt sheen 3% press tint
+}
+
+effects {
+  kinematics: sink 0pt stiffness 260 damping 0.72 ripple 0% tilt 0deg
+}

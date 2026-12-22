@@ -1,0 +1,61 @@
+@meow 8.0 for deco.island
+
+cart {
+  needs: cats draw kit session
+  session: focus
+  states: focus rest done
+  steps: 4
+}
+
+kit {
+  ink: #2B2A28 / #F2EEE6
+  accent: #D98E5F / #F0A878
+  deck: #F6F1E7 / #1B1F24
+}
+
+fn rounds(x0: num, y0: num) {
+  for i in 0..session.steps {
+    draw.circle(x0 + i * 14, y0, 4, i <= session.step ? kit.accent : alpha(kit.ink, 0.3))
+  }
+}
+
+fn panel() {
+  draw.cat("momo", session.state == "focus" ? "sit" : "loaf", 36, box.h / 2, 56)
+  if session.state == "focus" {
+    draw.text(L.focus, 74, 34, {size: 17, color: kit.ink, weight: "bold"})
+  }
+  if session.state == "rest" {
+    draw.text(L.rest, 74, 34, {size: 17, color: kit.ink, weight: "bold"})
+  }
+  if session.state == "done" {
+    draw.text(L.done, 74, 34, {size: 17, color: kit.ink, weight: "bold"})
+    draw.cat("mimimo", "cheer", box.w - 40, box.h / 2, 48)
+  } else {
+    draw.timer(box.w - 16, 36, {until: session.endsAt, size: 22, color: kit.accent, align: "right"})
+    draw.progress(74, 52, box.w - 90, 6, kit.accent, {from: session.startedAt, until: session.endsAt})
+  }
+  rounds(78, 78)
+}
+
+view compactLeading {
+  draw.cat("momo", session.state == "rest" ? "loaf" : "sit", box.w / 2, box.h / 2, box.h - 6)
+}
+
+view compactTrailing {
+  draw.timer(box.w - 2, box.h / 2, {until: session.endsAt, size: 13, color: kit.accent, align: "right", baseline: "middle"})
+}
+
+view minimal {
+  draw.cat("momo", "sit", box.w / 2, box.h / 2, box.h - 4)
+}
+
+view expanded {
+  panel()
+  a11y(L.focus, {value: session.step + 1})
+}
+
+view lock {
+  draw.clear(kit.deck)
+  panel()
+  a11y(L.focus, {value: session.step + 1})
+}

@@ -1,0 +1,6 @@
+// 37-bad-fn-loop-unbounded
+// expect: E-BND-001
+layout keys(k) {
+  var n = 5
+  for i in 0..n { nudge: 1u, 0row }
+}

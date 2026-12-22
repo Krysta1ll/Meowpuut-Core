@@ -1,0 +1,40 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.50 in 0..1
+  peaks: num = 4 in 2..6 step 1
+}
+
+let paper = hsl(hue, 0.28, 0.92)
+let ink = hsl(hue, 0.30, 0.15)
+let tint = scheme(hsl(hue, 0.38, 0.32), hsl(hue, 0.36, 0.58))
+
+palette light {
+  deck: ${paper} -> ${shade(paper, -0.06)} @ 180deg
+  bar: ${shade(paper, 0.03)} ink ${ink} / ${mix(ink, paper, 0.35)}
+  pill: #3E6B68 -> #2E5250 text ${paper}
+  keys: ${shade(paper, 0.04)} util ${shade(paper, -0.08)} text ${ink} border ${mix(ink, paper, 0.7)} accent #3E6B68
+}
+
+motifs {
+  for i in 0..peaks {
+    mountainRange at ${(i + 0.5) / peaks * 100}% 82% scale ${0.9 + 0.25 * (i % 2)}x rot 0deg ${tint} @ 24%
+  }
+  if peaks <= 4 {
+    moonPhase at 84% 20% scale 0.75x rot -12deg #C9A96E / #DFC189 @ 32%
+  }
+}
+
+fn mist(uv: vec2, time: num, accent: vec3) -> vec4 {
+  var v = 0.0
+  for i in 0..3 {
+    let k = 1.7 + i * 1.3
+    v += sin(uv.x * k + time * 0.3 + cos(uv.y * k * 0.8)) / k
+  }
+  return vec4(mix(accent, vec3(1.0), 0.2 + 0.2 * v), 0.4)
+}
+
+deckShader @ 38% { use mist }
+
+layout { }
+type { }

@@ -1,0 +1,5 @@
+// 32-bad-fn-unknown-name
+// expect: E-NAM-001
+layout keys(k) {
+  size: wide, 1row
+}

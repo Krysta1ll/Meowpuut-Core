@@ -20,6 +20,7 @@
 //! ```
 
 use std::ffi::{c_char, c_int};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use meowpuut_core::exact_lookup::lookup_exact;
 
@@ -46,8 +47,16 @@ pub unsafe extern "C" fn mpn_lookup_exact(
         s.exact_weights.clear();
         return 0;
     };
-    let cap = limit.min(512);
-    let simp = simplified != 0;
+    // An engine panic must not unwind into C; the lookup then found nothing (as `MPNSession::mutate` does for keys).
+    if catch_unwind(AssertUnwindSafe(|| fill_exact(s, raw, simplified != 0, limit.min(512)))).is_err() {
+        s.exact_texts.clear();
+        s.exact_weights.clear();
+    }
+    s.exact_texts.len()
+}
+
+/// Replaces the session's exact results with the rows that `raw` spells.
+pub(crate) fn fill_exact(s: &mut MPNSession, raw: &str, simp: bool, cap: usize) {
     s.exact_texts.clear();
     s.exact_weights.clear();
     if let Some(nano) = s.lexicon.nano() {
@@ -67,7 +76,7 @@ pub unsafe extern "C" fn mpn_lookup_exact(
             s.exact_texts.push(&txt);
             s.exact_weights.push(w);
         }
-        return s.exact_texts.len();
+        return;
     }
     lookup_exact(&s.lexicon, raw, simp, cap, &mut s.exact_scratch);
     let storage: &str = &s.lexicon.storage;
@@ -75,7 +84,6 @@ pub unsafe extern "C" fn mpn_lookup_exact(
         s.exact_texts.push(s.lexicon.words.text(storage, word_idx, simp));
         s.exact_weights.push(weight);
     }
-    s.exact_texts.len()
 }
 
 /// Text of result `index` from the last `mpn_lookup_exact` call, or `""`.

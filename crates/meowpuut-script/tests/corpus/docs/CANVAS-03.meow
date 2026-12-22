@@ -1,0 +1,213 @@
+@meow 8.0 for keyboard.canvas
+
+cart {
+  needs: cats draw haptic kit pads rand save sfx time
+  rate: 30
+  pads: one
+}
+
+// 一道燈籠門。x 是門的左緣，gapY 是缺口中心的高度。
+struct Gate { x: num, gapY: num, passed: bool, treat: bool }
+
+let W = 320
+let H = 160
+let CAT_X = 84           // 米米莫固定在畫面上的水平位置
+let CAT_R = 9            // 碰撞用的半徑，比畫出來的 24 小，手感比較寬容
+let GRAVITY = 420        // 每秒平方
+let PUFF = -150          // 按一下得到的向上速度（每秒）
+let GATE_W = 22
+let GAP = 64             // 缺口的高度
+let GROUND = 150         // 地面的 y
+let SPEED0 = 96          // 起始捲動速度（每秒）
+let SPEED_MAX = 150
+let SPACING = 150        // 兩道門之間的距離
+
+// 魚乾。顏色跟著佈景走。
+sprite fish 7x5 [kit.accent, kit.deck] {
+  .11..1.
+  1111.11
+  1211111
+  1111.11
+  .11..1.
+}
+
+// 唯一會留下來的東西：最高分。
+save { best: num = 0 }
+
+state {
+  phase: "ready" | "flying" | "over" = "ready"
+  y: num = 80
+  vy: num = 0
+  score: num = 0
+  speed: num = 96
+  spawnIn: num = 0       // 距離下一道門出現還有幾秒
+  overFor: num = 0       // 結束之後過了幾秒
+  newBest: bool = false
+  gates: list<Gate, 4>   // 畫面上最多同時 3 道，留 1 格餘裕
+}
+
+fn reset() {
+  state.phase = "ready"
+  state.y = 80
+  state.vy = 0
+  state.score = 0
+  state.speed = SPEED0
+  state.spawnIn = 0
+  state.overFor = 0
+  state.newBest = false
+  state.gates.clear()
+}
+
+fn crash() {
+  state.phase = "over"
+  state.overFor = 0
+  if state.score > save.best {
+    save.best = state.score
+    state.newBest = true
+  }
+  sfx.play("thud")
+  haptic.tap("heavy")
+}
+
+on start { reset() }
+
+// 整塊畫布是一顆鍵（pads: one），所以不需要看 p 是哪一顆。
+on press(p) {
+  if state.phase == "over" {
+    // 剛結束的半秒內不接受按鍵，免得連按時跳過結算畫面。
+    if state.overFor > 0.5 { reset() }
+    return
+  }
+  state.phase = "flying"
+  state.vy = PUFF
+  sfx.play("pop")
+  haptic.tap("light")
+}
+
+on tick {
+  if state.phase == "over" {
+    state.overFor += time.dt
+    // 結束後讓米米莫落到地面上。
+    if state.y < GROUND - CAT_R {
+      state.vy += GRAVITY * time.dt
+      state.y = min(state.y + state.vy * time.dt, GROUND - CAT_R)
+    }
+    return
+  }
+  if state.phase == "ready" {
+    // 待機：上下輕輕飄。開了「減少動態效果」就不飄。
+    state.y = device.reduceMotion ? 80 : 80 + 6 * sin(time.t * 2.4)
+    return
+  }
+
+  // ---- 飛行中 ----
+  // 所有運動都是「每秒 × time.dt」。
+  state.vy += GRAVITY * time.dt
+  state.y += state.vy * time.dt
+
+  // 天花板只會把她輕輕彈回來，不算失敗。
+  if state.y < CAT_R {
+    state.y = CAT_R
+    state.vy = 40
+  }
+
+  // 速度隨分數慢慢增加，有上限。
+  state.speed = min(SPEED0 + state.score * 3, SPEED_MAX)
+
+  // 用「距離」而不是固定秒數來生成門，這樣加速之後門距不變。
+  state.spawnIn -= time.dt
+  if state.spawnIn <= 0 {
+    state.spawnIn = SPACING / state.speed
+    state.gates.push({x: W + 20, gapY: rand.range(46, 104), passed: false, treat: rand.chance(0.3)})
+  }
+
+  var bumped = false
+  for g in state.gates {
+    // g 是清單元素的別名，可以直接改。
+    g.x -= state.speed * time.dt
+
+    // 魚乾在缺口正中央。
+    if g.treat && hitCircle(CAT_X, state.y, CAT_R, g.x + GATE_W / 2, g.gapY, 6) {
+      g.treat = false
+      state.score += 2
+      sfx.play("chime")
+    }
+
+    // 整個身體過了門的右緣才算通過。
+    if !g.passed && g.x + GATE_W < CAT_X - CAT_R {
+      g.passed = true
+      state.score += 1
+      sfx.play("drip")
+    }
+
+    // 碰撞：上半（燈籠串）和下半（坐墊塔）各是一個矩形。
+    let gapTop = g.gapY - GAP / 2
+    let gapBottom = g.gapY + GAP / 2
+    if hitBox(CAT_X - CAT_R, state.y - CAT_R, CAT_R * 2, CAT_R * 2, g.x, 0, GATE_W, gapTop) ||
+       hitBox(CAT_X - CAT_R, state.y - CAT_R, CAT_R * 2, CAT_R * 2, g.x, gapBottom, GATE_W, GROUND - gapBottom) {
+      bumped = true
+    }
+
+    // 離開畫面就移除。remove 會等這個迴圈結束才真的壓實清單。
+    if g.x < -30 { state.gates.remove(g) }
+  }
+
+  if bumped || state.y > GROUND - CAT_R { crash() }
+}
+
+view {
+  // 超出預算時被丟掉的是後面的指令，所以順序是：背景 → 門 → 貓 → 分數 → 裝飾。
+
+  // 1. 夜空。整面清除要 64 面積單位。
+  draw.clear(kit.deck)
+
+  // 2. 地面。
+  draw.rect(0, GROUND, W, H - GROUND, kit.deck2)
+
+  // 3. 燈籠門。
+  for g in state.gates {
+    let gapTop = g.gapY - GAP / 2
+    let gapBottom = g.gapY + GAP / 2
+    draw.rrect(g.x, -8, GATE_W, gapTop + 8, 8, kit.accent2)              // 垂下來的燈籠串
+    draw.circle(g.x + GATE_W / 2, gapTop - 10, 7, kit.accent)            // 最下面那盞燈
+    draw.rrect(g.x, gapBottom, GATE_W, GROUND - gapBottom + 8, 8, kit.pill)   // 坐墊塔
+    draw.rrect(g.x - 2, gapBottom, GATE_W + 4, 8, 4, kit.pill2)          // 最上面那個坐墊
+    if g.treat {
+      draw.sprite(fish, g.x + GATE_W / 2, g.gapY, {scale: 2})
+    }
+  }
+
+  // 4. 米米莫。往上時鼓臉頰，往下時滑翔，撞到了就翻滾。
+  if state.phase == "over" {
+    draw.cat("mimimo", "tumble", CAT_X, state.y, 24)
+  } else {
+    draw.cat("mimimo", state.vy < 0 ? "puff" : "glide", CAT_X, state.y, 24)
+  }
+
+  // 5. 分數。鍵盤宿主沒有自由文字，數字用 draw.number。
+  draw.number(state.score, W / 2, 20, {size: 18, color: kit.ink, align: "center"})
+
+  // 6. Momo 坐在左下角看；破紀錄時歡呼。
+  draw.cat("momo", state.newBest ? "cheer" : "sit", 22, GROUND - 9, 18)
+
+  // 7. 提示與結算。詞語只能來自片語表 L.*。
+  if state.phase == "ready" {
+    draw.text(L.tapToStart, W / 2, 124, {size: 11, color: kit.inkSoft, align: "center"})
+  }
+  if state.phase == "over" {
+    draw.rrect(W / 2 - 62, 44, 124, 62, kit.radius, alpha(kit.bar, 0.92))
+    draw.text(L.best, W / 2 - 6, 66, {size: 11, color: kit.inkSoft, align: "right"})
+    draw.number(save.best, W / 2 + 2, 66, {size: 13, color: kit.ink, align: "left"})
+    if state.newBest { draw.icon("star", W / 2 + 44, 62, 10, kit.accent) }
+    draw.text(L.tapToRetry, W / 2, 92, {size: 11, color: kit.inkSoft, align: "center"})
+  }
+
+  // 8. 遠景的星星，最不重要所以放最後。位置由 hash 決定，不需要狀態。
+  for i in 0..10 {
+    let sx = device.reduceMotion ? hash(i) * W : wrap(hash(i) * W - time.t * 6, 0, W)
+    draw.circle(sx, 10 + hash(i + 40) * 60, 1.2, alpha(kit.inkSoft, 0.5))
+  }
+
+  // 9. 給螢幕閱讀器：每個 view 只能呼叫一次，數字用 value 帶。
+  a11y(L.score, {value: state.score})
+}

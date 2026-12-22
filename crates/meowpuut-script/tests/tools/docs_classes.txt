@@ -1,0 +1,41 @@
+# Classification of the ```meow blocks of docs/mew/*.md,
+# read from the prose around each block (extract_corpus.py --list shows it).
+#
+#   <id> <sha256 prefix of the block> <kind> [<code>] [warn=…] [-- note]
+#
+# kind: valid    a whole file the prose presents as correct: must check with
+#                no error, warnings exactly as `warn` below (none by default),
+#                and format() must be idempotent
+#       error    a deliberate error example: must produce <code>
+#       fragment not a whole file (no header, a placeholder or an ellipsis):
+#                only run for panics and determinism
+# A `warn=W-XXX-nnn[,…]` word after the kind lists warnings the block is
+# known to produce.
+LANGUAGE-01 d905f6ad3ca9 valid -- L§4.1 example A (T0, header swapped on an old script)
+LANGUAGE-02 51deb4f4a6bc valid -- L§4.2 example B (T1 theme)
+LANGUAGE-03 36b65d1739fe valid -- L§4.3 example C (deco.widget)
+LANGUAGE-04 62ea61fd71c7 valid -- L§4.4 example D; the heading says excerpt (節錄) but the block is a whole file with a header
+LANGUAGE-05 eba4793373b0 valid -- L§9.5 a deco.widget showing a local image by its content id
+HOSTS-01 cf3e47fdb197 valid -- H§5.9 keyboard.theme example
+HOSTS-02 f013d95e55f7 valid -- H§6.9 keyboard.theme shader example
+HOSTS-03 43238e507b42 valid -- H§7.9 keyboard.canvas game, presented as complete
+HOSTS-04 c3eb590201f9 valid -- H§8.9 deco.widget example
+HOSTS-05 c8d3a1ad3666 valid -- H§9.9 deco.island example
+HOSTS-06 4abce6b1bd82 valid -- H§10.9 deco.lock
+HOSTS-07 6571524a5c00 valid -- H§11.9 deco.icon example
+HOSTS-08 6eabbf10632e valid -- H§12.8 deco.wallpaper example
+HOSTS-09 7587235169d1 valid -- H§13.8 deco.charge
+HOSTS-10 1796bd87c572 valid -- H§14.8 deco.pet example
+HOSTS-11 a5dc8a587004 valid -- H§15 kit.meow example
+CANVAS-01 5fe19c1d6869 fragment -- C§6 a bare `view { }` snippet, no header
+CANVAS-02 6da7799a874b fragment -- C§10 a bare `save { }` block, no header
+CANVAS-03 276da937ae34 valid -- C§17.1 complete program
+CANVAS-04 c88f93e4ce44 valid -- C§17.2 complete program
+CANVAS-05 194d557e5969 valid -- C§17.3 complete program
+AI_PROMPTS-01 04dc0f80eda0 valid -- flagship example of the keyboard.theme prompt template
+AI_PROMPTS-02 7550051765b1 valid -- flagship example of the reactive-theme prompt template
+AI_PROMPTS-03 8513e7439d54 valid -- flagship example of the canvas prompt template
+AI_PROMPTS-04 12ce4a0977e5 valid -- flagship example of the Meowdeco prompt template
+AI_PROMPTS-05 dc7aa01e60ba fragment -- `{{SOURCE}}` placeholder of the repair prompt
+AI_PROMPTS-06 dc7aa01e60ba fragment -- `{{SOURCE}}` placeholder of the truncation prompt
+AI_PROMPTS-07 15d8fc3312b8 fragment -- worked repair-prompt example; the script is elided to `…`

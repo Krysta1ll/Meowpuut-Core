@@ -1,0 +1,8 @@
+@meow 8.0 for keyboard.canvas
+
+let W = 320
+
+view {
+  let W = 300
+  draw.rect(0, 0, W, 10, kit.accent)
+}

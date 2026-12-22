@@ -1,0 +1,37 @@
+@meow 8.0 for keyboard.theme
+
+surface {
+  material: glyph 100%
+  glass: flat balanced
+  deckCorner: rounded
+  deckRadius: 27pt
+  glyphScene: auto
+  depth: on
+  seam: top 14pt bottom 10pt
+  cats: hidden pixel
+}
+
+palette light {
+  deck: #EFE6DE -> #EFE6DE @ 180deg
+  bar: #EFE6DE00 ink #191919 / #7A7072
+  pill: #191919 -> #191919 text #EFE6DE
+  keys: #EFE6DE util #EFE6DE text #191919 border #EFE6DE accent #C54229 pressed #191919
+}
+
+palette dark {
+  deck: #101010 -> #101010 @ 180deg
+  bar: #10101000 ink #E6E6D6 / #CCC2BA
+  pill: #E6E6D6 -> #E6E6D6 text #101010
+  keys: #101010 util #101010 text #E6E6D6 border #101010 accent #DE5A3A pressed #E6E6D6
+}
+
+keycap {
+  style: shape open rim none profile flat r 2pt opacity 100% shadow 0% border 0pt press open
+  legend: bits 3pt
+  space: rule
+  return: plate
+}
+
+type {
+  font: pixel
+}

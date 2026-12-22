@@ -1,0 +1,4 @@
+source: docs/mew/AI_PROMPTS.md:1051
+kind: fragment
+nested: inside a ```text block
+note: `{{SOURCE}}` placeholder of the repair prompt

@@ -1,0 +1,73 @@
+# STUB registry (mew-outfit-core, 2026-12-04): only the rows the PET_OUTFIT §2.10
+# and OUTFITS §1.6 examples name, until Meowpuut-Pets assets/outfits/GARMENTS.toml
+# lands (pets-p1-asset-outfits). Row schema: OUTFITS §1.1. Values are placeholders and
+# no mesh exists; ready = true stands in for the gate so the spec examples compile.
+# Append-only; id order = row order.
+
+[meta]
+version = 1
+
+[[garment]]
+id = 1
+name = "sweater.crew"
+slot = "body"
+rigs = ["mimimo", "momo"]
+glb = { mimimo = "garments/sweater_crew_mimimo.glb", momo = "garments/sweater_crew_momo.glb" }
+regions = [{ name = "main", print = true }, { name = "cuff" }, { name = "collar" }]
+params = { length = { rest = 0.5 }, collar = { rest = 0.3 }, sleeve = { rest = 0.4 } }
+springs = {}
+band_mm = [1.0, 6.0]
+compatible = []
+ready = true
+
+[[garment]]
+id = 2
+name = "hat.beret"
+slot = "head"
+rigs = ["mimimo", "momo"]
+glb = { mimimo = "garments/hat_beret_mimimo.glb", momo = "garments/hat_beret_momo.glb" }
+regions = [{ name = "main", print = true }, { name = "tip" }]
+params = { tilt = { rest = 0.5 }, size = { rest = 0.4 } }
+springs = {}
+band_mm = [0.0, 40.0]
+compatible = []
+ready = true
+
+[[garment]]
+id = 3
+name = "scarf.knit"
+slot = "neck"
+rigs = ["mimimo", "momo"]
+glb = { mimimo = "garments/scarf_knit_mimimo.glb", momo = "garments/scarf_knit_momo.glb" }
+regions = [{ name = "main", print = true }]
+params = { length = { rest = 0.5 }, knot = { rest = 0.3 } }
+springs = { ends = { bones = ["Spr_end_1", "Spr_end_2", "Spr_end_3"], stiffness = [0.2, 0.8], drag = 0.4, radius = 0.6 } }
+band_mm = [0.0, 12.0]
+compatible = []
+ready = true
+
+[[garment]]
+id = 4
+name = "bow.tail"
+slot = "tail"
+rigs = ["mimimo", "momo"]
+glb = { mimimo = "garments/bow_tail_mimimo.glb", momo = "garments/bow_tail_momo.glb" }
+regions = [{ name = "main" }, { name = "knot" }]
+params = { loops = { rest = 0.5 }, tails = { rest = 0.5 } }
+springs = { tails = { bones = ["Spr_tail_1", "Spr_tail_2"], stiffness = [0.3, 0.9], drag = 0.3, radius = 0.4 } }
+band_mm = [0.0, 25.0]
+compatible = []
+ready = true
+
+[[garment]]
+id = 5
+name = "sock.short"
+slot = "feet"
+rigs = ["mimimo", "momo"]
+glb = { mimimo = "garments/sock_short_mimimo.glb", momo = "garments/sock_short_momo.glb" }
+regions = [{ name = "main", print = true }, { name = "cuff" }]
+params = { height = { rest = 0.4 } }
+springs = {}
+band_mm = [0.0, 4.0]
+compatible = []
+ready = true

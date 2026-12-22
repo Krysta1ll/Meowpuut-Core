@@ -1,0 +1,7 @@
+// 25-bad-place-outside
+// expect: E-LAY-002, E-LAY-003, E-LAY-005
+layout {
+  for page 0 {
+    place slot=0.0: -10pt 100pt 30pt 40pt
+  }
+}

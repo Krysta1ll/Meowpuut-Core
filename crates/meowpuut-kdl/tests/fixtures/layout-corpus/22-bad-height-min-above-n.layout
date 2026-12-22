@@ -1,0 +1,5 @@
+// 22-bad-height-min-above-n
+// expect: E-LAY-015
+layout {
+  height: 100% min 110%
+}

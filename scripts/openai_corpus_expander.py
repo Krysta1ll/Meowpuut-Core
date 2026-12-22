@@ -274,7 +274,7 @@ def main():
         p.add_argument("--seed", type=int, default=20261127)
         if name == "run":
             p.add_argument("--workers", type=int, default=48)
-            p.add_argument("--max-budget-usd", type=float, default=20.0)
+            p.add_argument("--max-budget-usd", type=float, required=True)
             p.add_argument("--out-dir", default="")
             p.add_argument("--log-every", type=int, default=10)
         else:

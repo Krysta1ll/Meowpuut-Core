@@ -24,6 +24,7 @@
 //! ```
 
 use crate::decoder::decode_with_buffers;
+use crate::keyplane::KeyPlane;
 use crate::latin;
 use crate::lexicon::Lexicon;
 use crate::merge;
@@ -49,7 +50,7 @@ pub fn has_exact_match(lexicon: &Lexicon, input: &str) -> bool {
 }
 
 #[inline]
-fn qwerty_neighbors(ch: u8) -> &'static [u8] {
+pub(crate) fn qwerty_neighbors(ch: u8) -> &'static [u8] {
     match ch {
         b'q' => b"wa",
         b'w' => b"qeas",
@@ -612,7 +613,7 @@ pub(crate) fn typed_cover_score(lexicon: &Lexicon, input: &str, scratch: &mut De
 /// swapped, a neighbouring key, and, when `missing`, a key left out (last,
 /// as there are many). Places nearest `trouble` come first: a good fix found
 /// early rules most of the others out without a lookup.
-fn each_key_edit(letters: &[u8], trouble: usize, missing: bool, mut visit: impl FnMut(KeyEdit)) {
+fn each_key_edit(plane: &KeyPlane, letters: &[u8], trouble: usize, missing: bool, mut visit: impl FnMut(KeyEdit)) {
     let n = letters.len();
     let places = (0..2 * n).filter_map(|d| if d % 2 == 0 { Some(trouble + d / 2) } else { trouble.checked_sub(d / 2 + 1) })
         .filter(move |&at| at < n);
@@ -621,7 +622,7 @@ fn each_key_edit(letters: &[u8], trouble: usize, missing: bool, mut visit: impl 
         if at + 1 < n && letters[at] != letters[at + 1] {
             visit(KeyEdit { at, removed: 2, added: [letters[at + 1], letters[at]], count: 2 });
         }
-        for &near in qwerty_neighbors(letters[at]) {
+        for &near in plane.edit_neighbors(letters[at]) {
             visit(KeyEdit { at, removed: 1, added: [near, 0], count: 1 });
         }
     }
@@ -661,7 +662,8 @@ pub(crate) fn key_edit_corrections_into(
     let mut budget = EDIT_LOOKUPS;
     // Letters that are all words lose a key only to a typo that leaves
     // fragments, so look for missing keys only where some letter is loose.
-    each_key_edit(letters, cover.trouble, !covered, |edit| {
+    let plane = &scratch.plane;
+    each_key_edit(plane, letters, cover.trouble, !covered, |edit| {
         if edit.at + edit.removed.max(1) > open || budget == 0 { return; }
         // The typo is at most a syllable or so before the first letter it
         // leaves uncovered.
@@ -671,7 +673,7 @@ pub(crate) fn key_edit_corrections_into(
         if covered && cover.fillers & near == 0 { return; }
         let len = edit.write(letters, &mut buffer);
         let edit_adj = if edit.removed == 1 && edit.count == 1 {
-            crate::spatial::key_sub_adjustment(letters[edit.at], edit.added[0])
+            plane.sub_adjustment(letters[edit.at], edit.added[0])
         } else if edit.removed == 2 && edit.count == 2 {
             crate::spatial::swap_adjustment(letters[edit.at], letters[edit.at + 1])
         } else {
@@ -769,6 +771,21 @@ pub fn unfinished_phrase_into(
 /// Uses an inline stack-allocated top-28 deduplicated SoA buffer so callers do not need to
 /// allocate large temporary `raw`/`order` buffers (`raw` and `order` are cleared for compatibility).
 pub fn fallback_into(
+    lexicon: &Lexicon,
+    input: &str,
+    hans: bool,
+    allow_single: bool,
+    raw: &mut DecodeOutputSoA,
+    order: &mut Vec<usize>,
+    out: &mut DecodeOutputSoA,
+) {
+    fallback_into_on(&KeyPlane::standard(), lexicon, input, hans, allow_single, raw, order, out);
+}
+
+/// [`fallback_into`] with the neighbours of the keys the host drew.
+#[allow(clippy::too_many_arguments)]
+pub fn fallback_into_on(
+    plane: &KeyPlane,
     lexicon: &Lexicon,
     input: &str,
     hans: bool,
@@ -918,7 +935,7 @@ pub fn fallback_into(
                         collect(&mut top, s, 800.0);
                     }
                 }
-                for &ch in qwerty_neighbors(sounds_bytes[i]) {
+                for &ch in plane.edit_neighbors(sounds_bytes[i]) {
                     key_buf[..slen].copy_from_slice(sounds_bytes);
                     key_buf[i] = ch;
                     if let Ok(s) = std::str::from_utf8(&key_buf[..slen]) {

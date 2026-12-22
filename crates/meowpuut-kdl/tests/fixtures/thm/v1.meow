@@ -1,0 +1,40 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  n: num = 4 in 2..6 step 1
+  tone: "sea" | "dusk" = "sea"
+}
+
+surface {
+  material: enamel 72%
+  glass: cloud soft
+}
+
+palette light {
+  deck: #EFE6DE -> #E3D9D0 @ 180deg
+  bar: #F4EEE8 ink #2B2520 / #7A7068
+  pill: #3E6B68 -> #2E5250 text #FFFFFF
+  keys: #F6F1EC util #E4DCD4 text #2B2520 border #CFC5BB accent #3E6B68
+}
+
+palette dark {
+  deck: #26221F -> #1D1A18 @ 180deg
+  bar: #2F2A26 ink #F4EEE8 / #A89E95
+  pill: #6E9C98 -> #4F7C78 text #FFFFFF
+  keys: #3A342F util #2F2A26 text #F4EEE8 border #4A433D accent #6E9C98
+}
+
+fn swirl(uv: vec2, time: num, accent: vec3) -> vec4 {
+  var a = atan2(uv.y - 0.5, uv.x - 0.5)
+  for i in 0..n {
+    a += mod(uv.x * i, 0.3)
+  }
+  return vec4(accent * a, 0.5)
+}
+
+deckShader @ 40% { use swirl }
+
+view backdrop {
+  draw.field("sea", 0, 0, box.w, 120, {cell: 6, passes: 1})
+  draw.rect(0, 0, box.w, 40, #3E6B6833)
+}

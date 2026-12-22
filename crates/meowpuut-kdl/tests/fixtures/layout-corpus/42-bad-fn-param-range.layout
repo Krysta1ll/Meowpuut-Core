@@ -1,0 +1,7 @@
+// 42-bad-fn-param-range
+// expect: E-SLT-001
+// params: tilt=50
+layout keys(k) {
+  param tilt in 0..8 = 2
+  place: 1u, 1row, 1u, 1row rot params.tilt
+}

@@ -1,0 +1,5 @@
+// 26-bad-tiny-keys
+// expect: E-LAY-004, E-LAY-005
+layout {
+  key role=character: size 0.4u x 0.5row
+}

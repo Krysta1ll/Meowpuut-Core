@@ -1,0 +1,16 @@
+@meow 8.0 for keyboard.canvas
+
+save { best: num = 0 }
+
+state {
+  score: num = 0
+}
+
+on press(p) {
+  state.score += 1
+  if socre > save.best { save.best = state.score }
+}
+
+view {
+  draw.clear(kit.deck)
+}

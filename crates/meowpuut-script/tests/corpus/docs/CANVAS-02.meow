@@ -1,0 +1,5 @@
+save {
+  best: num = 0
+  unlocked: [bool; 8] = [false, false, false, false, false, false, false, false]
+  last: {stage: num, mode: "easy" | "hard"} = {stage: 1, mode: "easy"}
+}

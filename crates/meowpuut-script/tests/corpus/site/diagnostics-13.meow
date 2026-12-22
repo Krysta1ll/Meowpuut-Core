@@ -1,0 +1,6 @@
+@meow 8.0 for keyboard.canvas
+
+view {
+  draw.clear(kit.deck)
+  draw.cat("mimimo", "jump", 160, 80, 24)
+}

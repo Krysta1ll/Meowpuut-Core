@@ -1,0 +1,3 @@
+source: docs/mew/CANVAS.md:382
+kind: fragment
+note: C§6 a bare `view { }` snippet, no header

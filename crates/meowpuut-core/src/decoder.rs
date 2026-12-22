@@ -24,6 +24,8 @@
 //! ```
 
 pub use crate::fallback::{fallback_into, has_exact_match, unfinished_phrase_into};
+use crate::fallback::fallback_into_on;
+use crate::keyplane::KeyPlane;
 use crate::abbrev;
 use crate::latin;
 use crate::lexicon::Lexicon;
@@ -58,7 +60,9 @@ pub fn decode_into(
     compute_metadata: bool,
     scratch: &mut DecoderScratchSoA,
 ) {
-    decode_with_buffers(
+    // The whole-input typo guesses follow the keys the host drew (`scratch.plane`), not the standard QWERTY.
+    decode_with_buffers_on(
+        &scratch.plane,
         lexicon,
         input,
         hans,
@@ -76,9 +80,30 @@ pub fn decode_into(
 
 /// Core SoA beam decoder writing into an explicit `DecodeOutputSoA` target.
 /// `open_end`: more keys follow `input` (a leading segment), so the last
-/// word gets no clause-end term.
+/// word gets no clause-end term. The typo guesses use the standard keys; [`decode_with_buffers_on`] takes the keys
+/// the host drew.
 #[allow(clippy::too_many_arguments)]
 pub fn decode_with_buffers(
+    lexicon: &Lexicon,
+    input: &str,
+    hans: bool,
+    complete_only: bool,
+    compute_metadata: bool,
+    open_end: bool,
+    lattice: &mut PathLatticeSoA,
+    step_paths: &mut StepPathsSoA,
+    fb_raw: &mut DecodeOutputSoA,
+    fb_order: &mut Vec<usize>,
+    fb_out: &mut DecodeOutputSoA,
+    out: &mut DecodeOutputSoA,
+) {
+    decode_with_buffers_on(&KeyPlane::standard(), lexicon, input, hans, complete_only, compute_metadata, open_end, lattice, step_paths, fb_raw, fb_order, fb_out, out);
+}
+
+/// [`decode_with_buffers`] with the neighbours of the keys the host drew (C4c).
+#[allow(clippy::too_many_arguments)]
+pub fn decode_with_buffers_on(
+    plane: &KeyPlane,
     lexicon: &Lexicon,
     input: &str,
     hans: bool,
@@ -169,6 +194,7 @@ pub fn decode_with_buffers(
         merge::push_whole_words(lexicon, &reading, input, hans, spelled_whole && !complete_only, compute_metadata, out);
         if !complete_only && input == reading.sounds() {
             merge::push_mixed_whole(lexicon, input, hans, out);
+            merge::push_prefix_whole(lexicon, input, hans, spelled_whole, out);
         }
         if zhuyin_abbreviated {
             merge::push_abbreviated_whole(lexicon, whole_spans.words(length), input.len(), hans, true, out);
@@ -180,7 +206,7 @@ pub fn decode_with_buffers(
     let mut guesses = 0..0;
     if out.is_empty() && lexicon.pinyin && !complete_only {
         guesses.start = out.len();
-        fallback_into(lexicon, input, hans, false, fb_raw, fb_order, fb_out);
+        fallback_into_on(plane, lexicon, input, hans, false, fb_raw, fb_order, fb_out);
         for i in 0..fb_out.len() {
             let text = fb_out.text(i);
             if !out.contains_text(text) {
@@ -546,4 +572,52 @@ fn path_bytes<'a>(lexicon: &'a Lexicon, lattice: &'a PathLatticeSoA, hans: bool,
     std::iter::once(word as usize)
         .chain(lattice.words_from(next).map(move |s| lattice.word[s] as usize))
         .flat_map(move |w| lexicon.words.text(&lexicon.storage, w, hans).bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keyplane::KeyCentre;
+    use crate::workspace::DecoderScratchSoA;
+
+    fn lexicon() -> Lexicon {
+        Lexicon::load("MEOWPUUT-PINYIN-1\nnihao\tni3hao3\t你好\t你好\t9000\n").unwrap()
+    }
+
+    /// A letter keyboard whose `p` sits beside `k` and whose `o` is a long way off (not `p`'s neighbour any more).
+    fn rearranged() -> KeyPlane {
+        let rows = [("qwertyuiop", 0.0f32), ("asdfghjkl", 0.25), ("zxcvbnm", 0.75)];
+        let mut keys = Vec::new();
+        for (r, (row, off)) in rows.iter().enumerate() {
+            for (c, letter) in row.bytes().enumerate() {
+                keys.push(KeyCentre { letter, x: (c as f32 + off) * 40.0, y: r as f32 * 48.0, w: 40.0, h: 48.0, rot: 0.0 });
+            }
+        }
+        for k in &mut keys {
+            match k.letter {
+                b'o' => (k.x, k.y) = (900.0, 600.0),
+                b'p' => (k.x, k.y) = (8.25 * 40.0, 48.0),
+                _ => {}
+            }
+        }
+        KeyPlane::from_centres(&keys).expect("a letter keyboard")
+    }
+
+    fn decoded(plane: Option<KeyPlane>, input: &str) -> Vec<String> {
+        let lex = lexicon();
+        let mut scratch = DecoderScratchSoA::new();
+        if let Some(p) = plane {
+            scratch.plane = p;
+        }
+        decode_into(&lex, input, false, false, true, &mut scratch);
+        (0..scratch.decoded.len()).map(|i| scratch.decoded.text(i).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_whole_input_typo_guess_follows_the_keys_the_host_drew() {
+        // On the standard keyboard `p` is next to `o`, so nihap is read as nihao.
+        assert_eq!(decoded(None, "nihap"), ["你好"]);
+        // On a keyboard where `o` is not beside `p`, it is not.
+        assert!(decoded(Some(rearranged()), "nihap").is_empty(), "the guess still uses the standard neighbours");
+    }
 }

@@ -7,9 +7,9 @@ use serde_json::{json, Map, Value};
 use crate::manifest::{contrast, parse_color};
 use crate::ugc_safety::check_quick_mark;
 use crate::ugc_schema::{
-    default_theme_json, is_override_target, BOTTOM_SLOTS, MAX_ARTISAN_CAPS, MAX_KEY_OVERRIDES,
-    MAX_MOTIFS, MAX_RIG_NODES, MAX_SHAPE_PRIMITIVES, MAX_VECTOR_LAYERS, MAX_VECTOR_OPACITY,
-    THEME_SCHEMA,
+    default_theme_json, derive_contrast_pill, is_override_target, BOTTOM_SLOTS, MAX_ARTISAN_CAPS,
+    MAX_KEY_OVERRIDES, MAX_MOTIFS, MAX_RIG_NODES, MAX_SHAPE_PRIMITIVES, MAX_VECTOR_LAYERS,
+    MAX_VECTOR_OPACITY, THEME_SCHEMA,
 };
 
 fn key_slug(s: &str) -> String {
@@ -165,6 +165,19 @@ fn rescue_fg_contrast(fg_hex: &str, bgs: &[[u8; 3]], min_ratio: f64) -> String {
     format!("#{:02X}{:02X}{:02X}", target[0], target[1], target[2])
 }
 
+/// Refuses a signed-skin manifest (`manifest.json`, top-level `"schema": 1`, see
+/// [`crate::manifest`]) before lenient normalization. Such a draft only becomes a skin through
+/// its signed package; normalizing it would install an unrelated schema 2 theme.
+pub fn reject_signed_skin_manifest(root: &Value) -> crate::Result<()> {
+    if root.get("schema").and_then(Value::as_u64) == Some(1) {
+        return Err(crate::Error::new(
+            crate::Code::Kind,
+            "this is a signed skin manifest (schema 1), not a theme; install its packaged .mpskin file instead",
+        ));
+    }
+    Ok(())
+}
+
 /// Normalizes an AI- or `@meow`-produced `Value` in place so harmless LLM naming aliases,
 /// out-of-bounds numbers, omitted optional fields, or low-contrast colors never fail import.
 pub fn normalize_lenient_theme(root: &mut Value) {
@@ -244,6 +257,21 @@ pub fn normalize_lenient_theme(root: &mut Value) {
 
     normalize_palettes(rm, &def_val["palette"]);
     normalize_keycap_layout_typo_effects(rm, &def_val);
+
+    // Resolve effective deck shader precedence (B-05): local `assets.customShader`
+    // overrides shareable `surface.deckShader` when both are present.
+    let has_custom_shader = rm
+        .get("assets")
+        .and_then(|a| a.get("customShader"))
+        .and_then(Value::as_object)
+        .and_then(|c| c.get("code"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if has_custom_shader {
+        if let Some(surf) = rm.get_mut("surface").and_then(Value::as_object_mut) {
+            surf.remove("deckShader");
+        }
+    }
 }
 
 fn normalize_palettes(rm: &mut Map<String, Value>, def_pal: &Value) {
@@ -262,7 +290,7 @@ fn normalize_palettes(rm: &mut Map<String, Value>, def_pal: &Value) {
     for mode in ["light", "dark"] {
         let dp = &def_pal[mode];
         let Some(pm) = pal.get_mut(mode).and_then(Value::as_object_mut) else { continue };
-        pm.retain(|k, _| matches!(k.as_str(), "deck" | "deckAngle" | "barBg" | "ink" | "inkSecondary" | "pill" | "pillText" | "accent" | "keyChar" | "keyUtility" | "keyText" | "keyBorder"));
+        pm.retain(|k, _| matches!(k.as_str(), "deck" | "deckAngle" | "barBg" | "ink" | "inkSecondary" | "pill" | "pillText" | "accent" | "contrastPill" | "keyChar" | "keyUtility" | "keyText" | "keyBorder"));
         let mut deck: Vec<String> = pm.get("deck").and_then(Value::as_array)
             .map(|a| a.iter().filter_map(Value::as_str).filter_map(normalize_hex_str).take(3).collect())
             .unwrap_or_default();
@@ -295,6 +323,12 @@ fn normalize_palettes(rm: &mut Map<String, Value>, def_pal: &Value) {
                 let fixed_pt = rescue_fg_contrast(pm["pillText"].as_str().unwrap_or("#FFFFFF"), &[p0], 2.6);
                 pm.insert("pillText".into(), json!(fixed_pt));
             }
+            // The return key draws the same pillText on the accent. A light accent beside a dark pill leaves no
+            // text colour that reads on both, so the accent moves instead.
+            if let Some(pt) = parse_color(pm["pillText"].as_str().unwrap_or("")) {
+                let fixed_acc = rescue_fg_contrast(pm["accent"].as_str().unwrap_or("#B83B5E"), &[pt], 2.6);
+                pm.insert("accent".into(), json!(fixed_acc));
+            }
             if let (Some(kc), Some(ku)) = (
                 parse_color(pm["keyChar"].as_str().unwrap_or("")),
                 parse_color(pm["keyUtility"].as_str().unwrap_or("")),
@@ -302,6 +336,12 @@ fn normalize_palettes(rm: &mut Map<String, Value>, def_pal: &Value) {
                 let fixed_kt = rescue_fg_contrast(pm["keyText"].as_str().unwrap_or("#000000"), &[kc, ku], 2.6);
                 pm.insert("keyText".into(), json!(fixed_kt));
             }
+        }
+        if let (Some(p1), Some(acc)) = (
+            parse_color(&pill[1]),
+            parse_color(pm["accent"].as_str().unwrap_or("")),
+        ) {
+            pm.insert("contrastPill".into(), json!(derive_contrast_pill(p1, acc)));
         }
     }
 }

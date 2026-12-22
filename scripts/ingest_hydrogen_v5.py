@@ -238,7 +238,7 @@ def cmd_ingest(args):
         ev_meta.setdefault("files", {})[fname] = sha256(EV_DIR / fname)
     ev_meta["batch_5"] = {
         "written_date": "2026-11-23",
-        "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm, hand-authored per micro-topic)",
+        "author": "Meowpuut project (Gemini 4 Hydrogen Low swarm, one prompt per micro-topic)",
         "hydrogen-chat-5": len(buckets["chat"]),
         "hydrogen-written-5": len(buckets["written"]),
         "hydrogen-mixed-5": len(buckets["mixed"]),

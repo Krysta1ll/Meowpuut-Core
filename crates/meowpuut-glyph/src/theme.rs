@@ -104,6 +104,9 @@ pub struct Layout {
     pub inset: f64,
     /// Where the skyline places put their ridge (the cats' feet). 0 keeps the old high ridge.
     pub horizon: f64,
+    /// Where the rows places put their ridge. 0 keeps the prototype's ([`Layout::lane_feet`] of the first gap, 2 up);
+    /// the keyboard draw list sets iOS `GlyphLayout.lanes[0]` so its 字景 is the iOS keyboard's.
+    pub rows_ridge: f64,
     /// How far below the keys the picture runs on, faintly. 0 when the keyboard ends there.
     pub tail: f64,
     /// How many points one pixel of a cat is.
@@ -148,6 +151,7 @@ impl Layout {
             lift: 0.0,
             inset: 0.0,
             horizon: 0.0,
+            rows_ridge: 0.0,
             tail: 0.0,
             cat_unit: 2.0,
             wide: false,
@@ -195,6 +199,7 @@ impl Layout {
             lift: margin(self.lift),
             inset: margin(self.inset),
             horizon: place(self.horizon),
+            rows_ridge: place(self.rows_ridge),
             tail: margin(self.tail),
             cat_unit: place(self.cat_unit),
             wide: self.wide,

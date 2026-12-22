@@ -1,0 +1,17 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.50 in 0..1
+  peaks: num = 4 in 2..6 step 1
+}
+
+let paper = hsl(hue, 0.28, 0.92)
+let ink = hsl(hue, 0.30, 0.15)
+let tint = scheme(hsl(hue, 0.38, 0.32), hsl(hue, 0.36, 0.58))
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+}
+
+layout { }
+type { }

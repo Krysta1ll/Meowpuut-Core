@@ -1,0 +1,58 @@
+{
+  "schema": "meowpuut-parity-scenarios/1",
+  "about": "What a complete capture run must contain. A state a run is missing is a red report line, not a skipped one. Frames of one state are compared one by one and the state is judged by its worst frame.",
+  "defaults": {
+    "appearances": ["light", "dark"],
+    "device": "phone",
+    "orientation": "portrait",
+    "canvasWidthPx": 1206,
+    "scale": 3,
+    "tier": "full"
+  },
+  "states": {
+    "idle": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "press_a_t0": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}]},
+    "press_a_t120": {"tier": "smoke", "frames": [{"label": "120", "clockMs": 120}]},
+    "shift": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}]},
+    "symbols": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "candidates": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "ninekey": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "longpress": {"tier": "smoke", "frames": [{"label": "0", "clockMs": 0}]},
+    "idle_t1000": {"frames": [{"label": "1000", "clockMs": 1000}]},
+    "idle_t5000": {"frames": [{"label": "5000", "clockMs": 5000}]},
+
+    "space_press": {"about": "Space held down: the key's pressed look, and the label the bar shows while a reading is open.",
+      "frames": [{"label": "0", "clockMs": 0}, {"label": "120", "clockMs": 120}]},
+    "return_press": {"about": "Return held down (accent key).",
+      "frames": [{"label": "0", "clockMs": 0}, {"label": "120", "clockMs": 120}]},
+    "rapid_typing": {"about": "A burst typed 90 ms apart (m-e-o-w-p-u-u-t): every frame is judged, the worst one decides.",
+      "frames": [
+        {"label": "90", "clockMs": 90}, {"label": "180", "clockMs": 180}, {"label": "270", "clockMs": 270},
+        {"label": "360", "clockMs": 360}, {"label": "450", "clockMs": 450}, {"label": "540", "clockMs": 540},
+        {"label": "630", "clockMs": 630}, {"label": "720", "clockMs": 720}]},
+    "balloon": {"about": "The key balloon of a pressed letter, from touch-down through its rise.",
+      "frames": [{"label": "0", "clockMs": 0}, {"label": "60", "clockMs": 60}, {"label": "120", "clockMs": 120}, {"label": "180", "clockMs": 180}]},
+    "candidates_expanded": {"about": "The expanded candidate grid.", "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "memory_warning": {"about": "Before and after a memory warning. After it the keyboard must look as before: the frames are also compared with each other inside one run.",
+      "frames": [{"label": "before", "clockMs": 0}, {"label": "after", "clockMs": 0}],
+      "invariants": [{"kind": "same-run-equal", "frames": ["before", "after"]}]},
+    "rise_a11y": {"about": "The reading-screen frames while the keyboard rises: drawn keys and announced frames must agree at every step.",
+      "frames": [{"label": "0", "clockMs": 0}, {"label": "80", "clockMs": 80}, {"label": "160", "clockMs": 160}, {"label": "240", "clockMs": 240}],
+      "a11y": true},
+
+    "ipad_idle": {"device": "pad", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "ipad_symbols": {"device": "pad", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "ipad_candidates": {"device": "pad", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "ipad_floating_a11y": {"about": "iPad's floating keyboard: the reading-screen frames of a keyboard that is not at the bottom edge.",
+      "device": "pad", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "landscape_idle": {"orientation": "landscape", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "landscape_candidates": {"orientation": "landscape", "canvasWidthPx": null, "frames": [{"label": "0", "clockMs": 0}], "a11y": true},
+    "ninekey_press": {"about": "A nine-key key held down.", "frames": [{"label": "0", "clockMs": 0}, {"label": "120", "clockMs": 120}]}
+  },
+  "surfaces": {
+    "about": "One theme, one pin, three places it is drawn. They are compared two by two; a place missing a capture the others have is red.",
+    "names": ["keyboard", "preview", "still"],
+    "meaning": {"keyboard": "the real keyboard view", "preview": "the theme workshop's preview", "still": "the wardrobe's still picture"},
+    "states": ["idle", "press_a_t0", "shift", "symbols", "candidates", "ninekey"]
+  }
+}

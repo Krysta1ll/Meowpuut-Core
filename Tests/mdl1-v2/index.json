@@ -1,0 +1,1053 @@
+{
+  "cases": [
+    {
+      "frame": {
+        "h": 8.0,
+        "px": [
+          128,
+          8
+        ],
+        "scale": 1.0,
+        "w": 128.0
+      },
+      "gate": "swatch",
+      "mdl": "G-06/g06_swatch_opaque.mdl",
+      "name": "g06_swatch_opaque",
+      "note": "16 swatches left to right in BlendMode::ALL order (0 normal, 1 clear, 2 add, 3 erase, … 13 difference, 14 exclusion, 15 mask), src #99CC40CC over opaque #6633CCFF",
+      "png": "G-06/g06_swatch_opaque.png",
+      "probes": [
+        [
+          4,
+          4
+        ],
+        [
+          12,
+          4
+        ],
+        [
+          20,
+          4
+        ],
+        [
+          28,
+          4
+        ],
+        [
+          36,
+          4
+        ],
+        [
+          44,
+          4
+        ],
+        [
+          52,
+          4
+        ],
+        [
+          60,
+          4
+        ],
+        [
+          68,
+          4
+        ],
+        [
+          76,
+          4
+        ],
+        [
+          84,
+          4
+        ],
+        [
+          92,
+          4
+        ],
+        [
+          100,
+          4
+        ],
+        [
+          108,
+          4
+        ],
+        [
+          116,
+          4
+        ],
+        [
+          124,
+          4
+        ]
+      ],
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 8.0,
+        "px": [
+          128,
+          8
+        ],
+        "scale": 1.0,
+        "w": 128.0
+      },
+      "gate": "swatch",
+      "mdl": "G-06/g06_swatch_translucent.mdl",
+      "name": "g06_swatch_translucent",
+      "note": "the same 16 swatches over a translucent destination #6633CC80 (alpha-weighted terms of each formula)",
+      "png": "G-06/g06_swatch_translucent.png",
+      "probes": [
+        [
+          4,
+          4
+        ],
+        [
+          12,
+          4
+        ],
+        [
+          20,
+          4
+        ],
+        [
+          28,
+          4
+        ],
+        [
+          36,
+          4
+        ],
+        [
+          44,
+          4
+        ],
+        [
+          52,
+          4
+        ],
+        [
+          60,
+          4
+        ],
+        [
+          68,
+          4
+        ],
+        [
+          76,
+          4
+        ],
+        [
+          84,
+          4
+        ],
+        [
+          92,
+          4
+        ],
+        [
+          100,
+          4
+        ],
+        [
+          108,
+          4
+        ],
+        [
+          116,
+          4
+        ],
+        [
+          124,
+          4
+        ]
+      ],
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-06/g06_difference_strobe_on.mdl",
+      "name": "g06_difference_strobe_on",
+      "note": "cap_g06_blend.rs difference strobe, VM seed 9, view after tick 1: difference composites white over white to black (not clamped yet)",
+      "png": "G-06/g06_difference_strobe_on.png",
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-06/g06_difference_strobe_clamped.mdl",
+      "name": "g06_difference_strobe_clamped",
+      "note": "cap_g06_blend.rs difference strobe, VM seed 9, view after tick 7: the flicker limiter rewrote this frame so it stays bright",
+      "png": "G-06/g06_difference_strobe_clamped.png",
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-06/g06_add_strobe_clamped.mdl",
+      "name": "g06_add_strobe_clamped",
+      "note": "cap_g06_blend.rs add strobe over black, VM seed 9, first clamped view (after tick 7)",
+      "png": "G-06/g06_add_strobe_clamped.png",
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-06/g06_clear_scope_clamped.mdl",
+      "name": "g06_clear_scope_clamped",
+      "note": "cap_g06_blend.rs one blend(\"clear\") scope with two red rects; the downgrade neutralises both, VM seed 9, first clamped view (after tick 7)",
+      "png": "G-06/g06_clear_scope_clamped.png",
+      "row": "G-06",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 32.0,
+        "px": [
+          288,
+          96
+        ],
+        "scale": 3.0,
+        "w": 96.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_circle.mdl",
+      "name": "g07_particles_circle",
+      "note": "5 particles size 8 at x = 10 + 18 i, t = i / 4: colour mix_srgb(#FF8020, #2040E0, t); image = 4x4 checker (top-right texel transparent) in slot 0",
+      "png": "G-07/g07_particles_circle.png",
+      "row": "G-07",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 32.0,
+        "px": [
+          288,
+          96
+        ],
+        "scale": 3.0,
+        "w": 96.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_square.mdl",
+      "name": "g07_particles_square",
+      "note": "5 particles size 8 at x = 10 + 18 i, t = i / 4: colour mix_srgb(#FF8020, #2040E0, t); image = 4x4 checker (top-right texel transparent) in slot 0",
+      "png": "G-07/g07_particles_square.png",
+      "row": "G-07",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 32.0,
+        "px": [
+          288,
+          96
+        ],
+        "scale": 3.0,
+        "w": 96.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_image.mdl",
+      "name": "g07_particles_image",
+      "note": "5 particles size 8 at x = 10 + 18 i, t = i / 4: colour mix_srgb(#FF8020, #2040E0, t); image = 4x4 checker (top-right texel transparent) in slot 0",
+      "png": "G-07/g07_particles_image.png",
+      "row": "G-07",
+      "textures": [
+        {
+          "h": 4,
+          "png": "textures/g07_checker4.png",
+          "sha256": "24185c988ef3765d5ceaeff3adc0678dd420a52fcf306607019cc02baf6adc92",
+          "slot": 0,
+          "w": 4
+        }
+      ]
+    },
+    {
+      "frame": {
+        "h": 32.0,
+        "px": [
+          288,
+          96
+        ],
+        "scale": 3.0,
+        "w": 96.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_add_xform.mdl",
+      "name": "g07_particles_add_xform",
+      "note": "12 overlapping circles (size 8, the largest a 96x32 view allows) with the op's own blend \"add\" inside a multiply scope (the op's blend wins), under translate/rotate 0.5/scale(1.5, 1) and clip (4, 2, 80, 28)",
+      "png": "G-07/g07_particles_add_xform.png",
+      "row": "G-07",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 60.0,
+        "px": [
+          360,
+          180
+        ],
+        "scale": 3.0,
+        "w": 120.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_verbs_fill.mdl",
+      "name": "g08_verbs_fill",
+      "note": "M/L/Q/C/Z filled nonzero; an open subpath fills as if closed; two opposite-winding subpaths in one op whose overlap cancels under nonzero (translucent green)",
+      "png": "G-08/g08_verbs_fill.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 60.0,
+        "px": [
+          480,
+          180
+        ],
+        "scale": 3.0,
+        "w": 160.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_fill_rules.mdl",
+      "name": "g08_fill_rules",
+      "note": "self-intersecting pentagram nonzero (solid centre) and evenodd (hollow centre); a bow tie under evenodd",
+      "png": "G-08/g08_fill_rules.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 50.0,
+        "px": [
+          600,
+          150
+        ],
+        "scale": 3.0,
+        "w": 200.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_holes.mdl",
+      "name": "g08_holes",
+      "note": "outer square clockwise with an inner square: same direction nonzero (no hole), same direction evenodd (hole), opposite nonzero (hole), opposite evenodd (hole)",
+      "png": "G-08/g08_holes.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 150.0,
+        "px": [
+          300,
+          300
+        ],
+        "scale": 2.0,
+        "w": 150.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_caps_joins.mdl",
+      "name": "g08_caps_joins",
+      "note": "3x3 grid: rows cap butt / round / square, columns join miter (limit 4) / round / bevel; width 7",
+      "png": "G-08/g08_caps_joins.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 50.0,
+        "px": [
+          300,
+          100
+        ],
+        "scale": 2.0,
+        "w": 150.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_miter_limit.mdl",
+      "name": "g08_miter_limit",
+      "note": "an acute join (miter ratio 1/cos(turn/2) = 5.75) under miter limit 1 and 5 (bevel) and 10 (miter)",
+      "png": "G-08/g08_miter_limit.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 90.0,
+        "px": [
+          320,
+          180
+        ],
+        "scale": 2.0,
+        "w": 160.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_dashes.mdl",
+      "name": "g08_dashes",
+      "note": "dash (on, off) starts with on at each subpath's first point and runs through the closing segment; each dash gets the cap: lines butt/round/square (8, 5), closed rect (6, 3), quad round (10, 4)",
+      "png": "G-08/g08_dashes.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 60.0,
+        "px": [
+          320,
+          120
+        ],
+        "scale": 2.0,
+        "w": 160.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_gradient.mdl",
+      "name": "g08_gradient",
+      "note": "two-colour linear gradient over the bounding box of the op's points (control points included): t = clamp((u - 0.5) cos a + (v - 0.5) sin a + 0.5), angle 0, pi/2, 0.8 on a stroke",
+      "png": "G-08/g08_gradient.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 80.0,
+        "px": [
+          360,
+          240
+        ],
+        "scale": 3.0,
+        "w": 120.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_xform.mdl",
+      "name": "g08_xform",
+      "note": "translate/rotate 0.6/scale(1.6, 0.8) and clip (6, 6, 108, 68): the stroke pen becomes an ellipse; flattening stays 0.25 device px",
+      "png": "G-08/g08_xform.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-08/g08_vm_structure.mdl",
+      "name": "g08_vm_structure",
+      "note": "g08_paths.rs golden program as the VM emits it: M/L/Q/C/Z nonzero, evenodd + gradient angle 0.5, butt/miter 2 dashed, round/round, square/bevel",
+      "png": "G-08/g08_vm_structure.png",
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 60.0,
+        "w": 120.0
+      },
+      "gate": "reject",
+      "mdl": "G-08/g08_first_verb_not_move.mdl",
+      "name": "g08_first_verb_not_move",
+      "note": "a PATH_EX whose first verb is L: mkd_validate refuses the whole list (validate.rs PATH_EX check); the encoder and the VM never emit it (they drop the op with R-DRW-001), so a replayer has no drop branch",
+      "png": null,
+      "row": "G-08",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 56.0,
+        "px": [
+          480,
+          112
+        ],
+        "scale": 2.0,
+        "w": 240.0
+      },
+      "gate": "ssim",
+      "mdl": "G-09/g09_image_fit.mdl",
+      "name": "g09_image_fit",
+      "note": "the 64x48 photo into 70x40 boxes (grey behind): fill stretches, contain letterboxes (centred), cover crops (centred); the transparent disc shows the box colour",
+      "png": "G-09/g09_image_fit.png",
+      "row": "G-09",
+      "textures": [
+        {
+          "h": 48,
+          "png": "textures/g09_photo64x48.png",
+          "sha256": "dab7b43005cc9f27512e0ed0469b595d76531a76e1ae6b41a76e78af690af5f6",
+          "slot": 0,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "frame": {
+        "h": 64.0,
+        "px": [
+          600,
+          128
+        ],
+        "scale": 2.0,
+        "w": 300.0
+      },
+      "gate": "ssim",
+      "mdl": "G-09/g09_image_src_alpha_radius.mdl",
+      "name": "g09_image_src_alpha_radius",
+      "note": "over stripes: src (0, 0, 0.5, 0.5) stretched; alpha 0.5; cover of src (0.25, 0.25, 0.75, 0.75) with radius 14; contain radius 8 rotated 0.35 under a scope alpha 0.8 (radius clips the box, not the fitted image)",
+      "png": "G-09/g09_image_src_alpha_radius.png",
+      "row": "G-09",
+      "textures": [
+        {
+          "h": 48,
+          "png": "textures/g09_photo64x48.png",
+          "sha256": "dab7b43005cc9f27512e0ed0469b595d76531a76e1ae6b41a76e78af690af5f6",
+          "slot": 0,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "frame": {
+        "h": 72.0,
+        "px": [
+          300,
+          144
+        ],
+        "scale": 2.0,
+        "w": 150.0
+      },
+      "gate": "ssim",
+      "mdl": "G-09/g09_image_sampling.mdl",
+      "name": "g09_image_sampling",
+      "note": "8x8 pixel art magnified 8x: linear (bilinear on premultiplied texels, texel centres at +0.5, clamp to edge) and nearest",
+      "png": "G-09/g09_image_sampling.png",
+      "row": "G-09",
+      "textures": [
+        {
+          "h": 8,
+          "png": "textures/g09_pixel8.png",
+          "sha256": "9d90711d74abb2054749578427d02a9fa10dd3e63f52f09e7db94b283db8f3be",
+          "slot": 0,
+          "w": 8
+        }
+      ]
+    },
+    {
+      "frame": {
+        "h": 56.0,
+        "px": [
+          440,
+          112
+        ],
+        "scale": 2.0,
+        "w": 220.0
+      },
+      "gate": "ssim",
+      "mdl": "G-09/g09_image_missing.mdl",
+      "name": "g09_image_missing",
+      "note": "neutral grey #808080 over the box: slot 2 has no texture on this device (radius 8); slot 3's texture is 64x48 but IMAGE_DEF says 10x10 (alpha 0.6); the encoder's placeholder RRECT for a slot missing at encode time (radius 12)",
+      "png": "G-09/g09_image_missing.png",
+      "row": "G-09",
+      "textures": [
+        {
+          "h": 48,
+          "png": "textures/g09_photo64x48.png",
+          "sha256": "dab7b43005cc9f27512e0ed0469b595d76531a76e1ae6b41a76e78af690af5f6",
+          "slot": 3,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "frame": {
+        "h": 174.0,
+        "px": [
+          1160,
+          348
+        ],
+        "scale": 2.0,
+        "w": 580.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_t30_0.mdl",
+      "name": "g10_t30_0",
+      "note": "T-30 sample 0 (g10_textbox.rs:31) in boxes 60 / 96 / 140 / 220 wide (h 400, size 14, lineHeight 1.25, regular, left / top, clip, maxLines 32, text-host max size 96); the tint is box width x textMetrics height",
+      "png": "G-10/g10_t30_0.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 174.0,
+        "px": [
+          1160,
+          348
+        ],
+        "scale": 2.0,
+        "w": 580.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_t30_1.mdl",
+      "name": "g10_t30_1",
+      "note": "T-30 sample 1 (g10_textbox.rs:31) in boxes 60 / 96 / 140 / 220 wide (h 400, size 14, lineHeight 1.25, regular, left / top, clip, maxLines 32, text-host max size 96); the tint is box width x textMetrics height",
+      "png": "G-10/g10_t30_1.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 174.0,
+        "px": [
+          1160,
+          348
+        ],
+        "scale": 2.0,
+        "w": 580.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_t30_2.mdl",
+      "name": "g10_t30_2",
+      "note": "T-30 sample 2 (g10_textbox.rs:31) in boxes 60 / 96 / 140 / 220 wide (h 400, size 14, lineHeight 1.25, regular, left / top, clip, maxLines 32, text-host max size 96); the tint is box width x textMetrics height",
+      "png": "G-10/g10_t30_2.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 139.0,
+        "px": [
+          1160,
+          278
+        ],
+        "scale": 2.0,
+        "w": 580.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_t30_3.mdl",
+      "name": "g10_t30_3",
+      "note": "T-30 sample 3 (g10_textbox.rs:31) in boxes 60 / 96 / 140 / 220 wide (h 400, size 14, lineHeight 1.25, regular, left / top, clip, maxLines 32, text-host max size 96); the tint is box width x textMetrics height",
+      "png": "G-10/g10_t30_3.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 121.0,
+        "px": [
+          1160,
+          242
+        ],
+        "scale": 2.0,
+        "w": 580.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_t30_4.mdl",
+      "name": "g10_t30_4",
+      "note": "T-30 sample 4 (g10_textbox.rs:31) in boxes 60 / 96 / 140 / 220 wide (h 400, size 14, lineHeight 1.25, regular, left / top, clip, maxLines 32, text-host max size 96); the tint is box width x textMetrics height",
+      "png": "G-10/g10_t30_4.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 224.0,
+        "px": [
+          784,
+          448
+        ],
+        "scale": 2.0,
+        "w": 392.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_align_valign.mdl",
+      "name": "g10_align_valign",
+      "note": "align left / center / right (columns) x valign top / middle / bottom (rows) in 120x64 boxes; a forced \\n line break",
+      "png": "G-10/g10_align_valign.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 117.0,
+        "px": [
+          664,
+          234
+        ],
+        "scale": 2.0,
+        "w": 332.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_justify.mdl",
+      "name": "g10_justify",
+      "note": "left vs justify (150 wide, size 12, lineHeight 1.4): justify widens spaces and CJK gaps only, never inside a Latin word; a paragraph's last line (before \\n and at the end) stays left",
+      "png": "G-10/g10_justify.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 72.0,
+        "px": [
+          996,
+          144
+        ],
+        "scale": 2.0,
+        "w": 498.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_overflow.mdl",
+      "name": "g10_overflow",
+      "note": "150 wide: maxLines 2 clip; maxLines 2 ellipsis (U+2026 replaces the tail of line 2 in the encoder's text; MPGT lacks it, so it is a tofu here); box h 2.5 lines -> 2 lines with ellipsis",
+      "png": "G-10/g10_overflow.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 112.0,
+        "px": [
+          784,
+          224
+        ],
+        "scale": 2.0,
+        "w": 392.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_spans.mdl",
+      "name": "g10_spans",
+      "note": "spans (glyph indices -> byte ranges): bold red; italic; blue underline; strike; blue underline + strike over 貓咪 overlap, then a later green bold italic underline span over overlap (the later span wins per glyph, so the bars split by colour); one bar per run sharing bit and colour, spaces inside a run included. Second box: family pixel (4), weight light, centred",
+      "png": "G-10/g10_spans.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 120.0,
+        "px": [
+          400,
+          240
+        ],
+        "scale": 2.0,
+        "w": 200.0
+      },
+      "gate": "ssim",
+      "mdl": "G-10/g10_xform_alpha.mdl",
+      "name": "g10_xform_alpha",
+      "note": "a centred / middle box under translate, rotate -0.2, scale 1.3 and a scope alpha 0.6, clipped to (8, 8, 184, 104)",
+      "png": "G-10/g10_xform_alpha.png",
+      "row": "G-10",
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "SPRITE/sprite_draw_kit_a.mdl",
+      "name": "sprite_draw_kit_a",
+      "note": "draw.sprite: fish x4, fish x4 flipX, star x6 rot 0.6, fish x3 rot -1.2 flipX, star x2.5 (fractional), fish x8; clear #101018; sprites resolved under kit_a (sprites.kit_rgba), VM seed 1, view after start",
+      "png": "SPRITE/sprite_draw_kit_a.png",
+      "row": "SPRITE",
+      "sprites": {
+        "kit": "kit_a",
+        "kit_rgba": [
+          4143048703,
+          3974486527,
+          3974486527,
+          724183295,
+          1936681471,
+          3789213183,
+          3587031039,
+          724183295,
+          3649986559,
+          3309447679,
+          4294834687,
+          3907114495,
+          724183295,
+          3351229183
+        ],
+        "list": [
+          {
+            "fnv1a64": "0xa1e36c24a05aefd0",
+            "h": 5,
+            "idx": 0,
+            "png": "textures/sprite_draw_kit_a_s0.png",
+            "w": 7
+          },
+          {
+            "fnv1a64": "0x108a88827832d290",
+            "h": 5,
+            "idx": 1,
+            "png": "textures/sprite_draw_kit_a_s1.png",
+            "w": 5
+          }
+        ]
+      },
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "SPRITE/sprite_draw_kit_b.mdl",
+      "name": "sprite_draw_kit_b",
+      "note": "draw.sprite: fish x4, fish x4 flipX, star x6 rot 0.6, fish x3 rot -1.2 flipX, star x2.5 (fractional), fish x8; clear #101018; sprites resolved under kit_b (sprites.kit_rgba), VM seed 1, view after start",
+      "png": "SPRITE/sprite_draw_kit_b.png",
+      "row": "SPRITE",
+      "sprites": {
+        "kit": "kit_b",
+        "kit_rgba": [
+          505097983,
+          707150079,
+          707150079,
+          4075742975,
+          3098724607,
+          976509183,
+          1245999359,
+          4075742975,
+          2144451071,
+          4066335999,
+          774522111,
+          606092031,
+          4075742975,
+          1818527948
+        ],
+        "list": [
+          {
+            "fnv1a64": "0xcd7321497376ae8e",
+            "h": 5,
+            "idx": 0,
+            "png": "textures/sprite_draw_kit_b_s0.png",
+            "w": 7
+          },
+          {
+            "fnv1a64": "0x104ab8d3149e11d1",
+            "h": 5,
+            "idx": 1,
+            "png": "textures/sprite_draw_kit_b_s1.png",
+            "w": 5
+          }
+        ]
+      },
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_sprite_kit_a.mdl",
+      "name": "g07_particles_sprite_kit_a",
+      "note": "5 star particles at x = 40 + 60 i, size 10 + 6 i, t = 0.1875 i: colour mix_srgb(#FFFFFF, #80C0FF, t) times the nearest-sampled star; clear #101018; sprites resolved under kit_a (sprites.kit_rgba), VM seed 1, view after start",
+      "png": "G-07/g07_particles_sprite_kit_a.png",
+      "row": "G-07",
+      "sprites": {
+        "kit": "kit_a",
+        "kit_rgba": [
+          4143048703,
+          3974486527,
+          3974486527,
+          724183295,
+          1936681471,
+          3789213183,
+          3587031039,
+          724183295,
+          3649986559,
+          3309447679,
+          4294834687,
+          3907114495,
+          724183295,
+          3351229183
+        ],
+        "list": [
+          {
+            "fnv1a64": "0x108a88827832d290",
+            "h": 5,
+            "idx": 0,
+            "png": "textures/g07_particles_sprite_kit_a_s0.png",
+            "w": 5
+          }
+        ]
+      },
+      "textures": []
+    },
+    {
+      "frame": {
+        "h": 160.0,
+        "px": [
+          640,
+          320
+        ],
+        "scale": 2.0,
+        "w": 320.0
+      },
+      "gate": "ssim",
+      "mdl": "G-07/g07_particles_sprite_kit_b.mdl",
+      "name": "g07_particles_sprite_kit_b",
+      "note": "5 star particles at x = 40 + 60 i, size 10 + 6 i, t = 0.1875 i: colour mix_srgb(#FFFFFF, #80C0FF, t) times the nearest-sampled star; clear #101018; sprites resolved under kit_b (sprites.kit_rgba), VM seed 1, view after start",
+      "png": "G-07/g07_particles_sprite_kit_b.png",
+      "row": "G-07",
+      "sprites": {
+        "kit": "kit_b",
+        "kit_rgba": [
+          505097983,
+          707150079,
+          707150079,
+          4075742975,
+          3098724607,
+          976509183,
+          1245999359,
+          4075742975,
+          2144451071,
+          4066335999,
+          774522111,
+          606092031,
+          4075742975,
+          1818527948
+        ],
+        "list": [
+          {
+            "fnv1a64": "0x104ab8d3149e11d1",
+            "h": 5,
+            "idx": 0,
+            "png": "textures/g07_particles_sprite_kit_b_s0.png",
+            "w": 5
+          }
+        ]
+      },
+      "textures": []
+    }
+  ],
+  "check": "cargo test -p meowpuut-kdl --test mdl1_v2_corpus (committed files == a fresh generation)",
+  "format": "mdl1-v2-corpus/1",
+  "generator": "cargo run -p meowpuut-kdl --example mdl1_v2_corpus",
+  "oracle": "crates/meowpuut-kdl/src/raster.rs, the Rust reference raster: a test oracle only, never a device renderer",
+  "rules": {
+    "aa": "Analytic coverage at pixel centres: cov = clamp(0.5 - signed_distance_px, 0, 1), one sample per pixel, the same rule as the v1 raster. Particles: circle = disc of radius size/2, square = axis-aligned box in the current transform.",
+    "frame": "Replay each .mdl once with MKDFrameState zero (clock 0, no touches, no animation). frame.w/h are the list's view size in pt (MDL1 header), scale is px per pt, px the PNG size.",
+    "gate": "swatch: every probe pixel within 1 per channel. ssim: SSIM >= 0.99 over the whole image and per region. reject: mkd_validate refuses the bytes; no PNG.",
+    "images": "IMAGE: src rectangle (u0, v0, u1, v1) fitted into the box (fill stretch; contain / cover uniform scale of the src rectangle's pixel size, centred), clipped to the box rounded by radius (contain also to the fitted image), times alpha and the scope alpha. A slot with no texture, or one whose size differs from IMAGE_DEF, draws #808080 over the rounded box.",
+    "paths": "PATH_EX: curves flattened to 0.25 device px (uniform steps bounded by the second difference). Fill: winding of the flattened subpaths (each implicitly closed) by fill_rule. Stroke: the union of one quad per segment, a join per vertex (miter while 1/cos(turn/2) <= miter_limit, else bevel; round = disc) and a cap per open end (square extends w/2; round = disc), in local units then transformed (non-uniform scale gives an elliptical pen). Dashes start with on at each subpath's first point, run through the closing segment, every dash capped. Coverage = area of the union per pixel (16 sub-scanlines, exact along x). Gradient t over the bounding box of the op's points (control points included), as FLAG_LINEAR_GRAD on shapes.",
+    "pixels": "PNG = straight-alpha sRGB RGBA8. Compositing happens on premultiplied sRGB-encoded values (no linearisation: use a non-sRGB render target format), with BlendMode::composite (drawlist/mod.rs) for all 16 modes; colour ramps with mix_srgb (drawlist/anim.rs).",
+    "sprites": "SPRITE and sprite particles name the cart's own sprite table (MBC1 ext_table, L§9.4). A case's sprites.list[i] is mpl_vm_sprite(vm, i) after mpl_vm_set_env with sprites.kit_rgba (straight-alpha RGBA8, also as PNG; transparent cells 0,0,0,0); the program is the source of vectors/sprite_table.json (SPRITE row) or its particle twin. SPRITE: centred on (cx, cy), w*scale x h*scale units, flipX mirrors u, rot radians (y down, positive turns clockwise on screen) about the centre; a pixel whose centre maps inside the rectangle takes texel (floor(u*w), floor(v*h)) — nearest, hard edges, no coverage AA — premultiplied, times the scope alpha. A SPRITE index without an uploaded texture draws nothing. Sprite particles: the texture fitted into the particle square, nearest, modulated by the premultiplied ramp colour (as image particles).",
+    "text": "TEXT_BOX: lines are the payload's line_start slices, never re-broken. Lines stack by line_h from the box top; valign shifts the block by 0 / (h - n*line_h)/2 / h - n*line_h. Each glyph cell is advance x size (advance = mkd_text_width's table x size), centred in its line (top = line top + (line_h - size)/2), baseline 0.75*size below the cell top. Trailing spaces and \\n hang; align places the rest (left, centre, right of w); justify uses text::justify_line_positions (slack shared by spaces and CJK gaps, a paragraph's last line left). A glyph takes the last span covering its first byte, else the op's colour and weight. Glyph shapes follow the v1 asset-free TEXT path: the MPGT (Cubic 11) glyph stretched over its cell, bold when weight >= 2, family 4 (pixel) stamps the pixel atlas; a character the MPGT table lacks (it holds the keyboard's set, not all CJK) draws a hollow box (tofu): x inset 0.1*advance, y from 0.08*size to 0.92*size of the cell, stroke 0.07*size. No system font is read, so goldens are identical on every machine. Italic shears x by 0.2 per unit above the baseline. Underline / strike: one bar per run of consecutive glyphs sharing the bit and colour, from the run's first pen to its last glyph's advance, 0.07*size thick, centred 0.11*size below / 0.25*size above the baseline. A replayer setting platform faces matches pens, baselines, bars and colours, not glyph interiors.",
+    "textures": "IMAGE_DEF.sha256 = the texture's img: id, host::images::pixel_id = SHA-256(MEWIMG1\\0 | w u16le | h u16le | straight RGBA8 rows) of the decoded PNG listed in the case (textures[].sha256), the same id mpl_vm_image_encode returns. Image particles and IMAGE sample bilinear on premultiplied texels (clamp to edge, texel centres at +0.5) (IMAGE nearest when sampling = 1); particles are modulated by the premultiplied ramp colour. A slot without a texture draws neutral grey #808080 (L§9.5).",
+    "vectors": "Replay each vectors/*.json once through the platform binding, ops in order. create = mpl_vm_create(program.source, program.host, program.caps_mask, seed) (a later create destroys the previous VM; after P1 caps_mask may be UINT32_MAX, Core clamps to the host profile); step = one MPLVmEvent per call; repeat n = the same call n times, expect = the last result; set_env = env_base overlaid with the op's patch. Every expect field must match exactly: rc, status, save_dirty, fuel_used, sfx/haptic arrays, wake_at_tick, len, blob_hex, slots, drained events; fnv1a64 = FNV-1a 64 of the MDL1 bytes (render_view) or of the samples' little-endian bytes (synth_pcm, mixer_render's out); mixer vectors carry a pcm table their starts index (see g16_mixer's note). `calls` names the C and JNI function of each op; rust_only keys have no C accessor."
+  },
+  "vectors": [
+    {
+      "name": "g12_wake_skip",
+      "note": "a 0.5 s timer: start reports wake_at_tick 15 (30 Hz); skip_ticks(100) stops at 14 (never onto the wake tick); stepping tick 15 fires the timer (wake 0 = input only); the next view runs out of fuel (rc 1, len 0) and the host keeps showing its last frame",
+      "path": "vectors/g12_wake_skip.json",
+      "row": "G-12"
+    },
+    {
+      "name": "g13_pools_600",
+      "note": "particles.emit/step determinism: seed 0x006d6577, start + 600 ticks, then the view; the view hash is 18245781042533010295 (cap_g13_vm_particles.rs)",
+      "path": "vectors/g13_pools_600.json",
+      "row": "G-13"
+    },
+    {
+      "name": "g14_msb1_round_trip",
+      "note": "tick mutates every save field; mpl_vm_save → MSB1 bytes; a fresh VM (seed 99) shows the defaults, loads the blob (rc 0, view = the mutated one), then the blob with its last byte ^ 0x01 (rc -5 E-SAV-002 「存檔已重置」, view = the defaults again)",
+      "path": "vectors/g14_msb1_round_trip.json",
+      "row": "G-14"
+    },
+    {
+      "name": "g15_haptic_caps",
+      "note": "haptic bytes: bit 7 set = pattern fx_index (0x80 | i), clear = tap 0 light / 1 medium / 2 heavy. Presses cycle mode 0 thump, 1 rumble, 2 thump+rumble in one step (the second replaces), 3 tap heavy. Third pattern in a second is dropped; low_power mutes all; reduce_motion turns a pattern into one light tap",
+      "path": "vectors/g15_haptic_caps.json",
+      "row": "G-15"
+    },
+    {
+      "name": "g16_synth",
+      "note": "sfx bytes are CANVAS.md §9.2 u32 commands (kind 2 = synth: fx_index, pitch clamped to -24..24, gain in 1/15); a press spends 2 of the 24 synth slots of the second, the next ticks stage 8, 8, 6 (8 is the per-step cap), then nothing until tick 30 opens the next second (8). synth_pcm is 16-bit mono at FX_SAMPLE_RATE; fnv1a64 over the samples' little-endian bytes",
+      "path": "vectors/g16_synth.json",
+      "row": "G-16"
+    },
+    {
+      "name": "g16_mixer",
+      "note": "48 kHz mono s16. Build the pcm table first: pcm[i] = mpl_vm_synth_pcm(patch, semitone), checked against samples and fnv1a64. A start's pcm is an index into it (null = an empty voice, len 0). Starts begin at the buffer's first frame in order; a start beyond 8 sounding voices steals the oldest. expect.ended = ended_ids[0..n_ended] in order (stolen or empty starts, then voices finished in this buffer); peak = max |sample| of out; fnv1a64 over out's little-endian bytes. Limiter: voices sum with -12 dBFS headroom, an instant-attack / 50 ms-release peak limiter holds the sum <= -12 dBFS, then x volume, truncated: |sample| <= 8230 x volume",
+      "path": "vectors/g16_mixer.json",
+      "row": "G-16"
+    },
+    {
+      "name": "g17_router",
+      "note": "host pointer ids are opaque u64; coordinates in MPLVmEvent units (pads layout keys: 26 pads, 3 rows); each drain is one frame and its events go to mpl_vm_step in order",
+      "path": "vectors/g17_router.json",
+      "row": "G-17"
+    },
+    {
+      "name": "g18_motion",
+      "note": "each tick the host sets gravity_q (motion_on 1) and steps; the view draws gravity x/y/z as bar positions, so its hash shows what motion.* read. `reads` (Rust state: available, gravity) is informational. Off → zeros; gravity_q 17 → rc -2 (MPL_VM_E_ARG)",
+      "path": "vectors/g18_motion.json",
+      "row": "G-18"
+    },
+    {
+      "name": "sprite_table",
+      "note": "sprite 0 fish 7x5 [accent, ink], sprite 1 star 5x5 [pill, accent2, border] (25 cells: odd, so the packed table has a spare nibble); kit_a = the default env kit, then set_env kit_rgba = kit_b (dark, translucent border #6C6488CC); idx 2 is past the table. The view's MDL1 does not depend on the kit (fnv equal before and after)",
+      "path": "vectors/sprite_table.json",
+      "row": "SPRITE"
+    }
+  ]
+}

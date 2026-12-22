@@ -357,3 +357,72 @@ fn json_entry_point_and_limits() {
     assert_eq!(seal.kind, Kind::Bundled);
     assert_eq!(seal.len + payload.len(), package.len());
 }
+
+/// `b` with a Mew theme naming one 64 x 32 picture.
+fn with_mew(mut b: Bundle) -> (Bundle, String) {
+    let id = "5f".repeat(32);
+    let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x10\0\0\0\x3f\0\0\x1f\0\0".to_vec();
+    let len = (webp.len() - 8) as u32;
+    webp[4..8].copy_from_slice(&len.to_le_bytes());
+    b.files.push(("soft.meow".into(), format!("@meow 8.0 for keyboard.theme\nlet cat = asset.image(\"img:{id}\")\n").into_bytes()));
+    b.files.push((format!("{id}.webp"), webp));
+    b.manifest["mew"] = json!({"theme": "soft", "images": [id]});
+    (b, id)
+}
+
+#[test]
+fn a_mew_theme_and_its_pictures_are_signed_and_installed_as_they_are() {
+    let (b, id) = with_mew(Bundle::sample());
+    let dir = temp_dir("mew");
+    let state = install(&b, &State::default(), &dir).unwrap();
+    verify(&dir, "sakura_tea@3", &state).unwrap();
+    let opened = open(&b.build()).unwrap();
+    for (name, data) in &b.files[b.files.len() - 2..] {
+        assert_eq!(opened.skin.files.iter().find(|(n, _)| n == name).map(|(_, d)| d), Some(data), "{name}");
+    }
+    let picture = dir.join("sakura_tea").join("3").join(format!("{id}.webp"));
+    fs::write(&picture, b"other pixels").unwrap();
+    assert_eq!(verify(&dir, "sakura_tea@3", &state), Err(Code::Tampered));
+}
+
+#[test]
+fn a_mew_theme_with_a_picture_it_does_not_name_or_that_is_no_webp_is_refused() {
+    let validate = |b: &Bundle| {
+        let raw = b.raw_entries();
+        let entries: Vec<_> = raw.iter().map(|(n, d)| meowpuut_skin::archive::Entry { name: n, data: d }).collect();
+        meowpuut_skin::manifest::validate(&entries, &b.id, b.rev).map(|_| ()).map_err(|e| e.code)
+    };
+    let (good, _) = with_mew(Bundle::sample());
+    assert_eq!(validate(&good), Ok(()));
+    let (mut unnamed, _) = with_mew(Bundle::sample());
+    let at = unnamed.files.len() - 2;
+    unnamed.files[at].1 = b"@meow 8.0 for keyboard.theme\n".to_vec();
+    assert_eq!(validate(&unnamed), Err(Code::Manifest));
+    let (mut moving, _) = with_mew(Bundle::sample());
+    moving.files.last_mut().unwrap().1[20] |= 0x02;
+    assert_eq!(validate(&moving), Err(Code::Image));
+    let (mut loose, _) = with_mew(Bundle::sample());
+    loose.manifest.as_object_mut().unwrap().remove("mew");
+    assert_eq!(validate(&loose), Err(Code::Archive));
+}
+
+/// Packs a skin folder (manifest.json beside its files) with the published test key, for a Debug build.
+#[test]
+#[ignore = "writes MEW_PACK_OUT from the folder MEW_PACK"]
+fn pack_a_folder_with_the_test_key() {
+    let dir = std::path::PathBuf::from(std::env::var("MEW_PACK").expect("MEW_PACK"));
+    let mut b = Bundle::sample();
+    b.manifest = serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+    b.id = b.manifest["id"].as_str().unwrap().to_string();
+    b.rev = b.manifest["rev"].as_u64().unwrap() as u32;
+    b.files = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .filter(|e| e.file_type().unwrap().is_file() && e.file_name() != "manifest.json" && !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| (e.file_name().into_string().unwrap(), fs::read(e.path()).unwrap()))
+        .collect();
+    let package = b.build();
+    open(&package).expect("opens as the app opens it");
+    fs::write(std::env::var("MEW_PACK_OUT").expect("MEW_PACK_OUT"), &package).unwrap();
+    println!("{} bytes", package.len());
+}

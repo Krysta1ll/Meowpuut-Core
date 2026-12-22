@@ -1,0 +1,18 @@
+# OUTFITS §2.3: the bake is bit-identical on every platform and thread count.
+disallowed-methods = [
+    { path = "f64::mul_add", reason = "FMA changes the bits (OUTFITS §2.3 rule 1)" },
+    { path = "f32::mul_add", reason = "FMA changes the bits (OUTFITS §2.3 rule 1)" },
+    { path = "rayon::iter::ParallelIterator::sum", reason = "parallel reductions depend on the split (OUTFITS §2.3 rule 3)" },
+    { path = "rayon::iter::ParallelIterator::product", reason = "parallel reductions depend on the split (OUTFITS §2.3 rule 3)" },
+    { path = "rayon::iter::ParallelIterator::reduce", reason = "parallel reductions depend on the split (OUTFITS §2.3 rule 3)" },
+    { path = "rayon::iter::ParallelIterator::reduce_with", reason = "parallel reductions depend on the split (OUTFITS §2.3 rule 3)" },
+    { path = "rayon::iter::ParallelIterator::fold", reason = "parallel reductions depend on the split (OUTFITS §2.3 rule 3)" },
+    { path = "f64::sin", reason = "libm differs across platforms; use math::sin_cos" },
+    { path = "f64::cos", reason = "libm differs across platforms; use math::sin_cos" },
+    { path = "f64::tan", reason = "libm differs across platforms" },
+    { path = "f64::atan2", reason = "libm differs across platforms" },
+    { path = "f64::acos", reason = "libm differs across platforms" },
+    { path = "f64::exp", reason = "libm differs across platforms" },
+    { path = "f64::ln", reason = "libm differs across platforms" },
+    { path = "f64::powf", reason = "libm differs across platforms" },
+]

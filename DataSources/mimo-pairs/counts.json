@@ -1,9 +1,9 @@
 {
  "rule": "kl:4200000",
  "spoken_weight": 10,
- "pairs_counted": 4688159,
+ "pairs_counted": 4670266,
  "pairs_kept": 4200000,
- "bytes": 13116504,
+ "bytes": 13131740,
  "exclude_files": {
   "heldout-sentences.tsv": "9900cbf23feaeb4d479515c401c2cbfa55b29fd053f5450bacf00e3b5c4ced5a",
   "test2-sentences.tsv": "fbd1614b920d480a9f87c89230f46f719b67ad043c70509d473193099c5a95fd",
@@ -17,327 +17,327 @@
    "characters": 898522,
    "sentences_blocked": 963,
    "clauses_excluded": 8,
-   "pairs": 245032,
-   "pair_tokens": 627572,
-   "words": 520223
+   "pairs": 242117,
+   "pair_tokens": 635345,
+   "words": 527995
   },
   "commonvoice-zh-TW": {
    "clauses": 15632,
    "characters": 115104,
    "sentences_blocked": 568,
-   "pairs": 51395,
-   "pair_tokens": 77376,
-   "words": 61764
+   "pairs": 51347,
+   "pair_tokens": 77526,
+   "words": 61912
   },
   "commonvoice-zh-CN": {
    "clauses": 963,
    "characters": 9059,
    "sentences_blocked": 71,
-   "pairs": 4963,
-   "pair_tokens": 6014,
-   "words": 5054
+   "pairs": 4950,
+   "pair_tokens": 6026,
+   "words": 5065
   },
   "everyday": {
    "clauses": 135628,
    "characters": 994292,
    "clauses_excluded": 89,
    "sentences_blocked": 33,
-   "pairs": 211979,
-   "pair_tokens": 712240,
-   "words": 577235
+   "pairs": 209334,
+   "pair_tokens": 722352,
+   "words": 587347
   },
   "everyday-chat-2": {
    "clauses": 69043,
    "characters": 460074,
    "sentences_blocked": 10,
    "clauses_excluded": 13,
-   "pairs": 139041,
-   "pair_tokens": 333825,
-   "words": 264937
+   "pairs": 138151,
+   "pair_tokens": 337586,
+   "words": 268698
   },
   "everyday-written-2": {
    "clauses": 109025,
-   "characters": 880437,
+   "characters": 880435,
    "sentences_blocked": 39,
    "clauses_excluded": 19,
-   "pairs": 250211,
-   "pair_tokens": 613718,
-   "words": 505113
+   "pairs": 248887,
+   "pair_tokens": 617033,
+   "words": 508429
   },
   "everyday-mixed-2": {
    "clauses": 13077,
    "characters": 48755,
    "clauses_excluded": 1,
-   "pairs": 15402,
-   "pair_tokens": 43376,
-   "words": 30301
+   "pairs": 15330,
+   "pair_tokens": 44525,
+   "words": 31450
   },
   "modern-chat-3": {
    "clauses": 98386,
    "characters": 1174000,
    "sentences_blocked": 60,
-   "pairs": 274951,
-   "pair_tokens": 739305,
-   "words": 641715
+   "pairs": 273108,
+   "pair_tokens": 744781,
+   "words": 647191
   },
   "modern-domains-3": {
    "clauses": 295498,
    "characters": 4991813,
    "sentences_blocked": 246,
-   "pairs": 989129,
-   "pair_tokens": 2800548,
-   "words": 2505434
+   "pairs": 988775,
+   "pair_tokens": 2799191,
+   "words": 2504070
   },
   "colloc-chat-4": {
    "clauses": 632347,
    "characters": 7678131,
    "sentences_blocked": 352,
-   "pairs": 1193244,
-   "pair_tokens": 4818538,
-   "words": 4190306
+   "pairs": 1187310,
+   "pair_tokens": 4846410,
+   "words": 4218174
   },
   "colloc-domains-4": {
    "clauses": 112690,
    "characters": 1805428,
    "sentences_blocked": 32,
-   "pairs": 436751,
-   "pair_tokens": 1051396,
-   "words": 938851
+   "pairs": 435848,
+   "pair_tokens": 1052741,
+   "words": 940196
   },
   "crosswoz-train": {
    "clauses": 214924,
    "characters": 1683386,
    "sentences_blocked": 1886,
    "clauses_excluded": 5,
-   "pairs": 71086,
-   "pair_tokens": 1169846,
-   "words": 995983
+   "pairs": 71001,
+   "pair_tokens": 1176822,
+   "words": 1002959
   },
   "crosswoz-val": {
    "clauses": 21681,
    "characters": 168420,
    "sentences_blocked": 173,
    "clauses_excluded": 2,
-   "pairs": 19657,
-   "pair_tokens": 117058,
-   "words": 99582
+   "pairs": 19654,
+   "pair_tokens": 117748,
+   "words": 100272
   },
   "crosswoz-test": {
    "clauses": 21481,
    "characters": 168049,
    "sentences_blocked": 189,
-   "pairs": 19721,
-   "pair_tokens": 116640,
-   "words": 99288
+   "pairs": 19699,
+   "pair_tokens": 117230,
+   "words": 99878
   },
   "kdconv-film-train": {
    "clauses": 63504,
    "characters": 449895,
    "sentences_blocked": 240,
-   "pairs": 68935,
-   "pair_tokens": 317286,
-   "words": 263776
+   "pairs": 68411,
+   "pair_tokens": 321776,
+   "words": 268266
   },
   "kdconv-film-dev": {
    "clauses": 9417,
    "characters": 68532,
    "sentences_blocked": 34,
-   "pairs": 18227,
-   "pair_tokens": 47470,
-   "words": 39709
+   "pairs": 18103,
+   "pair_tokens": 47918,
+   "words": 40157
   },
   "kdconv-film-test": {
    "clauses": 9917,
    "characters": 71816,
    "sentences_blocked": 40,
-   "pairs": 17761,
-   "pair_tokens": 49587,
-   "words": 41483
+   "pairs": 17658,
+   "pair_tokens": 50072,
+   "words": 41968
   },
   "kdconv-music-train": {
    "clauses": 38867,
-   "characters": 283039,
+   "characters": 282982,
    "sentences_blocked": 128,
-   "pairs": 38703,
-   "pair_tokens": 205653,
-   "words": 173430
+   "pairs": 38325,
+   "pair_tokens": 208032,
+   "words": 175866
   },
   "kdconv-music-dev": {
    "clauses": 5896,
-   "characters": 44234,
+   "characters": 44227,
    "sentences_blocked": 18,
-   "pairs": 11211,
-   "pair_tokens": 31447,
-   "words": 26710
+   "pairs": 11107,
+   "pair_tokens": 31688,
+   "words": 26958
   },
   "kdconv-music-test": {
    "clauses": 6378,
-   "characters": 47771,
+   "characters": 47760,
    "sentences_blocked": 26,
-   "pairs": 11061,
-   "pair_tokens": 33903,
-   "words": 28647
+   "pairs": 10950,
+   "pair_tokens": 34127,
+   "words": 28882
   },
   "kdconv-travel-train": {
    "clauses": 41754,
-   "characters": 304469,
+   "characters": 304466,
    "sentences_blocked": 359,
-   "pairs": 41238,
-   "pair_tokens": 207952,
-   "words": 177442
+   "pairs": 41159,
+   "pair_tokens": 208672,
+   "words": 178165
   },
   "kdconv-travel-dev": {
    "clauses": 6287,
    "characters": 47152,
    "sentences_blocked": 34,
-   "pairs": 10891,
-   "pair_tokens": 31522,
-   "words": 27097
+   "pairs": 10853,
+   "pair_tokens": 31596,
+   "words": 27171
   },
   "kdconv-travel-test": {
    "clauses": 6338,
    "characters": 47812,
    "sentences_blocked": 96,
-   "pairs": 9920,
-   "pair_tokens": 32044,
-   "words": 27543
+   "pairs": 9892,
+   "pair_tokens": 32078,
+   "words": 27577
   },
   "massive-zh-TW": {
    "clauses": 16798,
    "characters": 148021,
    "sentences_blocked": 214,
-   "pairs": 37230,
-   "pair_tokens": 99213,
-   "words": 82420
+   "pairs": 36738,
+   "pair_tokens": 101306,
+   "words": 84513
   },
   "massive-zh-CN": {
    "clauses": 16468,
    "characters": 168078,
    "sentences_blocked": 196,
-   "pairs": 39255,
-   "pair_tokens": 111525,
-   "words": 95060
+   "pairs": 38594,
+   "pair_tokens": 113772,
+   "words": 97307
   },
   "hydrogen-chat-5": {
    "clauses": 33345,
    "characters": 411614,
    "sentences_blocked": 14,
-   "pairs": 135699,
-   "pair_tokens": 265817,
-   "words": 233206
+   "pairs": 135270,
+   "pair_tokens": 267536,
+   "words": 234925
   },
   "hydrogen-written-5": {
    "clauses": 32404,
    "characters": 532868,
    "sentences_blocked": 34,
-   "pairs": 177178,
-   "pair_tokens": 315622,
-   "words": 283382
+   "pairs": 177141,
+   "pair_tokens": 315703,
+   "words": 283463
   },
   "hydrogen-mixed-5": {
    "clauses": 3368,
    "characters": 38158,
    "sentences_blocked": 3,
-   "pairs": 17188,
-   "pair_tokens": 23747,
-   "words": 21665
+   "pairs": 17162,
+   "pair_tokens": 23903,
+   "words": 21821
   },
   "hydrogen-chat-6": {
    "clauses": 112616,
    "characters": 1838221,
    "sentences_blocked": 86,
-   "pairs": 462333,
-   "pair_tokens": 1146208,
-   "words": 1036289
+   "pairs": 460373,
+   "pair_tokens": 1152094,
+   "words": 1042175
   },
   "hydrogen-written-6": {
    "clauses": 66156,
    "characters": 1028926,
    "sentences_blocked": 30,
-   "pairs": 327171,
-   "pair_tokens": 620904,
-   "words": 555170
+   "pairs": 326875,
+   "pair_tokens": 621670,
+   "words": 555936
   },
   "hydrogen-mixed-6": {
    "clauses": 8509,
    "characters": 115784,
    "sentences_blocked": 2,
-   "pairs": 43754,
-   "pair_tokens": 69594,
-   "words": 64569
+   "pairs": 43725,
+   "pair_tokens": 69758,
+   "words": 64733
   },
   "hydrogen-chat-7": {
    "clauses": 175462,
    "characters": 2984364,
    "sentences_blocked": 174,
-   "pairs": 688528,
-   "pair_tokens": 1851483,
-   "words": 1681224
+   "pairs": 685406,
+   "pair_tokens": 1860809,
+   "words": 1690550
   },
   "hydrogen-written-7": {
    "clauses": 82877,
    "characters": 1395026,
    "sentences_blocked": 59,
-   "pairs": 438555,
-   "pair_tokens": 835970,
-   "words": 753567
+   "pairs": 438389,
+   "pair_tokens": 836547,
+   "words": 754143
   },
   "hydrogen-mixed-7": {
    "clauses": 12706,
    "characters": 164237,
    "sentences_blocked": 5,
-   "pairs": 62036,
-   "pair_tokens": 100201,
-   "words": 91593
+   "pairs": 61908,
+   "pair_tokens": 100467,
+   "words": 91859
   },
   "hydrogen-chat-8": {
    "clauses": 48307,
    "characters": 770938,
    "sentences_blocked": 31,
-   "pairs": 236856,
-   "pair_tokens": 480325,
-   "words": 433296
+   "pairs": 235669,
+   "pair_tokens": 483695,
+   "words": 436666
   },
   "hydrogen-written-8": {
    "clauses": 7552,
    "characters": 106744,
    "sentences_blocked": 4,
-   "pairs": 39840,
-   "pair_tokens": 66158,
-   "words": 58619
+   "pairs": 39701,
+   "pair_tokens": 66614,
+   "words": 59075
   },
   "hydrogen-chat-9": {
    "clauses": 872068,
    "characters": 12968858,
    "sentences_blocked": 425,
    "clauses_excluded": 16,
-   "pairs": 1735164,
-   "pair_tokens": 8435264,
-   "words": 7576290
+   "pairs": 1727632,
+   "pair_tokens": 8486962,
+   "words": 7627988
   },
   "hydrogen-written-9": {
    "clauses": 241594,
    "characters": 4647919,
    "sentences_blocked": 159,
    "clauses_excluded": 1,
-   "pairs": 876246,
-   "pair_tokens": 2728504,
-   "words": 2507653
+   "pairs": 873185,
+   "pair_tokens": 2738643,
+   "words": 2517792
   },
   "luna-chat-10": {
    "clauses": 42124,
    "characters": 630919,
    "sentences_blocked": 6,
-   "pairs": 249658,
-   "pair_tokens": 421008,
-   "words": 378966
+   "pairs": 248640,
+   "pair_tokens": 423844,
+   "words": 381802
   },
   "luna-written-10": {
    "clauses": 20395,
    "characters": 306148,
-   "pairs": 131909,
-   "pair_tokens": 197763,
-   "words": 177385
+   "pairs": 131872,
+   "pair_tokens": 197885,
+   "words": 177507
   }
  }
 }

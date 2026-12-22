@@ -1,0 +1,4 @@
+source: crates/meowpuut-skin/tests/ugc_theme.rs:831 with the header changed to @meow 8.0
+kind: error
+code: E-SYN-004
+why: `stage` is the withdrawn 7.0 draft block (L2.4), not 6.0 grammar

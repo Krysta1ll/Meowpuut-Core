@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 //! Custom skins: the platform-neutral core of `plans/custom-skins.md` (v2).
 //!
 //! A skin is made and signed only on the developer's machine. This crate holds
@@ -33,6 +33,7 @@
 //! step: the signed `payloadSha256` is the hash of the plaintext archive.
 
 pub mod archive;
+pub mod blocklist;
 pub mod codec;
 pub mod container;
 pub mod crypto;
@@ -42,6 +43,7 @@ pub mod manifest;
 pub mod names;
 pub mod request;
 pub mod revoke;
+pub mod share;
 pub mod sound;
 pub mod trust;
 pub mod ugc_dsl;
@@ -86,10 +88,14 @@ pub mod limits {
     pub const STATE_JSON: usize = 192 * 1024;
     /// Largest pasted redemption ID text.
     pub const REQUEST_TEXT: usize = 2048;
-    /// Most skins installed on one device.
-    pub const INSTALLED: usize = 12;
+    /// Most skins installed on one device, the ones the app ships and downloads included.
+    pub const INSTALLED: usize = 64;
     /// Decoded RGBA of all images of one skin.
     pub const DECODED_IMAGES: usize = 4 * 1024 * 1024;
+    /// Largest Mew source of a skin.
+    pub const MEW_SOURCE: usize = 128 * 1024;
+    /// Most pictures a Mew source names (LANGUAGE.md §9.5).
+    pub const MEW_IMAGES: usize = 4;
     /// Allocation limit handed to the PNG decoder.
     pub const PNG_DECODER: usize = 8 * 1024 * 1024;
     /// PCM bytes of all sounds of one skin.
@@ -296,6 +302,17 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+fn fill_random(bytes: &mut [u8]) -> Result<()> {
+    getrandom::fill(bytes).map_err(|_| Error::from(Code::Random))
+}
+
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+fn fill_random(_: &mut [u8]) -> Result<()> {
+    // Bare WASM supports the pure theme validator. Entropy is unavailable.
+    fail(Code::Random, "the bare WASM host does not provide OS randomness")
+}
 
 /// Result with [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;

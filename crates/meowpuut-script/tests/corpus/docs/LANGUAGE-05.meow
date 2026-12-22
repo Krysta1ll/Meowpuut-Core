@@ -1,0 +1,6 @@
+@meow 8.0 for deco.widget
+let photo = asset.image("img:9f2c4e1a0b7d3c5e6f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6")
+view small {
+  draw.image(photo, 0, 0, box.w, box.h, {fit: "cover", radius: 16})
+  draw.text(fmt("{}:{:02}", clock.hour, clock.minute), 16, box.h - 24, {size: 22, color: kit.ink})
+}

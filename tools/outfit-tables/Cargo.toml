@@ -1,0 +1,12 @@
+[package]
+name = "outfit-tables"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Generates meowpuut-script's garment_table.rs from Meowpuut-Pets assets/outfits/GARMENTS.toml (PET_OUTFIT §1.4)"
+
+# Not a member of the Core workspace: a build tool with its own dependency.
+[workspace]
+
+[dependencies]
+toml = "0.8"

@@ -17,7 +17,7 @@ from blocked_terms import drop_hit, en_hit, ja_hit, sections as blocked_sections
 from mimo_binary import _is_fully_spelled_reading, write_mimo_binaries
 from mimo_jp_compile import write_mimo_jp
 from mimo_latin import latin_rows
-from mimo_pairs import counted_words, default_text, split_counts, spoken_counts, write_pair_table
+from mimo_pairs import SPOKEN_WEIGHT, counted_words, default_text, split_counts, spoken_counts, write_pair_table
 from mimo_phrases import phrases
 from mimo_names import names
 from mimo_pipeline import clamp_i16_weight, load_mimo_sc_dataset, load_mimo_tc_dataset, numbered_pinyin
@@ -144,6 +144,13 @@ def authored(name):
         yield number, fields
 
 
+def big5_character(character):
+    """In Big5, the character set of Traditional text."""
+    try: character.encode("big5")
+    except UnicodeEncodeError: return False
+    return True
+
+
 @functools.lru_cache(maxsize=None)
 def tc_dataset():
     """mimo-tc with three kinds of rows corrected, each found from the data itself:
@@ -158,16 +165,21 @@ def tc_dataset():
       1e-10 or more.
     - A Simplified character that McBopomofo also lists as an old character of its own, with old
       readings never seen in its text (还 bu4, 过 guo1): such a row (weight 1) is dropped when the
-      reading is neither one of the Traditional characters that simplify to it nor in mimo-sc."""
+      reading is neither one of the Traditional characters that simplify to it nor in mimo-sc.
+    - A Simplified character McBopomofo lists as its own Traditional form (剥 bao1, 唠 lao4, 媪 ao3)
+      that is no Big5 character, so never written in Traditional text, while one Traditional
+      character simplifies to it (剝 -> 剥): the row is that character's (剝 bao1). Kept as it was,
+      it is the only Traditional form of its reading, and Traditional output showed 剥."""
     data = dict(load_mimo_tc_dataset())
     entries = [tuple(row) for row in data["entries"]]
     forms = collections.defaultdict(collections.Counter)
-    via = collections.defaultdict(set)
+    via, via_forms = collections.defaultdict(set), collections.defaultdict(set)
     for hant, hans, code, _ in entries:
         if len(hant) > 1 and len(hant) == len(hans):
             for t, s, sound in zip(hant, hans, code.split()): forms[(t, sound)][s] += 1
         elif len(hant) == 1 and hant != hans:
             via[hans].add(code)
+            via_forms[hans].add(hant)
     sc_entries = load_mimo_sc_dataset()["entries"]
     sc_readings = collections.defaultdict(set)
     sc_words, sc_spelled = collections.defaultdict(list), set()
@@ -177,7 +189,7 @@ def tc_dataset():
         else:
             if frequency >= 1e-11: sc_words[code].append(hans)
             if frequency >= 1e-10: sc_spelled.update(zip(hans, code.split()))
-    cleaned, remapped, dropped, remapped_words = [], 0, 0, {}
+    cleaned, remapped, dropped, retraditional, remapped_words = {}, 0, 0, 0, {}
     for hant, hans, code, weight in entries:
         if len(hant) == 1 and hant != hans and forms[(hant, code)][hant] > forms[(hant, code)][hans]:
             hans = hant; remapped += 1
@@ -189,8 +201,13 @@ def tc_dataset():
                 hans = kept[0]; remapped += 1
         elif len(hant) == 1 and hant == hans and weight <= 1 and hans in via and code not in via[hans] | sc_readings[hans]:
             dropped += 1; continue
-        cleaned.append([hant, hans, code, weight])
-    data["entries"], data["remapped_character_forms"], data["dropped_variant_readings"] = cleaned, remapped, dropped
+        elif len(hant) == 1 and hant == hans and len(via_forms[hans]) == 1 and not big5_character(hant):
+            hant = next(iter(via_forms[hans])); retraditional += 1
+        # A row moved onto one mimo-tc has (剥 bo1 -> 剝 bo1) keeps the heavier weight.
+        cleaned[(hant, hans, code)] = max(weight, cleaned.get((hant, hans, code), weight))
+    data["entries"] = [[*key, weight] for key, weight in cleaned.items()]
+    data["remapped_character_forms"], data["dropped_variant_readings"] = remapped, dropped
+    data["simplified_characters_given_traditional_form"] = retraditional
     # Converter spellings of remapped words that mimo-sc never writes (大坂, not 分子): their counts
     # in the source text are of the remapped word.
     data["remapped_words"] = remapped_words
@@ -202,8 +219,33 @@ def imported_words(converter=None):
     entries = {(hant, hans, code): int(weight) for hant, hans, code, weight in tc_data["entries"]}
     skipped = tc_data.get("skipped_rows", 0)
     print(f"mimo-tc source: {len(entries):,} accepted readings; {skipped} unsupported/mismatched rows excluded; "
-          f"{tc_data['remapped_character_forms']} character forms set by reading; {tc_data['dropped_variant_readings']} old variant readings dropped")
+          f"{tc_data['remapped_character_forms']} character forms set by reading; {tc_data['dropped_variant_readings']} old variant readings dropped; "
+          f"{tc_data['simplified_characters_given_traditional_form']} Simplified characters given their Traditional form")
     return entries, tc_data.get("st_map", {})
+
+
+def convert_script(converter, texts, *options):
+    lines = subprocess.run([converter, *options], input="\n".join(texts) + "\n", text=True, capture_output=True, check=True).stdout.splitlines()
+    if len(lines) != len(texts): raise ValueError("script conversion mismatch")
+    return dict(zip(texts, lines))
+
+
+@functools.lru_cache(maxsize=None)
+def character_sounds():
+    """The readings each character has in mimo-tc and mimo-sc, alone or inside a word."""
+    sounds = collections.defaultdict(set)
+    rows = [(text, code) for hant, hans, code, _ in tc_dataset()["entries"] for text in (hant, hans)]
+    for text, code in rows + [(hans, code) for hans, code, _ in load_mimo_sc_dataset()["entries"]]:
+        for character, sound in zip(text, code.split()): sounds[character].add(sound)
+    return sounds
+
+
+def same_word(hant, hans, code, simplified):
+    """Whether two spellings are one word read `code`, not two words for one thing (極速表現 / 最高车速):
+    each Traditional character simplifies to the one beside it, or both have that reading (帳 / 账)."""
+    sounds = character_sounds()
+    return all(t == s or simplified[t] == s or sound in sounds[t] & sounds[s]
+               for t, s, sound in zip(hant, hans, code.split()))
 
 
 NAME_BASE, NAME_STEP = 2400, 450  # weight of a name: base + step x ln(Wikipedia editions that have it)
@@ -222,9 +264,11 @@ def merge_simplified(tc_bundle, converter, with_phrases):
     valid = [(hans, reading, float(freq)) for hans, reading, freq in sc_data["entries"]]
     skipped = int(sc_data.get("excluded_invalid_rows", 0))
     # mimo-sc also lists some Traditional spellings (鹹 next to 咸, 臺北 next to 台北). A row whose text the
-    # platform simplifies to another text that is listed with the same reading is that word again:
-    # it counts for that text, with the larger of the two frequencies, and its own spelling is kept
-    # as a Traditional form of that text (main() adds it below the kept form). Only when each
+    # platform simplifies to another text that is listed with the same reading, in mimo-sc or in
+    # mimo-tc (悶 men4: mimo-sc has 闷 only as men1), is that word again: it counts for that text,
+    # with the larger of the two frequencies, and its own spelling is kept as a Traditional form of
+    # that text (main() adds it below the kept form). Left unfolded, it was a Simplified word written
+    # in Traditional characters, shown in Simplified output (悶, 鎬, 噁 for men, gao, e). Only when each
     # character the platform changes is outside GB2312, so it is no Simplified character of its own
     # (摔跤 stays: 跤 is Simplified too, though the platform writes it 交; 份子 stays the same way).
     def simplified_character(character):
@@ -239,7 +283,7 @@ def merge_simplified(tc_bundle, converter, with_phrases):
     folded, traditional_forms, folded_texts = {}, {}, {}
     for hans, reading, frequency in valid:
         other = simplified.get(hans, hans)
-        if (other != hans and len(other) == len(hans) and (other, reading) in listed
+        if (other != hans and len(other) == len(hans) and ((other, reading) in listed or (other, reading) in canonical)
                 and all(a == b or not simplified_character(a) for a, b in zip(hans, other))):
             if frequency >= 1e-11: traditional_forms[(hans, other, reading)] = frequency
             folded_texts[hans] = other
@@ -283,39 +327,83 @@ def merge_simplified(tc_bundle, converter, with_phrases):
         native_keys.add(key)
         phrase_counts[key] = (written, spoken)
     # Names (scripts/mimo_names.py, from Wikidata) and the project's own lists of working words of many
-    # fields (Resources/Lexicon/terms.tsv), read character by character. They are typed in full or not
+    # fields (Resources/Lexicon/terms.tsv). They are typed in full or not
     # at all, so they sit below everyday words; a name sits higher the better known it is.
     name_keys, term_keys = set(), set()
+    # One that is no word of the lists is read by the fewest words it splits into (the heaviest such
+    # split), a character left alone by the reading most of its words have: a character's own rows give
+    # all its readings about one weight, and 洗衣液 came out xian3, 注意力 with ye4, 放射线疗法 fang3.
+    used = collections.defaultdict(float)
+    for key, weight in merged.items():
+        if len(key[1]) > 1 and key in native_keys:
+            for character, sound in zip(key[1], key[2].split()): used[(character, sound)] += math.exp(weight / 700)
+    main_sound = {}
+    for (character, sound), use in sorted(used.items()):
+        if character not in main_sound or use > main_sound[character][1]: main_sound[character] = (sound, use)
+    def term_sounds(hans):
+        splits = [(0, 0, ())] + [None] * len(hans)
+        for end in range(1, len(hans) + 1):
+            for start in range(end):
+                piece = hans[start:end]
+                key = best.get(piece)
+                if splits[start] is None or key is None or (len(piece) > 1 and key not in native_keys): continue
+                sound = main_sound[piece][0] if piece in main_sound else key[2]
+                count, weight, sounds = splits[start]
+                split = (count + 1, weight - merged[key], sounds + (sound,))
+                if splits[end] is None or split[:2] < splits[end][:2]: splits[end] = split
+        return None if splits[-1] is None else " ".join(splits[-1][2])
+    # A reading mimo-tc gives only to other Traditional characters of a Simplified one is not this one's: zhi3 is 只,
+    # so 隻狼 (只狼) is zhi1. A reading it has for none of them is the mainland's (幀 zhen1) and stays.
+    forms, form_sounds = collections.defaultdict(set), collections.defaultdict(set)
+    for hant, hans, code, _ in tc_dataset()["entries"]:
+        for form, character, sound in zip(hant, hans, code.split()):
+            forms[(character, sound)].add(form)
+            form_sounds[(form, character)].add(sound)
+    def sound_of_form(form, character, sound):
+        if form == character or form in forms[(character, sound)] or not forms[(character, sound)]: return sound
+        return max(form_sounds[(form, character)], key=lambda other: (used[(character, other)], other), default=sound)
+    def fixed_key(hant, hans):
+        existing = best.get(hans)
+        if existing is not None: return (hant, hans, existing[2])
+        sounds = term_sounds(hans)
+        return None if sounds is None else (hant, hans, " ".join(map(sound_of_form, hant, hans, sounds.split())))
     def add_fixed(hant, hans, weight, is_term=False):
         if len(hant) != len(hans):
+            return
+        key = fixed_key(hant, hans)
+        if key is None:
             return
         existing = best.get(hans)
         if existing is not None:
             if not is_term or existing in native_keys:
                 return
-            key = (hant, hans, existing[2]) if is_term and existing[0] != hant else existing
-            merged[key] = max(merged.get(existing, 0), weight)
-            native_keys.add(key)
-            (term_keys if is_term else name_keys).add(key)
-            return
-        found = [best.get(character) for character in hans]
-        if None in found:
-            return
-        key = (hant, hans, " ".join(k[2] for k in found))
+            weight = max(merged.get(existing, 0), weight)
         merged[key] = max(merged.get(key, 0), weight)
         native_keys.add(key)
         (term_keys if is_term else name_keys).add(key)
     for hant, hans, editions in names():
         add_fixed(hant, hans, clamp_i16_weight(NAME_BASE + NAME_STEP * math.log(editions)))
-    for line in (ROOT / "Resources/Lexicon/terms.tsv").read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            hant, hans = line.split("\t")[:2]
+    # A line whose two sides are different words (極速表現 / 最高车速) gives two terms, each with its own
+    # reading: read as one word, 現 would be listed under su.
+    terms = [line.split("\t")[:2] for line in (ROOT / "Resources/Lexicon/terms.tsv").read_text(encoding="utf-8").splitlines()
+             if line and not line.startswith("#")]
+    terms = [(hant, hans) for hant, hans in terms if len(hant) == len(hans)]
+    to_simplified = convert_script(converter, sorted({c for hant, _ in terms for c in hant} | {hant for hant, _ in terms}))
+    to_traditional = convert_script(converter, sorted({hans for _, hans in terms}), "--traditional")
+    terms_split = 0
+    for hant, hans in terms:
+        key = fixed_key(hant, hans)
+        if key is None or same_word(*key, to_simplified):
             add_fixed(hant, hans, TERM_WEIGHT, is_term=True)
+            continue
+        add_fixed(hant, to_simplified[hant], TERM_WEIGHT, is_term=True)
+        add_fixed(st_map.get(hans, to_traditional[hans]), hans, TERM_WEIGHT, is_term=True)
+        terms_split += 1
     report = {"name": "mimo", "version": "1.0", "license": "see LICENSE and THIRD_PARTY.md",
               "lexicons": ["mimo-tc", "mimo-sc", "mimo-jp"],
               "simplified_rows": len(valid), "traditional_spellings_folded": traditional_spellings, "duplicate_readings_merged": duplicates,
               "new_readings": added, "excluded_invalid_rows": skipped,
-              "phrases": len(phrase_counts), "names": len(name_keys), "terms_promoted": len(term_keys), "opencc_st_phrases_loaded": len(st_map),
+              "phrases": len(phrase_counts), "names": len(name_keys), "terms_promoted": len(term_keys), "terms_split_into_two_words": terms_split, "opencc_st_phrases_loaded": len(st_map),
               "merged_readings": len(merged), "native_hot_readings": len(native_keys),
               "traditional_only_scale_offset": offset, "traditional_only_preference_discount": 350,
               "note": "All valid new readings remain in indexed SQLite; frequent words also enter native segmentation."}
@@ -326,7 +414,7 @@ def merge_simplified(tc_bundle, converter, with_phrases):
 # Zhuyin is typed in Taiwan, so its index takes McBopomofo (mimo-tc) evidence over the
 # mainland frequency that `merge_simplified` puts on shared words.
 ZHUYIN_UNLISTED_READING_PENALTY = 1400  # reading mimo-tc does not list for a word it has
-ZHUYIN_EXTRA_FORM_MIN_WEIGHT = 400      # mimo-tc weight needed to keep a second Traditional form
+EXTRA_FORM_MIN_WEIGHT = 400             # mimo-tc weight needed to keep a second Traditional form
 
 
 def zhuyin_weights(words, reviewed, offset):
@@ -561,6 +649,82 @@ def spoken_weights(weights, reviewed, report, label):
     return result
 
 
+def character_counts(folded_texts, alone=False):
+    """Per Simplified character, its count in the pair sources (DataSources/mimo-pairs U rows) in any
+    word, itself included, as the sources count it: spoken text x SPOKEN_WEIGHT (10). A character is
+    common by that count, the one the snapshot states; weighing speech otherwise here buried one set
+    of common characters or another (x30, as count_scale weighs words: 基 监 below rarer ones; x4.3,
+    the corpus size ratio: 惊 丽; the larger of the two shares: 惊 below 京). A Traditional spelling
+    merge_simplified folded counts for its text. With `alone`, its count as a word of its own."""
+    inside = collections.Counter()
+    for text, (written, spoken) in counted_words().items():
+        if written <= 0 and spoken < 2: continue
+        text, n = folded_texts.get(text, text), written + SPOKEN_WEIGHT * spoken
+        if alone and len(text) > 1: continue
+        for character in text: inside[character] += n
+    return inside
+
+
+def evidence_order(weights, use, inside, reviewed, report, label):
+    """A single character the text uses more often than another with the same letters ranks above
+    it. The count is of the character in any word: one syllable picks a character for a word of its
+    own or for a longer text typed a character at a time, and the blend, which weighs a single
+    character by its count as a word of its own, left the characters mostly written inside words
+    below ones the text hardly has (璃: 10 times alone, 13,278 in words, at rank 33 for li below 劙
+    and 蟸, never seen; 激: 66 / 21,943, below 唧: 70 / 4,840, for ji1). Raising only over characters
+    rarer both alone and in words left 激 there. The text counts a written form, not a reading, so a
+    reading gets the share of the character's count that its words read it with (`reading_use`; a
+    character with one reading gets all of it, one with several and no words none): raising only the
+    reading most words read left the others where the blend put them (觉 jiao4 at 43 for jiao, 大
+    dai4 behind 簤). The same letters list every tone, so the heaviest of a character's readings with
+    them counts the share of all of them: split between wei1 and its Taiwan wei2, 危 stayed below 谓
+    for wei. Its other tones keep their own share, as tone keys list them apart (几 ji1 is 几乎). The counts are of Simplified text: of the Traditional spellings of one
+    Simplified reading (後 后 → 后 hou4), only the heaviest row carries the count; the others are
+    neither raised nor passed. A row goes to one above the heaviest row it outranks, in order of the
+    count, so a raised row lifts those that outrank it in turn. Nothing is lowered. Reviewed rows are
+    neither raised nor passed: a row below one stays below it, and one above it in count is no reason to
+    raise it (all that outranked 和 han4 met right below it, 悍 beside 汗). A reviewed row in the neutral
+    tone is a particle (耶 ye5) and holds back no character that has a tone: 業, 夜 and 頁 were level with
+    every other ye under it. The count as a word of its own does not
+    decide: not passing a row 4x as common alone (然 below 染, 1/6.6 of it alone) buried 383 common
+    characters (知, 127,144 in words, below 纸, 67,166; check A), and passing by it went round in circles
+    (未 passes 维 alone, 维 passes 微 and 微 passes 未 in words). Returns key -> weight."""
+    sounds, groups, carriers = collections.defaultdict(set), collections.defaultdict(list), {}
+    for key in weights:
+        if len(key[1]) == 1:
+            sounds[key[1]].add(key[2])
+            groups[toneless(key[2])].append(key)
+            spelling = (key[1], key[2])
+            if spelling not in carriers or (weights[key], key) > (weights[carriers[spelling]], carriers[spelling]):
+                carriers[spelling] = key
+    heaviest = {}
+    for (character, sound), key in carriers.items():
+        letters = (character, toneless(sound))
+        if letters not in heaviest or (weights[key], key) > (weights[heaviest[letters]], heaviest[letters]):
+            heaviest[letters] = key
+    count = {}
+    for (character, sound), key in carriers.items():
+        total = sum(use[(character, other)] for other in sounds[character])
+        if heaviest[(character, toneless(sound))] == key:
+            share = sum(use[(character, other)] for other in sounds[character] if toneless(other) == toneless(sound))
+            alone = all(toneless(other) == toneless(sound) for other in sounds[character])
+        else:
+            share, alone = use[(character, sound)], len(sounds[character]) == 1
+        if total > 0: count[key] = inside[character] * share / total
+        elif alone: count[key] = inside[character]
+    result, raised = dict(weights), 0
+    for _, keys in sorted(groups.items()):
+        for key in sorted((k for k in keys if k in count and k not in reviewed), key=lambda k: (count[k], k)):
+            floor = max((result[other] + 1 for other in keys if other in count and other not in reviewed and other[1] != key[1]
+                         and count[other] < count[key]), default=0)
+            floor = min([floor] + [weights[wall] - 1 for wall in keys if wall in reviewed and wall[2][-1] != "5" and weights[wall] > weights[key]])
+            if floor > result[key]:
+                result[key] = clamp_i16_weight(floor)
+                raised += 1
+    report[f"characters_raised_by_evidence_{label}"] = raised
+    return result
+
+
 def homophone_context_order(context, weights, report):
     """Raises the context value of a word to just above that of every homophone (same letters)
     that the pinyin index ranks below it. Context values are the merged weights, from before the
@@ -587,26 +751,86 @@ def homophone_context_order(context, weights, report):
 RARE_READING_MAX_DROP = 3500  # a reading is lowered at most this far below the main one (e^5)
 
 
-def rare_readings(words, keep, evidence_skip, report):
+def reading_use(words, evidence_skip):
+    """How much the lexicon's words use each (character, reading): each word weighted e^(weight/700).
+    Words in `evidence_skip` (names, phrases: their readings are put together here) are not
+    counted."""
+    use = collections.defaultdict(float)
+    for (hant, hans, code), weight in words.items():
+        if len(hans) > 1 and (hant, hans, code) not in evidence_skip:
+            for character, sound in zip(hans, code.split()): use[(character, sound)] += math.exp(weight / 700)
+    return use
+
+
+def spellings(reading):
+    """The ways a reading is typed: lve4 is lue4 too."""
+    return {reading, re.sub("([nl])ve", r"\1ue", reading)}
+
+
+def tone_uses(words, evidence_skip, inside, alone, particles):
+    """How often the text writes each character with each reading, a Traditional form apart from the others of its
+    Simplified one: (hant, hans, sound) -> count. The count of the character is shared out by `reading_use`'s rule; 一
+    and 不 count where their own tone is said, which is not before another syllable (一定 yi2 ding4). The packer orders
+    the characters of a toned syllable by it: a row's weight is about the same for every tone of a character.
+
+    Words say little about a character that stands alone (給 is ji3 in 供給 and 給予, 還 huan2 in 歸還): it has its main
+    reading, the one two of three sources agree on, mimo-sc, mimo-tc and the words, else the one of mimo-sc. Where the
+    two dictionaries disagree (誰 shui2 and shei2) both readings are main ones, each as much as the words have it. A particle
+    (`particles`, the hand-listed neutral tones) has its neutral tone: the words of 吧 are 酒吧 ba1."""
+    use, total = collections.defaultdict(float), collections.defaultdict(float)
+    of_words, forms = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+    for key, weight in words.items():
+        hant, hans, code = key
+        sounds = code.split()
+        if len(hans) == 1: forms[(hans, code)][hant] = weight
+        if len(hans) < 2 or len(hant) != len(hans) or key in evidence_skip: continue
+        for at, (form, character, sound) in enumerate(zip(hant, hans, sounds), 1):
+            if at < len(hans) and SANDHI_SYLLABLES.get(character) == toneless(sound): continue
+            use[(form, character, sound)] += math.exp(weight / 700)
+            total[character] += math.exp(weight / 700)
+            of_words[character][sound] += math.exp(weight / 700)
+    of_sc = {hans: code for hans, code, _ in load_mimo_sc_dataset()["entries"] if len(hans) == 1}
+    of_tc = collections.defaultdict(collections.Counter)
+    for hant, hans, code, weight in tc_dataset()["entries"]:
+        if len(hans) == 1: of_tc[hans][code] = max(of_tc[hans][code], weight)
+    by_particle = {hans: (hant, hans, sound) for hant, hans, sound in particles}
+    counts = collections.Counter({(hant, hans, sound): (inside[hans] - alone[hans]) * share / total[hans]
+                                  for (hant, hans, sound), share in use.items() if inside[hans]})
+    for hans in alone:
+        def opinion(source):
+            heaviest = source[hans].most_common(2)
+            # Two readings of one weight are no opinion (mimo-tc has 哦 as both e2 and o2).
+            return heaviest[0][0] if len(heaviest) == 1 or heaviest and heaviest[0][1] > heaviest[1][1] else None
+        votes = [sound for sound in (of_sc.get(hans), opinion(of_tc), opinion(of_words)) if (hans, sound) in forms]
+        if hans in by_particle:
+            counts[by_particle[hans]] += alone[hans]
+            continue
+        dictionaries = {sound for sound in (of_sc.get(hans), opinion(of_tc)) if (hans, sound) in forms}
+        in_words = sum(of_words[hans][sound] for sound in dictionaries)
+        if len(dictionaries) > 1 and in_words: main = {sound: of_words[hans][sound] / in_words for sound in dictionaries}
+        else: main = {max(votes, key=votes.count): 1.0} if votes else {}
+        for sound, of_alone in main.items():
+            written = {hant: use[(hant, hans, sound)] for hant in forms[(hans, sound)]}
+            # A reading no word has (哦 o4) is written as its heaviest row is.
+            if not any(written.values()): written = {max(written, key=forms[(hans, sound)].get): 1.0}
+            for hant, share in written.items(): counts[(hant, hans, sound)] += alone[hans] * of_alone * share / sum(written.values())
+    return counts
+
+
+def rare_readings(words, use, keep, report):
     """Lower weights for the readings of a character that its words seldom use. Returns key -> weight.
 
-    mimo-tc gives all readings of a character one weight unless McBopomofo ranks them (和 han4 above
-    he2 is Taiwan usage), so a rare reading can sit level with or above the common one (洗 xian3
-    next to xi3, 见 xian4 next to jian4).
+    mimo-tc gives all readings of a character one weight unless McBopomofo ranks them, and then one of them
+    gets nearly all of the character's count (和 han4, 7385 to he2's 5317). So a rare reading can sit level
+    with or above the common one (洗 xian3 next to xi3, 见 xian4 next to jian4) and above the characters
+    mostly read so (和 before 含 and 汗).
 
     The share of a reading is how much of the character's use in the lexicon's words (each weighted
     e^(weight/700)) reads it so. The main reading is the one mimo-sc lists for the character, else
     the heaviest. A reading with a smaller share than the main one is placed at most
     700 ln(its share / that share) from it, and never lower than RARE_READING_MAX_DROP below it.
-    Only readings that mimo-tc did not rank (same mimo-tc weight as the main reading) and that are
-    typed with other letters (toneless input meets every tone of the same letters) are moved, and
-    nothing is raised. Rows in `keep` keep their weight; words in `evidence_skip` (names, phrases:
-    read with each character's heaviest reading) are not counted."""
-    tc_raw = {(hant, hans, code): weight for hant, hans, code, weight in tc_dataset()["entries"] if len(hant) == 1}
-    use = collections.defaultdict(float)
-    for (hant, hans, code), weight in words.items():
-        if len(hans) > 1 and (hant, hans, code) not in evidence_skip:
-            for character, sound in zip(hans, code.split()): use[(character, sound)] += math.exp(weight / 700)
+    Only readings that are typed with other letters are moved (`tone_uses` orders the tones of the same
+    letters), and nothing is raised. Rows in `keep` keep their weight; `use` is `reading_use` of the words."""
     listed = {(hans, code) for hans, code, _ in load_mimo_sc_dataset()["entries"] if len(hans) == 1}
     groups = collections.defaultdict(list)
     for key in words:
@@ -619,7 +843,6 @@ def rare_readings(words, keep, evidence_skip, report):
         if main_use <= 0: continue
         for key in keys:
             if toneless(key[2]) == toneless(main[2]) or key in keep or use[(character, key[2])] >= main_use: continue
-            if key not in tc_raw or tc_raw[key] != tc_raw.get(main): continue
             share = max(use[(character, key[2])] / main_use, math.exp(-RARE_READING_MAX_DROP / 700))
             limit = clamp_i16_weight(words[main] + 700 * math.log(share))
             if limit < words[key]: lowered[key] = limit
@@ -637,20 +860,36 @@ def main(destination, converter, *options):
     authored_count = 0
     reviewed_groups = {}
     derived_keys = set()
-    for overlay_file in ("chinese.tsv", "community.tsv"):
-        for number, fields in authored(overlay_file):
+    # A character's own evidence (mimo-tc, mimo-sc), whatever spelling carried it. An overlay priority is
+    # an order among homophones, not a frequency: a single character whose evidence is heavier keeps that
+    # weight and is blended like any upstream word; the overlay only chooses its spelling. Held at its
+    # priority instead, it sat below rare characters of the same letters and was then pinned below those
+    # the count blend sends to 1 (濕 shi1: 1000, then 1 under 碩 shi2).
+    evidence = {}
+    for (hant, hans, code), weight in words.items():
+        if len(hans) == 1: evidence[(hans, code)] = max(evidence.get((hans, code), 0), weight)
+    evidence_led = set()
+    overlays = {name: list(authored(name)) for name in ("chinese.tsv", "community.tsv")}
+    to_simplified = convert_script(converter, sorted({c for rows in overlays.values() for _, fields in rows for c in fields[0]}))
+    for overlay_file, overlay_rows in overlays.items():
+        for number, fields in overlay_rows:
             if len(fields) != 4: raise ValueError(f"{overlay_file}:{number}: expected 4 fields")
             traditional, simplified, code, priority = fields
             sounds = code.split()
             if not all(encode(s) for s in sounds): raise ValueError(f"{overlay_file}:{number}: invalid pinyin")
             if not traditional or not simplified or not priority.isdigit(): raise ValueError(f"{overlay_file}:{number}: invalid word")
+            if len(traditional) == len(simplified) == len(sounds) and not same_word(traditional, simplified, code, to_simplified):
+                raise ValueError(f"{overlay_file}:{number}: {traditional} and {simplified} are different words; give each its own row")
             weight = int(priority)
+            if len(simplified) == 1 and evidence.get((simplified, code), 0) > weight:
+                weight = evidence[(simplified, code)]
+                evidence_led.add((traditional, simplified, code))
             reviewed_groups[(simplified, code)] = ((traditional, simplified, code), weight)
             words[(traditional, simplified, code)] = weight
             native_keys.add((traditional, simplified, code))
             authored_count += 1
             # Character readings are derived only from our own explicitly supplied words.
-            if len(traditional) == len(simplified) == len(sounds):
+            if len(traditional) == len(simplified) == len(sounds) > 1:
                 for hant, hans, sound in zip(traditional, simplified, sounds):
                     key = (hant, hans, sound)
                     words[key] = max(words.get(key, 0), min(1000, weight // 10))
@@ -687,35 +926,44 @@ def main(destination, converter, *options):
         key = (bare, reading, hant, hans)
         rows[mode][key] = max(rows[mode].get(key, 0), weight)
     context = {}
-    reviewed_keys = {key for key, _ in reviewed_groups.values()}
+    reviewed_keys = {key for key, _ in reviewed_groups.values()} - evidence_led
+    merge_report["reviewed_characters_led_by_evidence"] = len(evidence_led)
     # --no-counts: weights from the word lists alone. The pair and phrase counts are made with such a
     # lexicon, so that how the text is split into words does not depend on earlier counts.
     counts = "--no-counts" not in options
     count_weight = count_scale(words, reviewed_keys | set(phrase_counts), phrase_counts, merge_report, {**tc_dataset()["remapped_words"], **folded_texts}) if counts else lambda key: None
-    for key in phrase_counts:
+    for key in phrase_counts if counts else ():
         if key in words and key not in reviewed_keys: words[key] = count_weight(key)
     zhuyin_weight, tc_raw = zhuyin_weights(words, reviewed_keys, merge_report["traditional_only_scale_offset"])
     # Pinyin is typed to the mainland standard: rare readings of a character go below its usual one.
     # Zhuyin keeps McBopomofo's readings, which come with their own Taiwan heterophony tiers.
-    rare = rare_readings(words, reviewed_keys | derived_keys, name_keys | set(phrase_counts), merge_report)
+    use = reading_use(words, name_keys | set(phrase_counts))
+    rare = rare_readings(words, use, reviewed_keys | derived_keys, merge_report)
     pinyin_weight = pinyin_weights({**words, **rare}, native_keys, reviewed_keys, name_keys, tc_raw, merge_report["traditional_only_scale_offset"], count_weight, merge_report, upward_only=term_keys)
+    inside = character_counts(folded_texts)
+    (output / "tone-uses.tsv").write_text("".join(
+        f"{reading}\t{hant}\t{hans}\t{count:.0f}\n"
+        for (hant, hans, sound), count in sorted(tone_uses(
+            words, name_keys | set(phrase_counts), inside, character_counts(folded_texts, alone=True),
+            {key for key, _ in reviewed_groups.values() if len(key[1]) == 1 and key[2][-1] == "5"}).items())
+        for reading in spellings(sound.replace("ü", "v"))), encoding="utf-8")
     if counts:
         zhuyin_weight = counted_shift(zhuyin_weight, reviewed_keys | name_keys, count_weight, ZHUYIN_COUNT_SHARE, upward_only=term_keys)
         zhuyin_weight = spoken_weights(zhuyin_weight, reviewed_keys, merge_report, "zhuyin")
         pinyin_weight = spoken_weights(pinyin_weight, reviewed_keys, merge_report, "pinyin")
+        zhuyin_weight = evidence_order(zhuyin_weight, use, inside, reviewed_keys, merge_report, "zhuyin")
+        pinyin_weight = evidence_order(pinyin_weight, use, inside, reviewed_keys, merge_report, "pinyin")
     sandhi_tones(zhuyin_weight, tc_raw, reviewed_keys, merge_report)
     def add_word(hant, hans, code, zhuyin, weight):
         sounds = code.split()
         phonetic = "".join(encode(sound) for sound in sounds)
         add("zhuyin", re.sub("[ 6347]", "", phonetic), phonetic, hant, hans, zhuyin)
-        aliases = {"".join(sounds)}
-        aliases |= {re.sub(r"([nl])ve", r"\1ue", p) for p in list(aliases)}
         # Full pinyin is primary. Initial abbreviations remain available with a lower prior,
         # never for a never-volunteer word.
         if len(sounds) > 1 and not zh_hit(hans):
             for short in abbreviations(sounds):
                 add("pinyin", re.sub("[1-5]", "", short), short, hant, hans, max(1, weight // 8))
-        for reading in aliases: add("pinyin", re.sub("[1-5]", "", reading), reading, hant, hans, weight)
+        for reading in spellings("".join(sounds)): add("pinyin", re.sub("[1-5]", "", reading), reading, hant, hans, weight)
     for (hant, hans, code), merged_weight in words.items():
         if (hant, hans, code) not in native_keys: continue
         add_word(hant, hans, code, zhuyin_weight[(hant, hans, code)], pinyin_weight[(hant, hans, code)])
@@ -759,25 +1007,28 @@ def main(destination, converter, *options):
         term_rows += 1
     merge_report["never_volunteer_terms_given_rows"] = term_rows
     homophone_context_order(context, {key: pinyin_weight[key] for key in native_keys if len(key[0]) > 1 and key not in nv}, merge_report)
-    # The merge keeps one Traditional form per (Simplified, reading). Zhuyin output is Traditional
-    # only, so it also gets the other mimo-tc forms (讚 next to 贊, 準 next to 准). A word gets its
-    # mimo-tc weight + offset; a single character is placed below the kept form by its mimo-tc
-    # difference, because mimo-tc gives all readings of a character one weight.
+    # The merge keeps one Traditional form per (Simplified, reading). Traditional output, typed with
+    # Zhuyin or with Pinyin, also gets the other mimo-tc forms (讚 next to 贊, 準 next to 准, 游 next to
+    # 遊). Given to Zhuyin only, 游 you2, 松 song1, 里 li3 could not be typed in Pinyin with Traditional
+    # output. In Zhuyin a word gets its mimo-tc weight + offset; a single character, and in Pinyin any
+    # form (its weights are blended with counts, not on the mimo-tc scale), is placed below the kept
+    # form by its mimo-tc difference, because mimo-tc gives all readings of a character one weight.
     offset = merge_report["traditional_only_scale_offset"]
-    kept = {(hans, code): (hant, zhuyin_weight[(hant, hans, code)]) for (hant, hans, code) in words if (hant, hans, code) in native_keys}
-    zhuyin_have = {(hant, hans, reading) for (_, reading, hant, hans) in rows["zhuyin"]}
+    kept = {(hans, code): (hant, hans, code) for (hant, hans, code) in words if (hant, hans, code) in native_keys}
+    have = {(hant, hans, reading) for (_, reading, hant, hans) in rows["zhuyin"]}
     extra_forms = 0
     for (hant, hans, code), raw in tc_raw.items():
-        if len(hant) > 4 or raw < ZHUYIN_EXTRA_FORM_MIN_WEIGHT or drop_hit(hans): continue
-        phonetic = "".join(encode(sound) for sound in code.split())
-        if (hant, hans, phonetic) in zhuyin_have: continue
-        weight = clamp_i16_weight(raw + offset)
-        if len(hant) == 1 and (hans, code) in kept:
-            kept_hant, kept_weight = kept[(hans, code)]
-            weight = clamp_i16_weight(kept_weight - max(0, tc_raw.get((kept_hant, hans, code), raw) - raw))
-        add("zhuyin", re.sub("[ 6347]", "", phonetic), phonetic, hant, hans, weight)
+        if len(hant) > 4 or raw < EXTRA_FORM_MIN_WEIGHT or drop_hit(hans): continue
+        if (hant, hans, "".join(encode(sound) for sound in code.split())) in have: continue
+        zhuyin = pinyin = clamp_i16_weight(raw + offset)
+        if (hans, code) in kept:
+            kept_key = kept[(hans, code)]
+            below = max(0, tc_raw.get(kept_key, raw) - raw)
+            pinyin = clamp_i16_weight(pinyin_weight[kept_key] - below)
+            if len(hant) == 1: zhuyin = clamp_i16_weight(zhuyin_weight[kept_key] - below)
+        add_word(hant, hans, code, zhuyin, pinyin)
         extra_forms += 1
-    merge_report["zhuyin_extra_traditional_forms"] = extra_forms
+    merge_report["extra_traditional_forms"] = extra_forms
     # Context-only observations steer adjacent word segments and next-word predictions.
     for number, fields in authored("context.tsv"):
         if len(fields) != 2: raise ValueError(f"context.tsv:{number}: expected 2 fields")

@@ -1,0 +1,11 @@
+@meow 8.0 for keyboard.theme
+params {
+  level: num = 0 in 0..1 step 0.25
+}
+let label = mix(#101010, #F5F5F5, level)
+palette {
+  deck: #F5F5F5
+  bar: #F5F5F5 ink ${label} / #595959
+  pill: #F5F5F5 -> #F5F5F5 text #101010
+  keys: char #F5F5F5 util #F5F5F5 text ${label} border #A1A1A1
+}

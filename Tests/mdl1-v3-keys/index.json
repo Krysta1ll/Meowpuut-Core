@@ -1,0 +1,18 @@
+{
+  "note": "C5a goldens (MDL1 v3 key ops), from the Core encoder. Core's reference raster skips them (draws none).",
+  "goldens": [
+    { "name": "shade_keys_one", "bytes": 64, "fnv1a64": "0x3a15124a7d2a2211" },
+    { "name": "shade_keys_deck", "bytes": 1468, "fnv1a64": "0xa6b4ec8782a4e12f" },
+    { "name": "shade_keys_ipad", "bytes": 2560, "fnv1a64": "0x225154cb5b748d35" },
+    { "name": "key_fx_tint", "bytes": 152, "fnv1a64": "0x377e91949a1fb4c7" },
+    { "name": "key_fx_scale", "bytes": 152, "fnv1a64": "0x5a65f3b4c1871d07" },
+    { "name": "key_fx_glow", "bytes": 152, "fnv1a64": "0x06672c61e9239015" },
+    { "name": "key_fx_stepped", "bytes": 152, "fnv1a64": "0x30638e9bf2f459d8" },
+    { "name": "key_fx_open", "bytes": 152, "fnv1a64": "0x96e2133dbbaa1c93" },
+    { "name": "popover_all_targets", "bytes": 172, "fnv1a64": "0xc3380777cf590f0b" },
+    { "name": "anim_ambient_v3_kinds", "bytes": 400, "fnv1a64": "0x7769d8a0e174a6e3" },
+    { "name": "glyph_run_sdf_atlas", "bytes": 68, "fnv1a64": "0x2e386035a2873216" },
+    { "name": "image_slots_twenty", "bytes": 292, "fnv1a64": "0xafb845e917472c47" },
+    { "name": "telemetry_two_no_particles", "bytes": 124, "fnv1a64": "0x41078e858d991603" }
+  ]
+}

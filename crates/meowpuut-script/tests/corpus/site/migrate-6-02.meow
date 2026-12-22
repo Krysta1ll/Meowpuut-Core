@@ -1,0 +1,16 @@
+@meow 8.0
+
+palette light {
+  deck: #E9EEF4 -> #D7E0EA @ 180deg
+}
+
+deckShader @ 30% {
+  float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {
+    float v = 0.0;
+    while (v < 1.0) { v += 0.1; }
+    return float4(accent, 0.3 * v);
+  }
+}
+
+layout { }
+type { }

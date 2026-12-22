@@ -87,10 +87,13 @@ def encode_syllable_section(syl: SyllableTable) -> bytes:
     return bytes(buf)
 
 
-def _write_entries_bits(bw: BitWriter, entries: list[tuple[tuple[int, ...], int]]):
-    cnt = min(3, len(entries))
-    bw.write(cnt, 2)
-    for ranks, t_q in entries[:cnt]:
+OWN_TONE = {("一", "yi"): "1", ("不", "bu"): "4"}
+MAX_TONED_READINGS = 4  # 2-bit count; only words of two characters list theirs
+
+
+def _write_entries_bits(bw: BitWriter, entries: list[tuple[tuple[int, ...], int, tuple[str, ...]]]):
+    bw.write(len(entries), 3)
+    for ranks, t_q, readings in entries:
         bw.write(t_q, 4)
         bw.write(len(ranks), 3)
         for r in ranks:
@@ -99,15 +102,42 @@ def _write_entries_bits(bw: BitWriter, entries: list[tuple[tuple[int, ...], int]
             else:
                 bw.write(31, 5)
                 bw.write(min(1023, r), 10)
+        if len(ranks) == 2:
+            bw.write(1 if readings else 0, 1)
+        if len(ranks) == 2 and readings:
+            bw.write(len(readings) - 1, 2)
+            for tones in readings:
+                for tone in tones:
+                    bw.write(int(tone), 3)
 
 
-def encode_prejt_v2_section(prejt: PhoneticRelativeJumpTable) -> tuple[bytes, dict]:
+def own_tones(chars: list[str], syls: list[str], readings: tuple[str, ...], masks: dict[tuple[str, str], int]) -> tuple[str, ...]:
+    """The tones a word is read with, or none when its characters can be read no other way: most have one tone for the
+    syllable, and the reader checks those itself. 打 can be da2 (a dozen) and 倒 dao4, but 打倒 is only da3 dao3.
+    People type 一 and 不 in their own tone as well as in the one they are said with (不對 bu4 dui4, bu2 dui4)."""
+    said = [
+        "".join(OWN_TONE.get((ch, syl), tone) for ch, syl, tone in zip(chars, syls, tones)) for tones in readings
+    ]
+    readings = tuple(dict.fromkeys([*readings, *said]))
+    ways = 1
+    for ch, syl in zip(chars, syls):
+        ways *= (masks.get((syl, ch), 0x1F) or 0x1F).bit_count()
+    return () if len(readings) >= ways else readings[:MAX_TONED_READINGS]
+
+
+def encode_prejt_v2_section(prejt: PhoneticRelativeJumpTable, syl_table: SyllableTable, t_mask: dict, s_mask: dict) -> tuple[bytes, dict]:
     # Group by bare py_key across Trad ('t') and Simp ('s') to deduplicate shared buckets!
     by_py: dict[str, list] = {}
     for (script, py_key), bucket in prejt._buckets.items():
         if not bucket:
             continue
-        q_entries = [(tuple(ranks), max(1, min(15, int(round(tier))))) for ranks, tier in bucket[:3]]
+        rows, masks = (syl_table.trad, t_mask) if script == "t" else (syl_table.simp, s_mask)
+        syls = py_key.split(" ")
+        q_entries = [
+            (tuple(ranks), max(1, min(15, int(round(tier)))),
+             own_tones([rows[sy][r][0] for sy, r in zip(syls, ranks)], syls, readings, masks))
+            for ranks, tier, readings in bucket
+        ]
         pair = by_py.get(py_key)
         if pair is None:
             pair = [None, None]
@@ -373,16 +403,15 @@ def main():
 
     t0 = time.perf_counter()
     dec = MeowNanoV2Decoder.from_binary(args.model)
-    syl = SyllableTable.from_native_pinyin(args.pinyin_tsv, dec.char2id, args.converter)
+    syl = SyllableTable.from_native_pinyin(args.pinyin_tsv, dec.char2id, args.converter, {})
     prejt = PhoneticRelativeJumpTable.from_meowpuut_sources(
-        ROOT, syl_table=syl, include_names=True, include_terms=True,
-        include_common_words=args.common_words, native_pinyin_tsv=args.pinyin_tsv,
+        ROOT, syl_table=syl, native_pinyin_tsv=args.pinyin_tsv, common_words=args.common_words,
     )
     en = CompactEnglishTable.from_meowpuut(ROOT)
     ja = CompactJapaneseTable.from_meowpuut(ROOT)
 
     s_syl = encode_syllable_section(syl)
-    s_prejt, p_stats = encode_prejt_v2_section(prejt)
+    s_prejt, p_stats = encode_prejt_v2_section(prejt, syl, {}, {})
     s_en = encode_english_section(en)
     s_ja = encode_japanese_v2_section(ja)
 

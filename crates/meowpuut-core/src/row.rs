@@ -26,6 +26,16 @@ pub const PATHS_KEPT: usize = 2;
 pub const SHORT_PATH_MARGIN: f64 = 0.5;
 pub const SHORT_PATHS_KEPT: usize = 1;
 const SHORT: usize = 4;
+
+/// The margin and the number of other multi-word readings kept after the
+/// first candidate `first`; the nine-key row (`nine_key::rank`) uses the same.
+pub fn path_margin(first: &str) -> (f64, usize) {
+    if crate::reading::utf8_char_count(first) <= SHORT {
+        (SHORT_PATH_MARGIN, SHORT_PATHS_KEPT)
+    } else {
+        (PATH_MARGIN, PATHS_KEPT)
+    }
+}
 /// Words offered for the first syllable, and for each longer prefix.
 const FIRST_SYLLABLE_WORDS: usize = 24;
 const PREFIX_WORDS: usize = 3;
@@ -177,8 +187,7 @@ pub fn shape(lexicon: &Lexicon, input: &str, hans: bool, ranked: &mut DecodeOutp
     buf.clear();
     let copy = |buf: &mut DecodeOutputSoA, i: usize| buf.push(ranked.text(i), ranked.consumed[i], ranked.kind[i], ranked.score_kind[i], ranked.score[i]);
     copy(buf, 0);
-    let short = crate::reading::utf8_char_count(ranked.text(0)) <= SHORT;
-    let (margin, kept) = if short { (SHORT_PATH_MARGIN, SHORT_PATHS_KEPT) } else { (PATH_MARGIN, PATHS_KEPT) };
+    let (margin, kept) = path_margin(ranked.text(0));
     let mut paths = 0;
     let mut late = [0u16; CANDIDATE_LIMIT];
     let mut lates = 0;

@@ -8,8 +8,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: cargo test --locked --workspace --lib
+      - run: cargo test --locked -p meowpuut-script --features legacy-differential --test s4_legacy
+      - run: cargo test --locked -p meowpuut-ffi --features script,theme-render --test script_import_abi --test theme_render_abi
+      - run: cargo build --locked --release -p meowpuut-script-wasm --target wasm32-unknown-unknown
+      - run: node Tests/import_corpus/wasm-golden.mjs target/wasm32-unknown-unknown/release/meowpuut_script_wasm.wasm
       - run: cargo test --locked --workspace --doc
   lexicon:
     runs-on: macos-latest
@@ -20,3 +26,51 @@ jobs:
       - run: cargo test --locked --workspace
       - run: python3 scripts/check-chinese-golden.py
       - run: python3 scripts/check-japanese-lexicon.py
+  # OUTFITS §2.3 rule 3: the MGA1 bits of the cape bake are the same on every
+  # architecture, thread count and wasm32.
+  garment-determinism:
+    strategy:
+      matrix:
+        os: [macos-14, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          mkdir sha
+          for t in 1 8; do
+            cargo run --locked --release -p meowpuut-garment --example bake_cape -- --threads $t > sha/${{ matrix.os }}-t$t.txt
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garment-sha-${{ matrix.os }}
+          path: sha/
+  garment-determinism-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo build --locked --release -p meowpuut-script-wasm --features garment --target wasm32-unknown-unknown
+      - run: |
+          mkdir sha bodies
+          cargo run --locked --release -p meowpuut-garment --example bake_cape -- --fixtures bodies > /dev/null
+          node Tests/garment/wasm-bake.mjs target/wasm32-unknown-unknown/release/meowpuut_script_wasm.wasm bodies > sha/wasm32.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garment-sha-wasm32
+          path: sha/
+  garment-determinism-compare:
+    needs: [garment-determinism, garment-determinism-wasm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: garment-sha-*
+          merge-multiple: true
+          path: sha
+      - run: |
+          grep -H . sha/*.txt
+          test "$(ls sha/*.txt | wc -l)" -eq 5
+          test "$(sort -u sha/*.txt | wc -l)" -eq 1

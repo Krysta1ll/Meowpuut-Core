@@ -1,0 +1,7 @@
+// 05-good-cells
+// expect: ok
+layout {
+  cells: single ; gap 4 ; pad 9
+  cell: pill plate 18%
+  cell selected: fill @pill
+}

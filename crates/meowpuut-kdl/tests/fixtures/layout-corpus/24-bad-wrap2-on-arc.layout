@@ -1,0 +1,6 @@
+// 24-bad-wrap2-on-arc
+// expect: E-LAY-006
+layout {
+  bar: arc 600 60deg
+  cells: wrap 2
+}

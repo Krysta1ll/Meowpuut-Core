@@ -1,0 +1,40 @@
+@meow 8.0 for keyboard.theme
+// A theme as the apps' Studios save it (LAYOUT.md §14.5): what an older Core must not see is behind `//@mew `,
+// which this Core reads as a statement and an older Core as a comment. scripts/compat-old-core.sh proves both.
+
+surface {
+  material: glass 53%
+  glass: capsule balanced
+  deckCorner: rounded
+  deckRadius: 27pt
+  cats: perched sculpted
+}
+
+palette light {
+  deck: #E2E3E8
+  bar: #F2EAEB ink #3A3334 / #7A7072
+  pill: #AB8689 -> #946D71 text #FFFFFF rim #FFFFFF
+  keys: #D6D0D0 util #CDC7CA space #D7D4D6 text #000000 border #FFFFFF5C sheen #FFFFFF80 balloon #FFFFFF balloonEdge #0000000F accent #946D71 pressed #DCDBE3
+}
+
+palette dark {
+  deck: #383737
+  bar: #3A302C ink #F5EFE9 / #CCC2BA
+  pill: #A88D8C -> #8C716F text #FFFFFF rim #FFFFFF2E
+  keys: #342F32 util #322B2D space #322E31 text #FFFFFF border #FFFFFF29 balloon #6C6C70 balloonEdge #FFFFFF1A accent #8C716F pressed #7B7A80
+}
+
+keycap {
+  style: shape squircle rim glass profile flat r 8.5pt opacity 100% shadow 22% blur 0.67pt border 0.34pt sheen 3% press tint
+}
+
+layout {
+  bar: float 70%
+  //@mew bar: float 70% x 10% y 5% h 80%
+  cell n=1: place 5% 10% 20% 80%
+  cell first: rect
+  //@mew for page 0 {
+  //@mew   place slot=0.0: 2% 4% 7% 18% rot 20 z 1
+  //@mew   key slot=0.3: legend 0 fill #00000000 ink #00000000
+  //@mew }
+}

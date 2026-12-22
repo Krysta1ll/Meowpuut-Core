@@ -1,0 +1,77 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  calm: num = 0.4 in 0.1..1
+}
+
+surface {
+  material: glass 64%
+  glass: wave balanced
+  barStyle: capsule
+}
+
+palette light {
+  deck: #DDE6F0 -> #C9D6E6 @ 180deg
+  bar: #E8EEF6 ink #1B2A3D / #55677F
+  pill: #2F4F7A -> #24406A text #F5F9FF
+  keys: #EDF2F9 util #D5DFEC text #182536 border #A8B8CE accent #2F4F7A
+}
+
+palette dark {
+  deck: #111A26 -> #0B121C @ 180deg
+  bar: #17212F ink #E3ECF8 / #8C9DB5
+  pill: #6E9BD6 -> #5584C2 text #0C141F
+  keys: #1E2B3C util #17212F text #E6EEF9 border #36485F accent #7FAAE0
+}
+
+keycap {
+  style: shape rounded rim glow profile pillow r 10 opacity 92% shadow 40% border 0.6pt press glow
+}
+
+rigs {
+  eqBars bind wpm at 50% 10% scale 0.9x gain 1.2x #6E9BD6 / #8FB6EA @ 36%
+}
+
+fn echo(uv: vec2, time: num, hitUV: vec2, hitAge: num, combo: num, accent: vec3) -> vec4 {
+  let d = distance(uv, hitUV)
+  let ring = (1.0 - smoothstep(0.0, 0.035, abs(d - hitAge * 0.6))) * exp(-hitAge * 3.0)
+  var drizzle = 0.0
+  for i in 0..3 {
+    let k = 2.0 + i * 1.5
+    drizzle += sin(uv.x * k + time * calm + cos(uv.y * k)) / k
+  }
+  let base = mix(accent, vec3(1.0), 0.25 + 0.15 * drizzle)
+  let lift = ring * (0.35 + 0.35 * combo)
+  return vec4(base + vec3(lift), 0.30 + 0.25 * ring)
+}
+
+fn glaze(keyUV: vec2, deckUV: vec2, pressAge: num, keyColor: vec3, accent: vec3) -> vec4 {
+  let p = deckUV * 9.0 + keyUV * 2.4
+  let crack = abs(sin(p.x * 3.1 + cos(p.y * 2.7)) * cos(p.y * 2.9 - sin(p.x * 2.3)))
+  let vein = 1.0 - smoothstep(0.0, 0.06, crack)
+  let sheen = exp(-pressAge * 4.0) * 0.25
+  return vec4(mix(keyColor, accent, vein * 0.38) + vec3(sheen), 0.42)
+}
+
+deckShader @ 40% { use echo }
+capShader @ 42% { use glaze }
+
+effects {
+  popups: on
+  press: ripple #6E9BD6 / #8FB6EA 0.8x 280ms
+  keyLight: radialWave #7FA8D8 / #6390C4 0.7x 480ms
+  triggers: return burst space wideRipple
+  kinematics: stiffness 230 damping 0.5 sink 2.4pt ripple 60% tilt 3deg
+  sound: glass pitch 1.0x vol 78% bell off scale kalimba attack waterDrop body crystalBowl
+  cats: perched
+}
+
+layout {
+  metrics: height +0pt gap 5pt / 9pt margin 5pt bottom 4pt
+  row: symbols toggleLang comma space period return
+  marks: ， 。 ？ ！ 、
+}
+
+type {
+  font: rounded regular auto scale 100% / 90% / 102%
+}

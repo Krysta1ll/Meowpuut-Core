@@ -317,14 +317,14 @@ fn the_safe_drawing_has_no_seam_one_rule_and_nothing_crosses() {
 fn words_rise_through_the_seam_and_snow_falls_in_from_above_it() {
     let mut e = engine(false, &with_seam(20.0, 0.0), 4, 3);
     e.scape.prepare(&e.world);
-    e.committed("你好", 2, false, true);
+    e.committed("你好", 2, false, true, true);
     for _ in 0..30 {
         e.step();
         e.scape.prepare(&e.world);
     }
     // (the rising words have faded by now: look while they are up)
     let mut f = engine(false, &with_seam(20.0, 0.0), 4, 3);
-    f.committed("你", 1, false, true);
+    f.committed("你", 1, false, true, true);
     let mut highest = f64::MAX;
     for _ in 0..24 {
         f.step();
@@ -334,11 +334,11 @@ fn words_rise_through_the_seam_and_snow_falls_in_from_above_it() {
     }
     assert!((5.0 - STRIP - 1e-9..0.0).contains(&highest), "the word reaches the strip: {highest}");
     let mut safe = engine(true, &with_seam(0.0, 0.0), 4, 3);
-    safe.committed("你", 1, false, true);
+    safe.committed("你", 1, false, true, true);
     for _ in 0..24 {
         safe.step();
     }
-    safe.committed("你", 1, false, true);
+    safe.committed("你", 1, false, true, true);
     assert_eq!(safe.world.motes.len(), 0, "the safe drawing shows no words at all");
     // the snow: falling things are placed from above the edge
     let mut sink = DisplayList::new();

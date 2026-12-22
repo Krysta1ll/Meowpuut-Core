@@ -16,12 +16,21 @@
 //!  "glass":{"shape":"capsule"|"wave"|"cloud","lockShape":bool,"strength":"soft"|"balanced"|"vivid","deckTint":0–0.12},
 //!  "keys":{"tint":0–0.22,"rim":bool,"light":K,"dark":K},
 //!      K = {"character","utility","text"} (#RRGGBB)
-//!  "cats":{"seating":"perched"|"edges",
+//!  "cats":{"seating":"perched"|"edges"|"hidden",   hidden only with "mew": no room for cats over the bar
 //!          "sprites":{"<EDGE_SPRITES name>":{"image":"<stem>","size":[w,h],"anchor":[x,y]},…},   optional, any subset
 //!          "trim":{"image":"<stem>","size":[w,h],"caps":[t,l,b,r],"safeText":[t,l,b,r]},         optional
 //!          "ends":{"left":{"image","size"},"right":{"image","size"}}},                           optional, either side optional
-//!  "sounds":{"files":{"<role>":["<stem>",…],…},"gainDb":-12–3}}                                  optional
+//!  "sounds":{"files":{"<role>":["<stem>",…],…},"gainDb":-12–3},                                  optional
+//!  "mew":{"theme":"<stem>","images":["<pixel id>",…],"gaps":[6,11,6],"idleRow":false,"cells":{…}}}   optional; all but the theme optional
 //! ```
+//!
+//! With `mew`, the keyboard itself is drawn by the Mew source `<stem>.meow`; the rest of the manifest is what the
+//! places outside it wear (the app's pages, the panels), and what the keyboard wears where it cannot draw the source.
+//! A picture is `<pixel id>.webp` for the source's `asset.image("img:<pixel id>")`. The id names the pixels it was
+//! made from: WebP may be lossy, and what the device trusts is the file's signed hash. `gaps` is the space in pt (0–12)
+//! between two caps: across, down, and down in landscape; without it the keyboard keeps its own. `cells` (`meowpuut-kdl`, `layout::cells`)
+//! lays the whole keyboard out on a grid of whole device pixels instead. `idleRow: false` leaves the quick marks
+//! and the typing mode out of the bar while it offers nothing, for a skin whose scene is there.
 //!
 //! An image stem names `<stem>.png`, a sound stem `<stem>.wav` whose part
 //! before the first `-` is its role. Every archive file must be used
@@ -392,6 +401,72 @@ impl<'a> Files<'a> {
         out.push((name, encode(&img)?));
         Ok(img)
     }
+
+    fn mew(&mut self, value: &Value, out: &mut Vec<(String, Vec<u8>)>) -> Result<Value> {
+        let m = object(value, "mew", &["theme"], &["cells", "gaps", "idleRow", "images"])?;
+        let (name, data) = self.take(&m["theme"], "meow", "mew.theme")?;
+        if data.len() > limits::MEW_SOURCE {
+            return fail(Code::TooLarge, name);
+        }
+        let source = std::str::from_utf8(data).map_err(|e| err("mew.theme", e))?;
+        out.push((name, data.to_vec()));
+        let none = Vec::new();
+        let images = match m.get("images") {
+            Some(v) => v.as_array().filter(|l| (1..=limits::MEW_IMAGES).contains(&l.len())).ok_or_else(|| err("mew.images", "1–4 pixel ids"))?,
+            None => &none,
+        };
+        for id in images {
+            let named = id.as_str().filter(|i| hex_array::<32>(i).is_some() && source.contains(&format!("img:{i}")));
+            if named.is_none() {
+                return Err(err("mew.images", format!("{id} is not a picture the theme names")));
+            }
+            let (name, data) = self.take(id, "webp", "mew.images")?;
+            let (w, h) = webp_size(data).ok_or_else(|| Error::new(Code::Image, format!("{name}: not a still WebP with alpha")))?;
+            self.decoded += (w * h * 4) as usize;
+            if w.max(h) > MEW_IMAGE_SIDE || self.decoded > limits::DECODED_IMAGES {
+                return fail(Code::TooLarge, "decoded images");
+            }
+            out.push((name, data.to_vec()));
+        }
+        if m.get("idleRow").is_some_and(|v| !v.is_boolean()) {
+            return Err(err("mew.idleRow", "true or false"));
+        }
+        if let Some(gaps) = m.get("gaps") {
+            let fits = |g: &Value| g.as_f64().is_some_and(|g| (0.0..=12.0).contains(&g));
+            if !gaps.as_array().is_some_and(|l| l.len() == 3 && l.iter().all(fits)) {
+                return Err(err("mew.gaps", "three numbers, 0–12"));
+            }
+        }
+        if let Some(cells) = m.get("cells") {
+            // What the numbers mean is the keyboard's to check, which lays its own keys without them.
+            if !cells.is_object() || cells.to_string().len() > 2048 {
+                return Err(err("mew.cells", "an object of at most 2 KiB"));
+            }
+        }
+        Ok(value.clone())
+    }
+}
+
+/// Longest side of a Mew theme's picture, in pixels.
+const MEW_IMAGE_SIDE: u32 = 1024;
+
+/// The canvas of a still WebP in the extended (`VP8X`) or lossless (`VP8L`) form, the two that carry alpha.
+fn webp_size(data: &[u8]) -> Option<(u32, u32)> {
+    const ANIMATED: u8 = 0x02;
+    let head: &[u8; 30] = data.first_chunk()?;
+    let riff = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+    if &head[..4] != b"RIFF" || &head[8..12] != b"WEBP" || riff + 8 != data.len() {
+        return None;
+    }
+    let u24 = |at: usize| u32::from_le_bytes([head[at], head[at + 1], head[at + 2], 0]);
+    match &head[12..16] {
+        b"VP8X" if head[20] & ANIMATED == 0 => Some((u24(24) + 1, u24(27) + 1)),
+        b"VP8L" if head[20] == 0x2F => {
+            let bits = u32::from_le_bytes([head[21], head[22], head[23], head[24]]);
+            Some(((bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1))
+        }
+        _ => None,
+    }
 }
 
 /// Validates the archive of skin `id@rev` and returns its rewritten files.
@@ -410,7 +485,7 @@ pub fn validate(entries: &[Entry<'_>], id: &str, rev: u32) -> Result<Rewritten> 
         &value,
         "manifest",
         &["base", "cats", "glass", "id", "keys", "names", "palette", "rev", "schema", "serial"],
-        &["festivals", "sounds"],
+        &["festivals", "mew", "sounds"],
     )?;
     if m["schema"].as_u64() != Some(1) {
         return Err(err("schema", "must be 1"));
@@ -516,7 +591,8 @@ pub fn validate(entries: &[Entry<'_>], id: &str, rev: u32) -> Result<Rewritten> 
     }
     let cats = object(&m["cats"], "cats", &["seating"], &["ends", "sprites", "trim"])?;
     let mut cats_out = Map::new();
-    cats_out.insert("seating".into(), json!(choice(&cats["seating"], "cats.seating", &["perched", "edges"])?));
+    let seats: &[&str] = if m.contains_key("mew") { &["perched", "edges", "hidden"] } else { &["perched", "edges"] };
+    cats_out.insert("seating".into(), json!(choice(&cats["seating"], "cats.seating", seats)?));
     if let Some(sprites) = cats.get("sprites") {
         let sprites = sprites.as_object().ok_or_else(|| err("cats.sprites", "not an object"))?;
         let mut sprites_out = Map::new();
@@ -640,6 +716,8 @@ pub fn validate(entries: &[Entry<'_>], id: &str, rev: u32) -> Result<Rewritten> 
         sounds_out = Some(json!({"files": roles_out, "gainDb": gain}));
     }
 
+    let mew_out = m.get("mew").map(|mew| files.mew(mew, &mut out_files)).transpose()?;
+
     for name in files.entries.keys() {
         if !files.used.contains(*name) {
             return Err(Error::new(Code::Archive, format!("{name} is not used by the manifest")));
@@ -664,6 +742,9 @@ pub fn validate(entries: &[Entry<'_>], id: &str, rev: u32) -> Result<Rewritten> 
     });
     if let (Some(sounds), Some(map)) = (sounds_out, manifest.as_object_mut()) {
         map.insert("sounds".into(), sounds);
+    }
+    if let (Some(mew), Some(map)) = (mew_out, manifest.as_object_mut()) {
+        map.insert("mew".into(), mew);
     }
     let manifest_bytes = canonical_json(&manifest);
     if manifest_bytes.len() > limits::MANIFEST {

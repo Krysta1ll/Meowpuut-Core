@@ -1,0 +1,250 @@
+{
+  "calls": {
+    "create": {
+      "c": "mpl_vm_create(source, len, host, caps_mask, seed, NULL, &err) -> rc in err (Core clamps caps_mask to the host profile; UINT32_MAX is equivalent)",
+      "jni": "NativeEngine.mplVmCreate(source, host, capsMask, seed, errOut)"
+    },
+    "fx_synth": {
+      "c": "mpl_vm_fx_synth(vm, fx_index, &patch)",
+      "jni": "NativeEngine.mplVmFxSynth(handle, fxIndex) -> DoubleArray(12) [wave, freq, to, attack, decay, sustain, hold, release, gain, cutoff, vibratoDepth, vibratoRate]"
+    },
+    "step": {
+      "c": "mpl_vm_step(vm, &event, 1, &out) (one event per call)",
+      "jni": "NativeEngine.mplVmStep(handle, kind, padIndex, touchId, phase, x, y, outEvents) -> outEvents = [status, save_dirty, fuel_used, sfx_count, haptic_count, sfx0..7, hap0..7, wake_lo, wake_hi]"
+    },
+    "synth_pcm": {
+      "c": "mpl_vm_synth_pcm(&patch, semitone, out, cap, &n)",
+      "jni": "NativeEngine.mplVmSynthPcm(patch: DoubleArray(12), semitone) -> ShortArray"
+    }
+  },
+  "format": "mew-vm-vector/1",
+  "name": "g16_synth",
+  "note": "sfx bytes are CANVAS.md §9.2 u32 commands (kind 2 = synth: fx_index, pitch clamped to -24..24, gain in 1/15); a press spends 2 of the 24 synth slots of the second, the next ticks stage 8, 8, 6 (8 is the per-step cap), then nothing until tick 30 opens the next second (8). synth_pcm is 16-bit mono at FX_SAMPLE_RATE; fnv1a64 over the samples' little-endian bytes",
+  "ops": [
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "create",
+      "seed": 7
+    },
+    {
+      "expect": {
+        "patch": {
+          "attack": 0.005,
+          "cutoff": 12000.0,
+          "decay": 0.05,
+          "freq": 440.0,
+          "gain": 0.8,
+          "hold": 0.0,
+          "release": 0.05,
+          "sustain": 0.4,
+          "to": 440.0,
+          "vibrato_depth": 0.0,
+          "vibrato_rate": 0.0,
+          "wave": 2
+        },
+        "rc": 0
+      },
+      "fx_index": 0,
+      "op": "fx_synth"
+    },
+    {
+      "event": {
+        "kind": 4,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 10.0,
+        "y": 10.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [
+          2147516416,
+          2147547392
+        ],
+        "status": 0,
+        "wake_at_tick": 1
+      },
+      "op": "step"
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 115,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [
+          2147534336,
+          2147534400,
+          2147534464,
+          2147534528,
+          2147534592,
+          2147534656,
+          2147534720,
+          2147534784
+        ],
+        "status": 0,
+        "wake_at_tick": 2
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xbe39113efcfdf965",
+        "rc": 0,
+        "samples": 5040
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.005,
+        "cutoff": 12000.0,
+        "decay": 0.05,
+        "freq": 440.0,
+        "gain": 0.8,
+        "hold": 0.0,
+        "release": 0.05,
+        "sustain": 0.4,
+        "to": 440.0,
+        "vibrato_depth": 0.0,
+        "vibrato_rate": 0.0,
+        "wave": 2
+      },
+      "semitone": -24
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xdd8011f0022ab167",
+        "rc": 0,
+        "samples": 4800
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.01,
+        "cutoff": 6000.0,
+        "decay": 0.04,
+        "freq": 440.0,
+        "gain": 0.85,
+        "hold": 0.03,
+        "release": 0.02,
+        "sustain": 0.6,
+        "to": 880.0,
+        "vibrato_depth": 0.4,
+        "vibrato_rate": 5.0,
+        "wave": 0
+      },
+      "semitone": 3
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xa34902e6f7776e20",
+        "rc": 0,
+        "samples": 4800
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.01,
+        "cutoff": 6000.0,
+        "decay": 0.04,
+        "freq": 440.0,
+        "gain": 0.85,
+        "hold": 0.03,
+        "release": 0.02,
+        "sustain": 0.6,
+        "to": 880.0,
+        "vibrato_depth": 0.4,
+        "vibrato_rate": 5.0,
+        "wave": 1
+      },
+      "semitone": 3
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xb9628f85e9f8c5b8",
+        "rc": 0,
+        "samples": 4800
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.01,
+        "cutoff": 6000.0,
+        "decay": 0.04,
+        "freq": 440.0,
+        "gain": 0.85,
+        "hold": 0.03,
+        "release": 0.02,
+        "sustain": 0.6,
+        "to": 880.0,
+        "vibrato_depth": 0.4,
+        "vibrato_rate": 5.0,
+        "wave": 2
+      },
+      "semitone": 3
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x181146f9b2f4233c",
+        "rc": 0,
+        "samples": 4800
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.01,
+        "cutoff": 6000.0,
+        "decay": 0.04,
+        "freq": 440.0,
+        "gain": 0.85,
+        "hold": 0.03,
+        "release": 0.02,
+        "sustain": 0.6,
+        "to": 880.0,
+        "vibrato_depth": 0.4,
+        "vibrato_rate": 5.0,
+        "wave": 3
+      },
+      "semitone": 3
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x2108764fc69f64d7",
+        "rc": 0,
+        "samples": 4800
+      },
+      "op": "synth_pcm",
+      "patch": {
+        "attack": 0.01,
+        "cutoff": 6000.0,
+        "decay": 0.04,
+        "freq": 440.0,
+        "gain": 0.85,
+        "hold": 0.03,
+        "release": 0.02,
+        "sustain": 0.6,
+        "to": 880.0,
+        "vibrato_depth": 0.4,
+        "vibrato_rate": 5.0,
+        "wave": 4
+      },
+      "semitone": 3
+    }
+  ],
+  "program": {
+    "caps_mask": 442365,
+    "host": 1,
+    "host_id": "keyboard.canvas",
+    "source": "@meow 8.0 for keyboard.canvas\ncart {\n  needs: draw kit pads sfx\n  rate: 30\n}\nlet p0 = { wave: \"square\", freq: 440, attack: 0.005, decay: 0.05, sustain: 0.4, release: 0.05 }\non press(p) {\n  sfx.synth(p0, {pitch: -30, gain: 0.5})\n  sfx.synth(p0, {pitch: 12, gain: 1})\n}\non tick {\n  for i in 0..10 {\n    sfx.synth(p0, {pitch: i, gain: 0.8})\n  }\n}\nview { draw.clear(kit.deck) }\n"
+  },
+  "row": "G-16"
+}

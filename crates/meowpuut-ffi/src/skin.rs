@@ -15,9 +15,8 @@
 //!
 //! # Examples
 //!
-//! Not compiled here: this crate's `staticlib`/`cdylib`/`rlib` outputs carry no
-//! hash, so in a `cargo test --workspace` run the doctest can link the build
-//! without `skin`. The same calls run in `meowpuut-skin-abi/tests/skin_abi.rs`.
+//! Not compiled here: the same calls run in `meowpuut-skin-abi/tests/skin_abi.rs`,
+//! which builds this crate with `skin` as a release build does.
 //!
 //! ```ignore
 //! use meowpuut_ffi::skin::*;
@@ -755,7 +754,7 @@ pub unsafe extern "C" fn mps_theme_export_script(
 #[no_mangle]
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn mps_theme_ai_prompt(out_text: *mut c_char, cap: usize) -> i32 {
-    let result = Ok(Ok(meowpuut_skin::ugc_safety::AI_THEME_PROMPT_TEMPLATE.to_string()));
+    let result = Ok(Ok(crate::mew_prompt::MEW_8_THEME_PROMPT_TEMPLATE.to_string()));
     // SAFETY: forwarded contract.
     unsafe { finish(result, out_text, cap) }
 }

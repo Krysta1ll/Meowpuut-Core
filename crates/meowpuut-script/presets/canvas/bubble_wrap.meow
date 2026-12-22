@@ -1,0 +1,360 @@
+@meow 8.0 for keyboard.canvas
+
+// 泡泡紙：a sheet of clear bubble wrap over something to look at. Each bubble is
+// one shader instance; the program only keeps how far each is pressed or crushed.
+
+cart {
+  needs: draw haptic rand sfx time touch
+  rate: 60
+  poster: 24
+  pads: none
+}
+
+// p: how far the dome is pushed in, 0..1.  v: its speed while it springs back.
+// c: how far it has collapsed, 0 = whole.  x, y: where the finger pushes, in radii.
+// n: 1 while a finger is on it.
+struct Bubble { p: num, v: num, c: num, x: num, y: num, n: num }
+struct Finger { id: num, hit: num, x: num, y: num }
+
+let DX = 42
+let DY = 36.4
+let R = 18.6
+let PAD = 6        // room around a dome for its shadow
+let MAX = 144
+let GAP = 14       // table between two sheets
+
+// A pop: a falling tone for the air and a burst of band-passed noise for the film.
+let POP = {wave: "sine", freq: 620, to: 170, attack: 0.001, decay: 0.026, sustain: 0, hold: 0, release: 0.01, gain: 0.8, cutoff: 9000, noise: 0.95, noiseBand: vec2(2900, 0.8), noiseDecay: 0.011}
+let POP_DULL = {wave: "sine", freq: 430, to: 120, attack: 0.001, decay: 0.036, sustain: 0, hold: 0, release: 0.012, gain: 0.9, cutoff: 7000, noise: 0.7, noiseBand: vec2(1700, 0.7), noiseDecay: 0.016}
+let POP_SNAP = {wave: "sine", freq: 900, to: 260, attack: 0.001, decay: 0.016, sustain: 0, hold: 0, release: 0.008, gain: 0.62, cutoff: 11000, noise: 1, noiseBand: vec2(4300, 0.9), noiseDecay: 0.008}
+let SLIDE = {wave: "noise", freq: 2000, to: 2600, attack: 0.12, decay: 0.2, sustain: 0.2, hold: 0.1, release: 0.22, gain: 0.2, cutoff: 3000}
+
+state {
+  b: [Bubble; 144]
+  f: [Finger; 5]
+  sheet: num = 0
+  left: num = 1
+  laid: num = 0      // the bubbles laid, for the size the sheet had
+  wait: num = 0
+  slide: num = 0     // 0 = lying still, else the way to the next sheet, 0..1
+}
+
+// ---- What lies under the film -------------------------------------------------
+
+fn spot(p: vec2, r: num) -> num { return 1 - smoothstep(r - 0.45, r + 0.45, length(p)) }
+
+fn turn(p: vec2, a: num) -> vec2 { return vec2(p.x * cos(a) + p.y * sin(a), p.y * cos(a) - p.x * sin(a)) }
+
+fn paw(p: vec2) -> num {
+  let h = vec2(abs(p.x), p.y)
+  let toes = max(spot(h - vec2(7, -3), 2.6), spot(h - vec2(2.8, -7.4), 2.9))
+  return max(toes, spot(vec2(h.x * 0.82, h.y - 2.8 - h.x * 0.16), 4.6))
+}
+
+fn under(q: vec2, k: num, dark: num) -> vec3 {
+  // 816 is a whole number of checks (34) and of stars (48).
+  let p = vec2(mod(q.x, k < 0.5 ? 320 : 816), q.y)
+  let grain = noise2(p * vec2(0.9, 2.3)) - 0.5
+  var c = vec3(0.79, 0.63, 0.44)
+  if k < 0.5 {
+    // Kraft parcel: air-mail stripes, a paw stamp and its postmark.
+    c += grain * 0.06
+    let band = mod(p.x + p.y * 0.6, 40)
+    if p.y < 13 {
+      c = band < 14 ? vec3(0.76, 0.24, 0.2) : band > 20 && band < 34 ? vec3(0.2, 0.36, 0.6) : vec3(0.95, 0.92, 0.85)
+    }
+    let s = turn(p - vec2(256, 78), 0.09)
+    let e = max(abs(s.x) - 18, abs(s.y) - 22)
+    let teeth = abs(s.x) > abs(s.y) - 4 ? s.y : s.x
+    c = mix(c, vec3(0.97, 0.95, 0.9), 1 - smoothstep(4.6, 5.2, e + step(0.5, fract(teeth / 4))))
+    c = mix(c, vec3(0.86, 0.45, 0.33), step(e, 0))
+    c = mix(c, vec3(0.98, 0.93, 0.84), paw(s / 1.5))
+    let m = p - vec2(218, 62)
+    let ring = min(abs(length(m) - 21), abs(length(m) - 16))
+    let wave = m.x < -22 && m.x > -74 && abs(m.y) < 15 ? abs(mod(m.y + 2.2 * sin(m.x * 0.28) + 3, 6) - 3) : 9
+    c = mix(c, vec3(0.23, 0.21, 0.24), 0.75 * (1 - smoothstep(0.3, 1.1, min(ring, wave))))
+  } else if k < 1.5 {
+    // Gingham cloth.
+    let f = fract(p / 34)
+    let g = step(0.5, f.x) + step(0.5, f.y)
+    c = mix(vec3(0.95, 0.94, 0.9), vec3(0.22, 0.42, 0.62), g * 0.46)
+    c *= 0.95 + 0.05 * sin(p.x * 3.1) * sin(p.y * 3.1) + grain * 0.05
+  } else {
+    // Gift paper: gold stars on night blue, or cream paw prints on red.
+    let w = turn(vec2(mod(p.x + 24 * step(44, mod(p.y, 88)), 48), mod(p.y, 44)) - vec2(24, 23), 0.35)
+    if k < 2.5 {
+      let star = length(w) * (1 + 0.42 * cos(atan2(w.y, w.x) * 5))
+      c = mix(vec3(0.1, 0.14, 0.27), vec3(0.9, 0.71, 0.33), 1 - smoothstep(6.6, 7.6, star))
+    } else {
+      c = mix(vec3(0.72, 0.25, 0.21), vec3(0.97, 0.9, 0.78), paw(w))
+    }
+    c += grain * 0.03
+  }
+  return c * (1 - 0.5 * dark)
+}
+
+// ---- The film -----------------------------------------------------------------
+
+// data = width, height, what lies under, where the part in sight begins
+fn film(uv: vec2, data: vec4, dark: num) -> vec4 {
+  let p = uv * vec2(data.x, data.y) + vec2(data.w, 0)
+  let haze = noise2(p * 0.045 + 7) * 0.6 + noise2(p * vec2(0.16, 0.5)) * 0.4
+  let gloss = smoothstep(0.52, 0.9, haze) * (0.3 - 0.12 * dark)
+  let c = under(p + (haze - 0.5) * 1.6, data.z, dark) * 0.93 + 0.035 * (1 - dark * 0.6)
+  return vec4(c + vec3(0.92, 0.96, 1) * gloss, 1)
+}
+
+// The slope one sharp fold adds at q.
+fn fold(q: vec2, s: num, run: num) -> vec2 {
+  let a = hash(s) * 6.283
+  let d = vec2(cos(a), sin(a))
+  let along = q.y * d.x - q.x * d.y
+  let x = dot(q, d) - (hash(s + 1.7) - 0.5) * 1.1 + 0.11 * sin(along * 5 + s)
+  let reach = 1 - smoothstep(run * 0.5, run, abs(along - (hash(s + 3.1) - 0.5) * 0.7))
+  return d * (reach * (x > 0 ? -1 : 1) * exp(-abs(x) * 9))
+}
+
+// data = the centre on the sheet, pressed, collapsed
+// tint = seed, where it is pushed (0.5 = the middle), what lies under / 8
+fn dome(uv: vec2, data: vec4, tint: vec4, dark: num) -> vec4 {
+  let seed = tint.x * 255
+  let q = (uv - 0.5) * 2 * (R + PAD) / R
+  let far = length(q)
+  let ang = atan2(q.y, q.x)
+  let s = far / (1 + 0.02 * sin(ang * 3 + seed))
+  let press = data.z
+  let dead = data.w
+  let out = q / max(far, 0.001)
+
+  // Height is a flat-topped pillow; only its slope matters to the light.
+  let s1 = min(s, 1)
+  let s4 = s1 * s1 * s1 * s1
+  var n = out * (s1 * s4 * (2.1 + press * 0.9) * (1 - 0.62 * dead))
+  let d = q - (vec2(tint.y, tint.z) - 0.5) * 2
+  let dent = press * exp(-dot(d, d) * 3.4)
+  n -= d * (dent * 3.4)
+  var bend = n
+  if dead == 0 {
+    n += (fold(q - out * 0.18, seed, 0.5) + fold(q, seed + 11, 0.35)) * (0.34 + press * 0.9)
+  } else {
+    var crush = vec2(0, 0)
+    for i in 0..4 { crush += fold(q, seed + i * 5.7, 1.25) }
+    let give = crush * (1.3 * dead * (1 - smoothstep(0.82, 1, s)))
+    n += give
+    bend += give * 0.45
+  }
+  let up = 1 / sqrt(1 + dot(n, n))
+  let t = n * up
+
+  // The film and the air under it bend what is below.
+  let full = 1 - 0.8 * dead
+  let height = (1 - s4) * full * (1 - 0.35 * press) + 0.15
+  let at = vec2(data.x, data.y) + q * R - bend * (up * (1.4 + 3.2 * height))
+  let sun = vec2(-0.6, -0.8)
+  let lee = q + sun * 0.62
+  let focus = exp(-dot(lee, lee) * 5) * full
+  var c = under(at, round(tint.w * 8), dark)
+  c *= 0.98 - 0.12 * s4 * s4 + 0.12 * focus - 0.1 * dent
+
+  // Reflections: a window above on the left, its weaker twin off the table, the sky at grazing angles.
+  let m = t * (2 * up)
+  let w = turn(m - vec2(-0.5, -0.66), 0.5)
+  let pane = (1 - smoothstep(0.15, 0.23, abs(w.x))) * (1 - smoothstep(0.2, 0.32, abs(w.y))) * (0.35 + 0.65 * smoothstep(0.012, 0.035, abs(w.x)))
+  let twin = max(sin(ang * 2 + seed) * sin(ang * 5 + seed * 3), 0) * smoothstep(0.1, 0, abs(s - 0.9))
+  let graze = pow(1 - up, 2.2)
+  let broken = 0.55 + 0.45 * smoothstep(0.35, 0.6, 0.5 + 0.3 * sin(ang * 5 + seed) + 0.3 * sin(ang * 11 + seed * 3))
+  let lamp = 1 - 0.28 * dark
+  c += vec3(1, 0.99, 0.96) * (pane * 0.95 * broken * lamp) + vec3(0.8, 0.88, 1) * (twin * 0.6 * lamp + graze * 0.6 * (1 - 0.45 * dark))
+
+  // The weld where the dome meets the flat film, then the shadow it throws.
+  let weld = 1 - smoothstep(0, 0.045, abs(s - 0.985))
+  c = mix(c, c * 0.62, weld * 0.45)
+  let body = 1 - smoothstep(0.965, 1.035, s)
+  let cast = length(q + sun * (0.12 * (1 - dead * 0.7)))
+  let gloom = (0.42 - 0.16 * dead) * exp(-max(cast - 0.98, 0) * 11) * (1 - smoothstep(1.12, 1.3, far))
+  let lip = 0.4 * (1 - smoothstep(0, 0.03, abs(s - 1.045))) * (0.5 + 0.5 * dot(out, sun)) * lamp
+  let a = body + (1 - body) * max(gloom, lip)
+  return vec4(mix(vec3(0.9, 0.95, 1) * step(gloom, lip), c, body / max(a, 0.001)), a)
+}
+
+// ---- The sheet ----------------------------------------------------------------
+
+fn cols() -> num { return floor(box.w / DX) + 2 }
+fn rows() -> num { return max(floor((box.h + 12) / DY), 1) }
+fn count() -> num { return cols() * rows() }
+
+// Bubble i of any sheet. Odd rows sit half a step to the left; the film runs on past both sides.
+fn centre(i: num) -> vec2 {
+  let n = cols()
+  let r = floor(i / n)
+  let c = i - r * n
+  return vec2((box.w - (n - 1.5) * DX) * 0.5 + (c - 0.5 * mod(r, 2)) * DX, box.h * 0.5 + (r - (rows() - 1) * 0.5) * DY)
+}
+
+fn kind(sheet: num) -> num { return mod(sheet, 4) }
+fn seedOf(i: num, sheet: num) -> num { return hash(i * 12.7 + sheet * 31.3 + 0.5) }
+fn reachable(p: vec2) -> bool { return p.x > 2 && p.x < box.w - 2 }
+
+fn lay() {
+  var left = 0
+  let n = count()
+  for i in 0..MAX {
+    state.b[i] = {p: 0, v: 0, c: 0, x: 0, y: 0, n: 0}
+    if i < n && reachable(centre(i)) { left += 1 }
+  }
+  for k in 0..5 { state.f[k].hit = -1 }
+  state.left = left
+  state.laid = n
+  state.wait = 0
+}
+
+fn find(x: num, y: num) -> num {
+  let r = round((y - centre(0).y) / DY)
+  var best = -1
+  var near = R + 3
+  for row in 0..2 {
+    let at = clamp(r + (row == 0 ? 0 : y > centre(0).y + r * DY ? 1 : -1), 0, rows() - 1)
+    let first = centre(at * cols())
+    let col = clamp(round((x - first.x) / DX), 0, cols() - 1)
+    let far = length(vec2(x - first.x - col * DX, y - first.y))
+    if far < near {
+      near = far
+      best = at * cols() + col
+    }
+  }
+  return best < count() ? best : -1
+}
+
+fn pop(i: num) {
+  state.b[i].c = 0.01
+  let s = seedOf(i, state.sheet)
+  let pitch = round((hash(s * 91) - 0.5) * 9)
+  let loud = 0.75 + 0.25 * hash(s * 47)
+  let kindOf = fract(s * 7)
+  let grain = floor(fract(s * 23) * 16)
+  if kindOf < 0.5 { sfx.synthSeed(POP, grain, {pitch: pitch, gain: loud}) }
+  else if kindOf < 0.78 { sfx.synthSeed(POP_DULL, grain, {pitch: pitch, gain: loud}) }
+  else { sfx.synthSeed(POP_SNAP, grain, {pitch: pitch, gain: loud}) }
+  haptic.tap(kindOf < 0.5 ? "medium" : kindOf < 0.78 ? "heavy" : "light")
+  if reachable(centre(i)) { state.left -= 1 }
+}
+
+fn push(i: num, x: num, y: num) {
+  if i < 0 { return }
+  let c = centre(i)
+  state.b[i].x = clamp((x - c.x) / R, -0.6, 0.6)
+  state.b[i].y = clamp((y - c.y) / R, -0.6, 0.6)
+  if state.b[i].p < 0.3 { state.b[i].p = 0.3 }
+  state.b[i].v = 0
+  state.b[i].n = 1
+}
+
+// A finger drawn across a bubble takes it along; one lifted off it has to have pushed far enough.
+fn leave(i: num, least: num) {
+  if i >= 0 && state.b[i].c == 0 && state.b[i].p > least { pop(i) }
+}
+
+on start {
+  state.sheet = floor(rand.next() * 4)
+  lay()
+}
+
+on touch(t) {
+  if state.slide > 0 || t.id > 4 { return }
+  let was = state.f[t.id]
+  if t.phase == "up" || t.phase == "cancel" {
+    state.f[t.id].hit = -1
+    if t.phase == "up" { leave(was.hit, 0.5) }
+    return
+  }
+  // A fast finger, or a late frame, crosses several bubbles between two reports.
+  let far = length(vec2(t.x - was.x, t.y - was.y))
+  if t.phase == "move" && far > 26 {
+    for k in 1..7 {
+      let way = k * 26
+      if way >= far { break }
+      let mid = find(mix(was.x, t.x, way / far), mix(was.y, t.y, way / far))
+      if mid >= 0 && mid != was.hit && state.b[mid].c == 0 { pop(mid) }
+    }
+  }
+  let hit = find(t.x, t.y)
+  state.f[t.id] = {id: t.id, hit: hit, x: t.x, y: t.y}
+  if t.phase == "move" && hit != was.hit { leave(was.hit, 0) }
+  push(hit, t.x, t.y)
+}
+
+on tick {
+  // A keyboard that changed its size gets a whole sheet again.
+  var fresh = state.laid != count()
+  if state.slide > 0 {
+    state.slide += time.dt / (device.reduceMotion ? 0.05 : 0.75)
+    if state.slide < 1 { return }
+    state.slide = 0
+    state.sheet += 1
+    fresh = true
+  }
+  if fresh {
+    lay()
+    return
+  }
+  for i in 0..min(count(), MAX) {
+    let b = state.b[i]
+    if b.c > 0 {
+      // The film drops past flat and settles.
+      state.b[i].c = min(b.c + time.dt / 0.11, 1)
+      state.b[i].p = max(b.p - time.dt * 9, 0)
+    } else if b.p != 0 && b.n == 0 {
+      let back = spring(b.p, b.v, 0, 420, 17, time.dt)
+      let still = abs(back.x) + abs(back.y) * 0.02 < 0.01
+      state.b[i].p = still ? 0 : back.x
+      state.b[i].v = still ? 0 : back.y
+    }
+    state.b[i].n = 0
+  }
+  for k in 0..5 {
+    let i = state.f[k].hit
+    if i >= 0 && state.b[i].c == 0 {
+      // Most give way in a tenth of a second, a few hold on longer.
+      let s = seedOf(i, state.sheet)
+      state.b[i].p = min(state.b[i].p + time.dt / (s > 0.9 ? 0.3 : 0.07 + s * 0.07), 1)
+      state.b[i].n = 1
+      if state.b[i].p == 1 { pop(i) }
+    }
+  }
+  if state.left <= 0 {
+    state.wait += time.dt
+    if state.wait > 0.8 {
+      state.slide = 0.001
+      sfx.synth(SLIDE, {pitch: 0, gain: 1})
+    }
+  }
+}
+
+fn drawSheet(sheet: num, x: num, live: bool) {
+  // Only the part in sight: while two sheets pass, the rest would count against the area a view may draw.
+  let from = max(-x, 0)
+  let w = box.w - abs(x)
+  if w > 0 { draw.shadeShape(x + from, 0, w, box.h, film, {shape: "rect", data: vec4(w, box.h, kind(sheet), from)}) }
+  for i in 0..min(count(), MAX) {
+    let c = centre(i)
+    if c.x + x < -R - PAD || c.x + x > box.w + R + PAD { continue }
+    let b = live ? state.b[i] : {p: 0, v: 0, c: sheet == state.sheet ? 1 : 0, x: 0, y: 0, n: 0}
+    let flop = b.c < 1 ? b.c * (1.6 - 0.6 * b.c) : 1
+    draw.shadeShape(c.x + x - R - PAD, c.y - R - PAD, 2 * (R + PAD), 2 * (R + PAD), dome, {
+      shape: "rect",
+      data: vec4(c.x, c.y, b.p, flop),
+      tint: rgba(seedOf(i, sheet), 0.5 + b.x * 0.5, 0.5 + b.y * 0.5, kind(sheet) / 8)
+    })
+  }
+}
+
+view {
+  draw.clear(scheme(#B9A78E, #2A2521))
+  if state.slide > 0 {
+    let way = -(box.w + GAP) * ease("inOut", state.slide)
+    drawSheet(state.sheet, way, false)
+    drawSheet(state.sheet + 1, way + box.w + GAP, false)
+  } else {
+    drawSheet(state.sheet, 0, true)
+  }
+}

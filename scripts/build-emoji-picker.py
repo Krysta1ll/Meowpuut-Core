@@ -12,8 +12,8 @@ purpose; no other group repeats an emoji. Only the standard library; the output 
 What is kept: fully-qualified entries of Emoji 15.0 or older (iOS 17 is the oldest system, and newer emoji
 draw as boxes), without skin-tone sequences (the picker types one tone) and without the Component group.
 What is never offered (the product never volunteers political content): every flag of a country or
-region (the Flags group except the five below), 🎌, the peace symbol, and the map of one country and a
-national monument. 🏁 🚩 🏴 🏳️ 🏴‍☠️ stay, under 活動.
+region (the Flags group except the five below), U+1F38C crossed flags, the peace symbol, and the map
+of one country and a national monument. 🏁 🚩 🏴 🏳️ 🏴‍☠️ stay, under 活動.
 """
 import sys
 from pathlib import Path

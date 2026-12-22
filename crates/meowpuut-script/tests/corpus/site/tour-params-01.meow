@@ -1,0 +1,31 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.5 in 0..1
+  peaks: num = 4 in 2..6 step 1
+  moon: bool = true
+  pillTone: color = #3E6B68
+}
+
+let paper = hsl(hue, 0.28, 0.92)
+let ink = hsl(hue, 0.30, 0.15)
+let tint = scheme(hsl(hue, 0.38, 0.32), hsl(hue, 0.36, 0.58))
+
+palette light {
+  deck: ${paper} -> ${shade(paper, -0.06)} @ 180deg
+  bar: ${shade(paper, 0.03)} ink ${ink} / ${mix(ink, paper, 0.35)}
+  pill: ${pillTone} -> ${shade(pillTone, -0.08)} text ${paper}
+  keys: ${shade(paper, 0.04)} util ${shade(paper, -0.08)} text ${ink} border ${mix(ink, paper, 0.7)} accent ${pillTone}
+}
+
+motifs {
+  for i in 0..peaks {
+    mountainRange at ${(i + 0.5) / peaks * 100}% 82% scale ${0.9 + 0.25 * (i % 2)}x rot 0deg ${tint} @ 24%
+  }
+  if moon {
+    moonPhase at 84% 20% scale 0.75x rot -12deg #C9A96E / #DFC189 @ 32%
+  }
+}
+
+layout { }
+type { }

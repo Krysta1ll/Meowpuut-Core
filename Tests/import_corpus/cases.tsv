@@ -1,0 +1,134 @@
+# group	path	outcome	required diagnosis (optional)	version (optional)
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_safety-01.meow	ok
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_theme-01.meow	ok
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_theme-02.meow	ok
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_safety-01-as8.meow	error	E-SHD-008
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_theme-01-as8.meow	ok
+Legacy Core	crates/meowpuut-script/tests/corpus/legacy/ugc_theme-02-as8.meow	error	E-SYN-004
+SkinStudio	Tests/import_corpus/studio/aerochrome_rose.json	error	E-IMP-002
+SkinStudio	Tests/import_corpus/studio/peach_shell.json	error	E-IMP-002
+SkinStudio	Tests/import_corpus/studio/riso_rose.json	error	E-IMP-002
+SkinStudio	Tests/import_corpus/studio/sakura_mist.json	error	E-IMP-002
+Paste	Tests/import_corpus/paste/bom.md	ok
+Paste	Tests/import_corpus/paste/clamp.md	ok	W-IMP-002
+Paste	Tests/import_corpus/paste/contrast.mew	ok	W-CON-001
+Paste	Tests/import_corpus/paste/curly.md	ok	N-NRM-023
+Paste	Tests/import_corpus/paste/fullwidth.md	error	E-LEX-001
+Paste	Tests/import_corpus/paste/fullwidth-header.meow	error	E-LEX-001
+Paste	Tests/import_corpus/paste/fullwidth-mew.md	error	E-LEX-001
+Paste	Tests/import_corpus/paste/fullwidth-quote.mew	error	E-LEX-001
+Paste	Tests/import_corpus/paste/future.meow	error	E-VER-001
+Paste	Tests/import_corpus/paste/future-legacy.meow	ok	W-VER-002
+Paste	Tests/import_corpus/paste/inline-fake-fence.md	ok	N-NRM-001
+Paste	Tests/import_corpus/paste/invalid-utf8.meow	error	E-LEX-001
+Paste	Tests/import_corpus/paste/meow-before-untagged.md	ok	W-IMP-001	8.0
+Paste	Tests/import_corpus/paste/mew-nbsp.md	ok
+Paste	Tests/import_corpus/paste/multiple.md	ok	W-IMP-001	8.0
+Paste	Tests/import_corpus/paste/multiple-meow.md	ok	W-IMP-001	8.0
+Paste	Tests/import_corpus/paste/multiple-untagged.md	ok	W-IMP-001	8.0
+Paste	Tests/import_corpus/paste/nbpscrlf.md	ok
+Paste	Tests/import_corpus/paste/quote.md	ok	N-NRM-001
+Paste	Tests/import_corpus/paste/tagged.md	ok	N-NRM-001
+Paste	Tests/import_corpus/paste/tilde.md	ok	N-NRM-001
+Paste	Tests/import_corpus/paste/trailing.md	ok	W-SYN-008
+Paste	Tests/import_corpus/paste/unsafe.mew	error	E-SAF-001
+Paste	Tests/import_corpus/paste/untagged.md	ok	N-NRM-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-01.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-02.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-03.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-04.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-05.meow	error	E-SYN-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-06.meow	error	E-SYN-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/AI_PROMPTS-07.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/CANVAS-01.meow	error	E-SYN-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/CANVAS-02.meow	error	E-SYN-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/CANVAS-03.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/CANVAS-04.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/CANVAS-05.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-01.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-02.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-03.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-04.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-05.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-06.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-07.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-08.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-09.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-10.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/HOSTS-11.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/LANGUAGE-01.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/LANGUAGE-02.meow	ok
+MeowLang	crates/meowpuut-script/tests/corpus/docs/LANGUAGE-03.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/LANGUAGE-04.meow	error	E-TIR-001
+MeowLang	crates/meowpuut-script/tests/corpus/docs/README-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-01.meow	error	E-VER-003
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-02.meow	error	E-HST-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-04.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-05.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-06.meow	error	E-SYN-004
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-07.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-08.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-09.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-10.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-11.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-12.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-13.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-14.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-15.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-16.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-17.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-18.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-19.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-20.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-21.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-22.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-23.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-24.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-25.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-26.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-27.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-28.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/diagnostics-29.meow	error	E-SLT-004
+Universe	crates/meowpuut-script/tests/corpus/site/host-deco-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-deco-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-deco-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-canvas-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-canvas-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-canvas-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-canvas-04.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-theme-01.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/host-keyboard-theme-02.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/migrate-6-01.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/migrate-6-02.meow	error	E-SHD-008
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-01.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-02.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-03.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-04.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-05.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/quickstart-06.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/ref-draw-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/ref-draw-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/ref-draw-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-control-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-control-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-control-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-control-04.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-effects-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-effects-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-effects-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-functions-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-functions-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-header-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-header-02.meow	error	E-VER-003
+Universe	crates/meowpuut-script/tests/corpus/site/tour-names-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-names-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-names-03.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-params-01.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/tour-slots-01.meow	error	E-SLT-004
+Universe	crates/meowpuut-script/tests/corpus/site/tour-slots-02.meow	ok
+Universe	crates/meowpuut-script/tests/corpus/site/tour-state-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-state-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-values-01.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-values-02.meow	error	E-TIR-001
+Universe	crates/meowpuut-script/tests/corpus/site/tour-values-03.meow	error	E-TIR-001

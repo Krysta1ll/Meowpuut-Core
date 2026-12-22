@@ -1,0 +1,13 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.50 in 0..1
+  peaks: num = 4 in 2..6 step 1
+}
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+}
+
+layout { }
+type { }

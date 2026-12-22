@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "id": "peach_shell",
+  "rev": 1,
+  "names": {
+    "hant": "桃核半透",
+    "hans": "桃核半透",
+    "ja": "ピーチシェル",
+    "en": "Peach Shell"
+  },
+  "base": "current",
+  "festivals": "suppress",
+  "palette": {
+    "light": {
+      "paper": "#FCEFF3",
+      "paper2": "#F6DCE5",
+      "ink": "#3B1B2E",
+      "inkSecondary": "#7D4664",
+      "pill": [
+        "#B8286B",
+        "#9E1E5B"
+      ],
+      "pillText": "#FFFFFF",
+      "stamp": "#FF66B2",
+      "accent": "#B8286B"
+    },
+    "dark": {
+      "paper": "#1B111A",
+      "paper2": "#130B12",
+      "ink": "#FEEBF5",
+      "inkSecondary": "#DC9EC1",
+      "pill": [
+        "#FF78BC",
+        "#EC5EA6"
+      ],
+      "pillText": "#210A18",
+      "stamp": "#FF7CC4",
+      "accent": "#AE1F64"
+    },
+    "contrastPill": "#941A56"
+  },
+  "glass": {
+    "shape": "cloud",
+    "lockShape": false,
+    "strength": "vivid",
+    "deckTint": 0.1
+  },
+  "keys": {
+    "tint": 0.1,
+    "rim": true,
+    "light": {
+      "character": "#FFF8FB",
+      "utility": "#F6D5E4",
+      "text": "#3B1B2E"
+    },
+    "dark": {
+      "character": "#2E1C2B",
+      "utility": "#231421",
+      "text": "#FEEBF5"
+    }
+  },
+  "cats": {
+    "seating": "perched",
+    "sprites": {
+      "mimimo_edge_peek": {
+        "image": "mimimo_peek",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "mimimo_edge_rest": {
+        "image": "mimimo_rest",
+        "size": [
+          72,
+          80
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_edge_peek": {
+        "image": "momo_peek",
+        "size": [
+          64,
+          64
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_edge_rest": {
+        "image": "momo_rest",
+        "size": [
+          72,
+          80
+        ],
+        "anchor": [
+          0.5,
+          0.84
+        ]
+      },
+      "momo_side_hold": {
+        "image": "momo_hold",
+        "size": [
+          64,
+          88
+        ],
+        "anchor": [
+          0.126,
+          0.567
+        ]
+      }
+    },
+    "ends": {
+      "left": {
+        "image": "left",
+        "size": [
+          24,
+          24
+        ]
+      },
+      "right": {
+        "image": "right",
+        "size": [
+          24,
+          24
+        ]
+      }
+    },
+    "trim": {
+      "image": "frame",
+      "size": [
+        180,
+        44
+      ],
+      "caps": [
+        0,
+        24,
+        0,
+        24
+      ],
+      "safeText": [
+        10,
+        16,
+        10,
+        16
+      ]
+    }
+  },
+  "sounds": {
+    "files": {
+      "key": [
+        "key-1",
+        "key-2",
+        "key-3",
+        "key-4"
+      ],
+      "space": [
+        "space-1",
+        "space-2",
+        "space-3"
+      ],
+      "delete": [
+        "delete-1",
+        "delete-2",
+        "delete-3"
+      ],
+      "pick": [
+        "pick-1",
+        "pick-2",
+        "pick-3"
+      ],
+      "return": [
+        "return-1"
+      ]
+    },
+    "gainDb": 0
+  }
+}

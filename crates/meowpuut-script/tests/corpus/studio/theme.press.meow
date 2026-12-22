@@ -1,0 +1,6 @@
+@meow 8.0 for keyboard.theme
+
+effects {
+  press: ripple #6B9E7A / #86B896 0.8x 260ms
+  kinematics: stiffness 210 damping 0.52 sink 2.8pt ripple 58% tilt 3.5deg
+}

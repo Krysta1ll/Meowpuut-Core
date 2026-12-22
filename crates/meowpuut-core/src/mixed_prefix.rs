@@ -24,7 +24,7 @@
 
 use crate::decoder::decode_with_buffers;
 use crate::lexicon::Lexicon;
-use crate::mixed::mixed_pinyin_into;
+use crate::mixed::{mixed_pinyin_into, PINYIN_ALIAS};
 use crate::reading::{utf8_char_count, MAX_INPUT};
 use crate::soa::JapaneseTableSoA;
 use crate::workspace::{DecodeOutputSoA, DecoderScratchSoA};
@@ -173,20 +173,9 @@ pub fn mixed_pinyin_prefix_into(
             let start = end - jr.len();
             let weight = japanese.weight[j];
             if start == 0 {
-                if weight == 3500 {
-                    let suffix = &window[end..];
-                    let has_jp = (0..japanese.len()).any(|o| {
-                        japanese.weight[o] >= 4000
-                            && japanese.reading(o).len() >= 3
-                            && suffix.contains(japanese.reading(o))
-                    });
-                    if !has_jp {
-                        continue;
-                    }
-                }
-                if weight == 3500 || jr.len() == 2 {
+                if weight == PINYIN_ALIAS || jr.len() == 2 {
                     mixed_pinyin_into(lexicon, japanese, window, simplified, scratch, out);
-                    if out.is_empty() {
+                    if out.is_empty() || weight == PINYIN_ALIAS && !out.starts_with(japanese.text(j)) {
                         continue;
                     }
                 }

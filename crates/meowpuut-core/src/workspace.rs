@@ -505,6 +505,8 @@ pub struct DecoderScratchSoA {
     pub trad_scratch: String,
     /// Span word costs kept between keys for the key-edit search (fallback.rs).
     pub(crate) span_costs: Box<SpanCosts>,
+    /// Where the letter keys are (C4c); standard QWERTY until the host sends centres.
+    pub plane: crate::keyplane::KeyPlane,
 }
 
 impl DecoderScratchSoA {
@@ -519,6 +521,7 @@ impl DecoderScratchSoA {
             fallback_order: Vec::new(),
             trad_scratch: String::with_capacity(256),
             span_costs: Box::default(),
+            plane: crate::keyplane::KeyPlane::standard(),
         }
     }
 
@@ -545,6 +548,7 @@ impl DecoderScratchSoA {
             fallback_order: Vec::new(),
             trad_scratch: String::new(),
             span_costs: Box::default(),
+            plane: crate::keyplane::KeyPlane::standard(),
         }
     }
 

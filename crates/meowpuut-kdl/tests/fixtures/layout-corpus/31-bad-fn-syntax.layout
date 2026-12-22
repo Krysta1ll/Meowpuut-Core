@@ -1,0 +1,5 @@
+// 31-bad-fn-syntax
+// expect: E-SYN-001
+layout keys(k) {
+  if k.row == 0 size: 1u, 1row
+}

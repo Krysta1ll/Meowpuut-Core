@@ -1,0 +1,74 @@
+{
+  "meta": {"schema": 2, "id": "every_key", "name": "每個欄位", "author": "測試", "base": "classic"},
+  "surface": {
+    "material": "enamel", "materialStrength": 0.72, "glassShape": "cloud", "glassStrength": "soft",
+    "barStyle": "scroll", "deckCorner": "square", "deckRadius": 22.0, "barOpacity": 0.88, "barBorderWidth": 0.8,
+    "shader": {"kind": "waterRipple", "intensity": 0.55, "speed": 0.4, "scale": 1.2, "tint": "#8FB3B0", "darkTint": "#3E6063"},
+    "circadian": {"enabled": true, "warmthShift": 0.45, "dawnTint": "#E8D7D0", "noonTint": "#DCEAE8", "duskTint": "#E3C8B2", "nightTint": "#182628"},
+    "motifs": [
+      {"kind": "mountainRange", "x": 0.5, "y": 0.82, "scale": 1.35, "rotation": 0.0, "color": "#7FA3A0", "darkColor": "#385759", "opacity": 0.28}
+    ],
+    "layers": [
+      {"kind": "radialGlow", "x": 0.5, "y": 0.4, "radius": 0.4, "color": "#FFFFFF", "darkColor": "#223344", "opacity": 0.25, "anim": "breathe"},
+      {"kind": "dots", "spacing": 0.07, "dotRadius": 1.5, "color": "#88AA99", "opacity": 0.2}
+    ],
+    "deckShader": {
+      "opacity": 0.65,
+      "code": "float4 meowShader(float2 uv, float time, float2 hitUV, float hitAge, float wpm, float combo, float tapCount, float3 accent) {\n  float acc = 0.0;\n  for (int i = 0; i < 3; ++i) {\n    acc += sin(uv.x * (4.0 + float(i)) + time * 0.5) * 0.15;\n  }\n  float d = distance(uv, hitUV);\n  float ring = exp(-hitAge * 3.0) * (1.0 - smoothstep(0.0, 0.04, abs(d - hitAge * 0.6)));\n  return float4(clamp(accent * (0.3 + acc) + float3(ring * (0.3 + 0.2 * combo)), 0.0, 1.0), 0.35);\n}"
+    },
+    "background": {"image": "bg", "fit": "cover", "blur": 4.0, "scrimColor": "#000000", "scrimOpacity": 0.2, "pixels": [1200, 900]}
+  },
+  "palette": {
+    "light": {
+      "deck": ["#DCE8E6", "#C8DAD7", "#B5CCC8"], "deckAngle": 160.0, "barBg": "#E7F0EE", "ink": "#1F3332", "inkSecondary": "#556E6C",
+      "pill": ["#3E6B68", "#2E5250"], "pillText": "#F7FBFA", "accent": "#3E6B68", "keyChar": "#EAF2F0", "keyUtility": "#D4E2DF",
+      "keyText": "#1C2F2E", "keyBorder": "#A9C1BE", "contrastPill": "#2E5250"
+    },
+    "dark": {
+      "deck": ["#162223", "#0F1819"], "deckAngle": 180.0, "barBg": "#1B292A", "ink": "#E5F0EE", "inkSecondary": "#8FA8A5",
+      "pill": ["#5E9490", "#467571"], "pillText": "#0E1718", "accent": "#6BA39E", "keyChar": "#223335", "keyUtility": "#1A2729",
+      "keyText": "#E6F2F0", "keyBorder": "#3B5557", "contrastPill": "#467571"
+    }
+  },
+  "keycap": {
+    "cornerRadius": 9.0, "opacity": 0.95, "shadow": 0.48, "borderWidth": 0.7, "pressStyle": "scale",
+    "shape": "squircle", "rim": "double", "profile": "concave",
+    "sculpt": {"depth": 3.2, "skirtColor": "#B7CCC9", "darkSkirtColor": "#121D1E", "lightAngle": 315.0, "legendStyle": "debossed", "ornament": "catEars", "subsurface": 0.55},
+    "spatial": {"gradientMode": "vertical", "gradientColors": ["#F1F7F6", "#DFECEA"], "darkGradientColors": ["#26393B", "#1C2B2D"], "gradientStrength": 0.55, "zoneRule": "checkerboard", "zoneFill": "#FFFDF7", "darkZoneFill": "#27272A", "jitterAngle": 1.2, "jitterRadius": 1.5, "handDrawn": "pencilDouble"},
+    "artisan": {"space": {"motif": "mountainRange", "accent": "#5B8A86", "darkAccent": "#7DB3AE", "resinDepth": 0.82}},
+    "popup": {"shape": "rounded", "fill": "#F4FAF9", "darkFill": "#1F3032", "text": "#1C2F2E", "darkText": "#E6F2F0", "border": "#8FB3B0", "scale": 1.05},
+    "overrides": {"return": {"fill": "#3B6663", "fill2": "#2C4F4C", "text": "#F7FBFA", "border": "#6D9995", "glow": "#A0C0BE", "cornerRadius": 12.0, "label": "好"}},
+    "capShader": {
+      "opacity": 0.42,
+      "code": "float4 meowCapShader(float2 keyUV, float2 deckUV, float time, float pressAge, float isUtil, float3 keyColor, float3 accent) {\n  float2 p = deckUV * 9.0 + keyUV * 2.4;\n  float crack = abs(sin(p.x * 3.1 + cos(p.y * 2.7)) * cos(p.y * 2.9 - sin(p.x * 2.3)));\n  float line = 1.0 - smoothstep(0.0, 0.06, crack);\n  float sheen = exp(-pressAge * 4.0) * 0.25;\n  float3 col = mix(keyColor, accent * 0.85, line * 0.38) + float3(sheen);\n  return float4(clamp(col, 0.0, 1.0), 0.42);\n}"
+    }
+  },
+  "layout": {
+    "keyHeightDelta": 0, "keyGap": 5.0, "rowGap": 9.0, "sideMargin": 5.0, "bottomOffset": 4.0,
+    "bottomRow": ["symbols", "toggleLang", "comma", "space", "period", "return"], "quickMarks": ["，", "。", "？", "！", "、"],
+    "deckMode": "standard", "stageRatio": 0.4
+  },
+  "typography": {"fontFamily": "serif", "fontWeight": "medium", "caseDisplay": "alwaysUpper", "keyScale": 1.05, "utilityScale": 0.9, "candidateScale": 1.02},
+  "effects": {
+    "keyPopups": false,
+    "particles": {"kind": "petal", "light": ["#A8C9C5", "#E6D5C3"], "dark": ["#5E8A86", "#C9A96E"], "density": 0.55},
+    "pressEffect": {"kind": "ripple", "color": "#6B9E9A", "darkColor": "#82B8B3", "intensity": 0.85, "durationMs": 300},
+    "keyLight": {"kind": "radialWave", "color": "#7FA8A4", "darkColor": "#638F8B", "intensity": 0.75, "decayMs": 520},
+    "triggers": {"onReturn": "carriageSweep", "onSpace": "wideRipple"},
+    "sound": {"profile": "glass", "pitch": 1.04, "volume": 0.82, "returnBell": "chime", "scaleMode": "guzheng", "attack": "pluck", "resonance": "porcelain"},
+    "scene": {"kind": "waterPond", "intensity": 0.75, "reactivity": 0.9, "color": "#89B0AC", "darkColor": "#4A7370"},
+    "rigs": [{"kind": "gaugeDial", "bind": "wpm", "x": 0.5, "y": 0.1, "scale": 0.9, "gain": 1.2, "color": "#6E9BD6", "darkColor": "#8FB6EA", "opacity": 0.36}],
+    "kinematics": {"stiffness": 210.0, "damping": 0.52, "sinkDepth": 2.8, "neighborRipple": 0.58, "edgeTilt": 3.5},
+    "stage": {"mechanic": "flappy", "heroSprite": "mimimo", "showScore": true, "gravity": 1.0}
+  },
+  "assets": {
+    "spaceMark": {"image": "mark", "size": [24, 24]},
+    "leftEnd": {"image": "left", "size": [48, 48]},
+    "rightEnd": {"image": "right", "size": [48, 48]},
+    "cats": {"seating": "edges", "style": "classic", "scale": 1.05, "offsetX": 0.1, "sprites": {"sit": {"image": "sit", "size": [64, 64], "anchor": [0.5, 1.0]}}},
+    "sounds": {"files": {"char": ["k1"]}, "gainDb": -3.0},
+    "keycapSkin": {"image": "skin", "inset": 8.0},
+    "font": {"file": "f.ttf"},
+    "motionBg": {"file": "m.webp", "kind": "webp", "scrimOpacity": 0.25}
+  }
+}

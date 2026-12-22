@@ -27,6 +27,12 @@ from pathlib import Path
 HAN_WORD = re.compile(r"^[㐀-䶿一-鿿]{2,8}$")
 
 
+TERM_TIER = 8.5
+UNTONED = 3  # `UNTONED_ENTRIES` in nano/tables.rs
+PER_TONES = 2
+MAX_ENTRIES = 7  # 3-bit count
+
+
 def _tag16(key: str) -> int:
     h = hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest()
     return int.from_bytes(h[:2], "little") or 1
@@ -43,8 +49,9 @@ class PhoneticRelativeJumpTable:
     def __init__(
         self,
         syl_table,
-        entries: dict[tuple[str, str], float],  # (script, word) -> tier 1..15
-        char_to_pinyins: dict[tuple[str, str], list[str]],  # (script, char) -> bare syllables
+        # (script, word, syllables) -> (tier 1..15, the tones it is read with, heaviest first; none when no
+        # reading lists it, the tier of its use alone)
+        entries: dict[tuple[str, str, tuple[str, ...]], tuple[float, tuple[str, ...], float]],
         max_len: int = 6,
     ):
         self.max_len = max_len
@@ -54,37 +61,23 @@ class PhoneticRelativeJumpTable:
             for syl, rows in tbl.items():
                 self._rank_map[(script, syl)] = {ch: idx for idx, (ch, _cid, _w, _le) in enumerate(rows)}
 
-        # Map (script, "syl1 syl2 ...") -> list[(encoded_ranks, tier, decoded_word, cids)]
+        # Map (script, "syl1 syl2 ...") -> list[(encoded_ranks, tier, tones)]
         # We store encoded_ranks explicitly and reconstruct decoded_word from syl_table to prove
         # 100% bit-exact lossless round-trip!
-        self._buckets: dict[tuple[str, str], list[tuple[tuple[int, ...], float]]] = defaultdict(list)
+        self._buckets: dict[tuple[str, str], list[tuple[tuple[int, ...], float, tuple[str, ...]]]] = defaultdict(list)
+        use_of: dict[tuple[str, str, tuple[int, ...]], float] = {}
         self.n_stored = 0
         self.total_value_bits = 0
         self.n_escape_chars = 0
         self.n_total_chars = 0
         self.n_skipped_oov = 0
 
-        for (script, word), tier in entries.items():
+        for (script, word, syls), (tier, tones, use) in entries.items():
             L = len(word)
             if L < 2 or L > max_len:
                 continue
-            # Use primary reading per character (matches compile-native-lexicon.py for names/terms)
-            syls = []
-            ranks = []
-            ok = True
-            for ch in word:
-                c_syls = char_to_pinyins.get((script, ch))
-                if not c_syls:
-                    ok = False
-                    break
-                syl = c_syls[0]
-                rmap = self._rank_map.get((script, syl))
-                if rmap is None or ch not in rmap:
-                    ok = False
-                    break
-                syls.append(syl)
-                ranks.append(rmap[ch])
-            if not ok:
+            ranks = [self._rank_map.get((script, syl), {}).get(ch) for ch, syl in zip(word, syls)]
+            if len(syls) != L or None in ranks:
                 self.n_skipped_oov += 1
                 continue
 
@@ -92,15 +85,17 @@ class PhoneticRelativeJumpTable:
             ranks_t = tuple(ranks)
             # Avoid duplicate (script, py_key, ranks)
             bucket = self._buckets[(script, py_key)]
+            use_key = (script, py_key, ranks_t)
+            use_of[use_key] = max(use_of.get(use_key, use), use)
             replaced = False
-            for idx, (eranks, etier) in enumerate(bucket):
+            for idx, (eranks, etier, _tones) in enumerate(bucket):
                 if eranks == ranks_t:
                     if tier > etier:
-                        bucket[idx] = (eranks, tier)
+                        bucket[idx] = (eranks, tier, tones)
                     replaced = True
                     break
             if not replaced:
-                bucket.append((ranks_t, tier))
+                bucket.append((ranks_t, tier, tones))
                 self.n_stored += 1
                 self.n_total_chars += len(ranks_t)
                 for r in ranks_t:
@@ -115,7 +110,7 @@ class PhoneticRelativeJumpTable:
             tbl = syl_table.trad if script == "t" else syl_table.simp
             syls = py_key.split(" ")
             sbit = 1 if script == "t" else 2
-            for ranks_t, _tier in bucket:
+            for ranks_t, _tier, _tones in bucket:
                 word = "".join(tbl[s][r][0] for s, r in zip(syls, ranks_t))
                 dk = (py_key, word)
                 if dk in dedup_keys:
@@ -131,12 +126,25 @@ class PhoneticRelativeJumpTable:
                 bits += 5 if r < 31 else 18
             self.total_value_bits += bits
 
-        # Keep top-3 highest-tier entities per (script, pinyin_span) to cap memory & latency
-        for k in list(self._buckets.keys()):
-            b = self._buckets[k]
-            if len(b) > 3:
-                b.sort(key=lambda x: -x[1])
-                self._buckets[k] = b[:3]
+        # Input without tones chooses among the UNTONED heaviest words of a key. Typed tones ask for one reading,
+        # and its words may all be lighter than those (液晶 under 已經, 意境, 一經): its heaviest follow. A name's tier says
+        # how widely it is known, not how much it is used: the most used word of a key is always among the UNTONED
+        # (例子 next to 里茲 and 利茲, 136 editions each).
+        for k, b in self._buckets.items():
+            b.sort(key=lambda x: -x[1])
+            most_used = max(range(len(b)), key=lambda at: use_of[(*k, b[at][0])])
+            if most_used >= UNTONED:
+                b.insert(UNTONED - 1, b.pop(most_used))
+            kept, per_tones = b[:UNTONED], defaultdict(int)
+            for _ranks, _tier, readings in kept:
+                for tones in readings:
+                    per_tones[tones] += 1
+            for entry in b[UNTONED:]:
+                if any(per_tones[tones] < PER_TONES for tones in entry[2]) and len(kept) < MAX_ENTRIES:
+                    for tones in entry[2]:
+                        per_tones[tones] += 1
+                    kept.append(entry)
+            self._buckets[k] = kept
 
     def exact_serialized_bytes(self) -> int:
         """Exact byte size of script-deduplicated MPHF-indexed PREJT."""
@@ -152,7 +160,7 @@ class PhoneticRelativeJumpTable:
             return []
         tbl = syl_table.trad if script == "t" else syl_table.simp
         out = []
-        for ranks, tier in entries:
+        for ranks, tier, _tones in entries:
             chars = []
             cids = []
             valid = True
@@ -180,150 +188,101 @@ class PhoneticRelativeJumpTable:
         }
 
     @classmethod
-    def from_word_list(cls, syl_table, word_items: list[tuple[str, str, float]], max_len: int = 6) -> "PhoneticRelativeJumpTable":
-        """Build a tiny Hot-Delta or User-PREJT patch directly from (hant, hans, tier) entries."""
-        char_best: dict[tuple[str, str], tuple[int, str]] = {}
-        for script, tbl in (("t", syl_table.trad), ("s", syl_table.simp)):
-            for syl, rows in tbl.items():
-                for ch, _cid, w, _le in rows:
-                    prev = char_best.get((script, ch))
-                    if prev is None or w > prev[0]:
-                        char_best[(script, ch)] = (w, syl)
-        char_to_pinyins = {k: [v[1]] for k, v in char_best.items()}
-        entries: dict[tuple[str, str], float] = {}
-        for hant, hans, tier in word_items:
-            if HAN_WORD.match(hant):
-                entries[("t", hant)] = max(entries.get(("t", hant), 0.0), tier)
-            if HAN_WORD.match(hans):
-                entries[("s", hans)] = max(entries.get(("s", hans), 0.0), tier)
-        return cls(syl_table, entries, char_to_pinyins, max_len=max_len)
-
-    @classmethod
     def from_meowpuut_sources(
         cls,
         root: Path,
         syl_table,
-        include_names: bool = True,
-        include_terms: bool = True,
-        include_common_words: int = 0,
-        native_pinyin_tsv: Path | None = None,
+        native_pinyin_tsv: Path,
+        common_words: int,
+        uses: tuple[dict, dict] = ({}, {}),
         max_len: int = 6,
     ) -> "PhoneticRelativeJumpTable":
-        # Build primary reading per single char from syl_table (sorted by descending weight)
-        char_best: dict[tuple[str, str], tuple[int, str]] = {}
+        """Names, terms and the `common_words` heaviest words, each under every reading the lexicon lists for it
+        (液晶 as `ye jing` and, as Taiwan reads it, `yi jing`). So is every word that reads a character otherwise than
+        text mostly does (`uses`, 上 in 皇上 huang2 shang5): character by character it would pay for that reading."""
+        # The reading of a name or term the lexicon has no row for: each character's main one.
+        main_reading: dict[tuple[str, str], tuple[int, str]] = {}
         for script, tbl in (("t", syl_table.trad), ("s", syl_table.simp)):
             for syl, rows in tbl.items():
                 for ch, _cid, w, _le in rows:
-                    prev = char_best.get((script, ch))
+                    prev = main_reading.get((script, ch))
                     if prev is None or w > prev[0]:
-                        char_best[(script, ch)] = (w, syl)
-        char_to_pinyins = {k: [v[1]] for k, v in char_best.items()}
+                        main_reading[(script, ch)] = (w, syl)
 
-        entries: dict[tuple[str, str], float] = {}
-
-        if include_names:
-            names_path = root / "DataSources/mimo-names/names.tsv"
-            for line in names_path.read_text(encoding="utf-8").splitlines():
-                if not line or line.startswith("#"):
+        # (script, word) -> {syllables: {tones: weight}}; rows whose syllables are initials are abbreviations, not readings.
+        readings: dict[tuple[str, str], dict[tuple[str, ...], dict[str, int]]] = defaultdict(lambda: defaultdict(dict))
+        tone = re.compile(r"[1-5]")
+        with open(native_pinyin_tsv, "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 5:
                     continue
+                _bare, numbered, hant, hans, w_s = parts[:5]
+                if not 2 <= len(hant) <= max_len or not HAN_WORD.match(hant) or not HAN_WORD.match(hans):
+                    continue
+                syls = tuple(s for s in tone.split(numbered) if s)
+                if len(syls) != len(hant) or any(s not in syl_table.trad and s not in syl_table.simp for s in syls):
+                    continue
+                tones = "".join(tone.findall(numbered))
+                for key in (("t", hant), ("s", hans)):
+                    weights = readings[key][syls]
+                    weights[tones] = max(weights.get(tones, 0), int(w_s))
+
+        entries: dict[tuple[str, str, tuple[str, ...]], tuple[float, tuple[str, ...], float]] = {}
+
+        def add(script: str, word: str, tier: float) -> None:
+            known = readings.get((script, word))
+            if known:
+                # A second reading is as much rarer than the main one as its row is lighter.
+                top = max(max(weights.values()) for weights in known.values())
+                options = [
+                    (syls, (max(1.0, tier - (word_tier(top) - word_tier(max(weights.values())))),
+                            tuple(sorted(weights, key=lambda tones: (-weights[tones], tones))),
+                            word_tier(max(weights.values()))))
+                    for syls, weights in known.items()
+                ]
+            elif all((script, ch) in main_reading for ch in word):
+                options = [(tuple(main_reading[(script, ch)][1] for ch in word), (tier, (), tier))]
+            else:
+                return
+            for syls, entry in options:
+                key = (script, word, syls)
+                entries[key] = max(entries.get(key, entry), entry)
+
+        def word_tier(weight: int) -> float:
+            return min(14.5, 4.5 + 1.15 * math.log1p(weight / 100.0))
+
+        def listed(path: Path):
+            for line in path.read_text(encoding="utf-8").splitlines():
                 parts = line.split("\t")
-                if len(parts) < 3:
-                    continue
-                hant, hans, ed_s = parts[0], parts[1], parts[2]
-                if not HAN_WORD.match(hant) or not HAN_WORD.match(hans):
-                    continue
-                ed = max(1, int(ed_s))
-                tier = min(15.0, 5.0 + 1.8 * math.log(ed + 1))
-                entries[("t", hant)] = max(entries.get(("t", hant), 0.0), tier)
-                entries[("s", hans)] = max(entries.get(("s", hans), 0.0), tier)
+                if line and not line.startswith("#") and len(parts) >= 2 and HAN_WORD.match(parts[0]) and HAN_WORD.match(parts[1]):
+                    yield parts
 
-        if include_terms:
-            terms_path = root / "Resources/Lexicon/terms.tsv"
-            for line in terms_path.read_text(encoding="utf-8").splitlines():
-                if not line or line.startswith("#"):
-                    continue
-                parts = line.split("\t")
-                if len(parts) < 2:
-                    continue
-                hant, hans = parts[0], parts[1]
-                if not HAN_WORD.match(hant) or not HAN_WORD.match(hans):
-                    continue
-                entries[("t", hant)] = max(entries.get(("t", hant), 0.0), 8.5)
-                entries[("s", hans)] = max(entries.get(("s", hans), 0.0), 8.5)
+        for parts in listed(root / "DataSources/mimo-names/names.tsv"):
+            if len(parts) >= 3:
+                tier = min(15.0, 5.0 + 1.8 * math.log(max(1, int(parts[2])) + 1))
+                # The count is of Wikipedia editions, not of uses: 28 editions do not make 碘化鎂 a word people type.
+                # Without a row in the lexicon a name weighs what a term below does.
+                if ("s", parts[1]) not in readings:
+                    tier = min(tier, TERM_TIER)
+                add("t", parts[0], tier)
+                add("s", parts[1], tier)
+        for parts in listed(root / "Resources/Lexicon/terms.tsv"):
+            add("t", parts[0], TERM_TIER)
+            add("s", parts[1], TERM_TIER)
+        for script in ("t", "s"):
+            weights = {word: max(max(of_tones.values()) for of_tones in known.values()) for (sc, word), known in readings.items() if sc == script}
+            for word in sorted(weights, key=weights.get, reverse=True)[:common_words]:
+                add(script, word, word_tier(weights[word]))
+            count = {(ch, f"{syl}{tone}"): n for syl, chars in uses[script == "s"].items() for ch, tones in chars.items() for tone, n in tones.items()}
+            most: dict[str, int] = defaultdict(int)
+            for (ch, _reading), n in count.items():
+                most[ch] = max(most[ch], n)
+            for word, weight in weights.items():
+                if any(
+                    ch not in "一不" and count.get((ch, syl + tone), 0) < most[ch]
+                    for syls, of_tones in readings[(script, word)].items() for tones in of_tones for ch, syl, tone in zip(word, syls, tones)
+                ):
+                    add(script, word, word_tier(weight))
 
-        if include_common_words > 0 and native_pinyin_tsv and native_pinyin_tsv.exists():
-            # Pack top-N high-frequency multi-char words from native-pinyin.tsv (`a5a5bo1mo2tan1` format)
-            tone_split = re.compile(r"[1-5]")
-            words_t: list[tuple[int, str]] = []
-            words_s: list[tuple[int, str]] = []
-            with open(native_pinyin_tsv, "r", encoding="utf-8") as f:
-                for line in f:
-                    parts = line.rstrip("\n").split("\t")
-                    if len(parts) < 5:
-                        continue
-                    _bare, numbered, hant, hans, w_s = parts[:5]
-                    if len(hant) < 2 or len(hant) > max_len or not HAN_WORD.match(hant) or not HAN_WORD.match(hans):
-                        continue
-                    syls = [s.lower() for s in tone_split.split(numbered) if s]
-                    # Skip abbreviations (where syllables are single initial consonants not in valid bare syls)
-                    if len(syls) != len(hant) or any(s not in syl_table.trad and s not in syl_table.simp for s in syls):
-                        continue
-                    w = int(w_s)
-                    if w >= 2000:
-                        words_t.append((w, hant))
-                        words_s.append((w, hans))
-            words_t.sort(key=lambda x: -x[0])
-            words_s.sort(key=lambda x: -x[0])
-            seen_t, seen_s = set(), set()
-            for w, hant in words_t:
-                if len(seen_t) >= include_common_words:
-                    break
-                if hant in seen_t:
-                    continue
-                seen_t.add(hant)
-                tier = min(14.5, 4.5 + 1.15 * math.log1p(w / 100.0))
-                entries[("t", hant)] = max(entries.get(("t", hant), 0.0), tier)
-            for w, hans in words_s:
-                if len(seen_s) >= include_common_words:
-                    break
-                if hans in seen_s:
-                    continue
-                seen_s.add(hans)
-                tier = min(14.5, 4.5 + 1.15 * math.log1p(w / 100.0))
-                entries[("s", hans)] = max(entries.get(("s", hans), 0.0), tier)
-
-        return cls(syl_table, entries, char_to_pinyins, max_len=max_len)
-
-
-class StackedPREJT:
-    """Multi-layer Continual Evolution PREJT: Priority User > Weekly Hot-Delta > Base.
-
-    Allows shipping 50-150 KB weekly Hot-Delta patches (new memes, slang, breaking news entities)
-    with ZERO model retraining, while preserving local User-PREJT entries across OTA upgrades.
-    """
-
-    def __init__(self, layers: list[tuple[str, PhoneticRelativeJumpTable, float]]):
-        # layers ordered highest priority first: [(name, table, tier_boost)]
-        self.layers = layers
-        self.max_len = max((t.max_len for _, t, _ in layers), default=6)
-
-    def lookup_span(self, script: str, span_syls: list[str], syl_table) -> list[tuple[str, list[int], float]]:
-        merged: dict[str, tuple[list[int], float]] = {}
-        for _name, tbl, boost in self.layers:
-            for text, cids, tier in tbl.lookup_span(script, span_syls, syl_table):
-                eff_tier = min(15.0, tier + boost)
-                prev = merged.get(text)
-                if prev is None or eff_tier > prev[1]:
-                    merged[text] = (cids, eff_tier)
-        if not merged:
-            return []
-        return sorted(((t, cids, tr) for t, (cids, tr) in merged.items()), key=lambda x: -x[2])[:3]
-
-    def exact_serialized_bytes(self) -> int:
-        return sum(t.exact_serialized_bytes() for _, t, _ in self.layers)
-
-    def stats(self) -> dict:
-        return {
-            "total_mb": round(self.exact_serialized_bytes() / 1e6, 3),
-            "layers": {name: tbl.stats() for name, tbl, _ in self.layers},
-        }
+        return cls(syl_table, entries, max_len=max_len)

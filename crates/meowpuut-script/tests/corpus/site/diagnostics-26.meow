@@ -1,0 +1,6 @@
+@meow 8.0 for keyboard.canvas
+
+view {
+  draw.clear(kit.deck)
+  draw.number(round(battery.level * 100), 160, 20, {size: 18, color: kit.ink, align: "center"})
+}

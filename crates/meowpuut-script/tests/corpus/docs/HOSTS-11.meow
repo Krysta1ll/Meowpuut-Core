@@ -1,0 +1,23 @@
+@meow 8.0 for kit
+
+kit {
+  deck: #F6F1E7 / #1B1F24
+  deck2: #ECE4D4 / #14171B
+  bar: #EFE8DA / #20252B
+  ink: #2B2A28 / #ECE7DC
+  inkSoft: #6B6862 / #A9A397
+  pill: #D98E5F / #F0A878
+  pill2: #C97B4C / #E19566
+  pillText: #FFF8EF / #1B1F24
+  accent: #D98E5F / #F0A878
+  accent2: #6E9C8F / #8FC1B2
+  key: #FBF7EE / #262B31
+  keyUtil: #E6DECD / #1E2328
+  keyText: #2B2A28 / #ECE7DC
+  border: #CFC5B1 / #3A4048
+  radius: 22pt
+  stroke: 1pt
+  material: enamel
+  motif: pawSeal
+  font: rounded
+}

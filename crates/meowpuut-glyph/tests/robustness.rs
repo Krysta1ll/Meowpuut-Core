@@ -117,7 +117,7 @@ fn an_engine_driven_with_nonsense_keeps_going() {
         e.candidates(8, &[1.0], 0.0);
         for k in 0..40 {
             e.key([Key::Letter, Key::Delete, Key::Space, Key::Return, Key::Other][k % 5], f64::NAN, 1e300, k % 2 == 0, if k % 3 == 0 { "" } else { "喵" });
-            e.committed(["claude", "404 bug", "晚安", "寿司", "\u{0}\u{FFFF}😺 \u{2028}", ""][k % 6], if n == 0 { i32::MAX } else { 3 }, k % 2 == 1, true);
+            e.committed(["claude", "404 bug", "晚安", "寿司", "\u{0}\u{FFFF}😺 \u{2028}", ""][k % 6], if n == 0 { i32::MAX } else { 3 }, k % 2 == 1, true, true);
             e.step();
         }
         e.hold_fx(Some("storm:6"));

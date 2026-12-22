@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anchor-Forced Gemini 3.1 Flash-Lite Batch Corpus Synthesis (HARD CAP <= $15.00 USD).
+"""Anchor-Forced Gemini 3.1 Flash-Lite Batch Corpus Synthesis (spend cap: --max-budget-usd).
 
 Subcommands:
   plan           Computes exact token/cost budget from anchor_batches.jsonl.
@@ -25,7 +25,6 @@ import blocked_terms  # noqa: E402
 # Official Gemini 3.1 Flash-Lite Batch API rates (50% off standard $0.25 / $1.50 per 1M tokens)
 BATCH_INPUT_USD_PER_M = 0.125
 BATCH_OUTPUT_USD_PER_M = 0.75
-HARD_BUDGET_CAP_USD = 15.0
 DEFAULT_MODEL_VERTEX = "publishers/google/models/gemini-3.1-flash-lite"
 DEFAULT_MAX_OUTPUT_TOKENS = 720
 
@@ -53,12 +52,10 @@ def enforce_budget_cap(
     max_output_tokens: int,
     requested_max_usd: float,
 ) -> tuple[float, float, float]:
-    """Enforces `<= min(requested_max_usd, HARD_BUDGET_CAP_USD)` or aborts immediately."""
-    if requested_max_usd <= 0.0 or requested_max_usd > HARD_BUDGET_CAP_USD:
-        raise SystemExit(
-            f"ABORT: --max-budget-usd ({requested_max_usd:.2f}) must be in (0, {HARD_BUDGET_CAP_USD:.2f}] USD"
-        )
-    effective_cap = min(requested_max_usd, HARD_BUDGET_CAP_USD)
+    """Enforces worst case `<= requested_max_usd` or aborts immediately."""
+    if requested_max_usd <= 0.0:
+        raise SystemExit(f"ABORT: --max-budget-usd ({requested_max_usd:.2f}) must be positive")
+    effective_cap = requested_max_usd
     exp_usd, worst_usd = estimate_batch_cost_usd(num_reqs, avg_input_tokens, max_output_tokens)
     if worst_usd > effective_cap:
         raise SystemExit(
@@ -124,12 +121,12 @@ def avg_prompt_tokens(batches: list[dict], sentences_per_req: int) -> int:
 
 
 def cmd_plan(args):
-    if args.max_budget_usd > HARD_BUDGET_CAP_USD:
-        raise SystemExit(f"ABORT: --max-budget-usd must not exceed ${HARD_BUDGET_CAP_USD:.2f}")
+    if args.max_budget_usd <= 0.0:
+        raise SystemExit("ABORT: --max-budget-usd must be positive")
     batches = load_batches(Path(args.anchors), repeat=args.repeat)
     avg_in = avg_prompt_tokens(batches, args.sentences_per_req)
     per_req_worst = estimate_batch_cost_usd(1, avg_in, args.max_output_tokens)[1]
-    safe_cap_reqs = int(min(args.max_budget_usd, HARD_BUDGET_CAP_USD) / max(per_req_worst, 1e-9))
+    safe_cap_reqs = int(args.max_budget_usd / max(per_req_worst, 1e-9))
     planned = min(len(batches), safe_cap_reqs)
     exp_usd, worst_usd = estimate_batch_cost_usd(planned, avg_in, args.max_output_tokens)
     est_chars = planned * args.sentences_per_req * 22
@@ -140,7 +137,7 @@ def cmd_plan(args):
         "max_output_tokens_per_req": args.max_output_tokens,
         "expected_cost_usd": round(exp_usd, 3),
         "worst_case_cost_usd": round(worst_usd, 3),
-        "budget_cap_usd": round(min(args.max_budget_usd, HARD_BUDGET_CAP_USD), 2),
+        "budget_cap_usd": round(args.max_budget_usd, 2),
         "estimated_output_sentences": planned * args.sentences_per_req,
         "estimated_output_chars": est_chars,
     }, ensure_ascii=False, indent=2))
@@ -169,8 +166,6 @@ def gcloud_access_token() -> str:
 
 
 def cmd_submit_vertex(args):
-    if args.max_budget_usd > HARD_BUDGET_CAP_USD:
-        raise SystemExit(f"ABORT: --max-budget-usd exceeds ${HARD_BUDGET_CAP_USD:.2f}")
     if args.local_jsonl:
         n_reqs = sum(1 for line in Path(args.local_jsonl).read_text(encoding="utf-8").splitlines() if line.strip())
         enforce_budget_cap(n_reqs, 130, args.max_output_tokens, args.max_budget_usd)
@@ -283,7 +278,7 @@ def main():
     for name in ("plan", "build-jsonl"):
         p = sub.add_parser(name)
         p.add_argument("--anchors", default=str(ROOT / ".build/colab-corpus/anchor_batches.jsonl"))
-        p.add_argument("--max-budget-usd", type=float, default=12.0)
+        p.add_argument("--max-budget-usd", type=float, required=True)
         p.add_argument("--max-output-tokens", type=int, default=DEFAULT_MAX_OUTPUT_TOKENS)
         p.add_argument("--sentences-per-req", type=int, default=16)
         p.add_argument("--repeat", type=int, default=1)
@@ -300,7 +295,7 @@ def main():
     ps.add_argument("--output-gcs-prefix", required=True)
     ps.add_argument("--display-name", default="meowpuut-corpus-synth")
     ps.add_argument("--local-jsonl", default=None)
-    ps.add_argument("--max-budget-usd", type=float, default=12.0)
+    ps.add_argument("--max-budget-usd", type=float, required=True)
     ps.add_argument("--max-output-tokens", type=int, default=DEFAULT_MAX_OUTPUT_TOKENS)
 
     pp = sub.add_parser("poll-vertex")

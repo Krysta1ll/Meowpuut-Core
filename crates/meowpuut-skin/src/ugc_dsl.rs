@@ -268,7 +268,9 @@ pub fn format_canonical_theme(theme: &Value) -> Result<String> {
         }
     }
     if let Some(ovs) = kc.get("overrides").and_then(Value::as_object) {
-        for (target, entry) in ovs {
+        let mut ordered: Vec<(&String, &Value)> = ovs.iter().collect();
+        ordered.sort_by_key(|(target, _)| (crate::ugc_schema::override_emit_rank(target), (*target).as_str()));
+        for (target, entry) in ordered {
             let Some(em) = entry.as_object() else { continue };
             let mut parts = Vec::new();
             if let Some(f1) = em.get("fill").and_then(Value::as_str) {
@@ -726,7 +728,8 @@ pub fn looks_like_meow_script(raw: &str) -> bool {
 }
 
 /// Extracts the `@meow ...` script body from raw text, tolerating chat text and ``` fences.
-fn extract_script_body(raw: &str) -> Option<&str> {
+/// The `@meow` script inside `raw`: from its header line, out of a ``` fence or chat text around it.
+pub fn extract_script_body(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -755,7 +758,7 @@ fn find_header_line(text: &str) -> Option<usize> {
     let mut offset = 0usize;
     for line in text.split_inclusive('\n') {
         let t = line.trim_start();
-        if let Some(rest) = t.strip_prefix(MEOW_SCRIPT_HEADER) {
+        if let Some(rest) = t.strip_prefix(MEOW_SCRIPT_HEADER).or_else(|| t.strip_prefix("＠meow")) {
             if rest.is_empty() || rest.starts_with(char::is_whitespace) {
                 let lead = line.len() - t.len();
                 return Some(offset + lead);
@@ -764,6 +767,61 @@ fn find_header_line(text: &str) -> Option<usize> {
         offset += line.len();
     }
     None
+}
+
+/// Folds full-width structural punctuation (`U+FF01..=U+FF5E` punctuation, `U+3000` space,
+/// and `『`/`』` block delimiters) into ASCII before `@meow` 6.0 line parsing (B-15),
+/// strictly preserving `marks:` glyph content and quoted string literals.
+fn fold_fullwidth_line(raw_line: &str) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    if raw_line.is_ascii() {
+        return Cow::Borrowed(raw_line);
+    }
+    let trimmed = raw_line.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '\u{3000}');
+    if let Some(after_marks) = trimmed.strip_prefix("marks") {
+        let after_ws = after_marks.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '\u{3000}');
+        if let Some(glyphs) = after_ws.strip_prefix(':').or_else(|| after_ws.strip_prefix('：')) {
+            let mut out = String::with_capacity(6 + glyphs.len());
+            out.push_str("marks:");
+            out.push_str(glyphs);
+            return Cow::Owned(out);
+        }
+    }
+    let mut out = String::with_capacity(raw_line.len());
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in raw_line.chars() {
+        if let Some(q) = quote {
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote = Some(ch);
+                out.push(ch);
+            }
+            '\u{3000}' => out.push(' '),
+            '『' => out.push('{'),
+            '』' => out.push('}'),
+            '\u{FF01}'..='\u{FF5E}' => {
+                let ascii = char::from_u32(u32::from(ch) - 0xFEE0).unwrap_or(ch);
+                if ascii.is_ascii_punctuation() && ascii != '"' && ascii != '\'' {
+                    out.push(ascii);
+                } else {
+                    out.push(ch);
+                }
+            }
+            _ => out.push(ch),
+        }
+    }
+    Cow::Owned(out)
 }
 
 fn strip_comment(line: &str) -> &str {
@@ -870,15 +928,35 @@ pub fn parse_meow_script_to_json(raw: &str) -> Result<Vec<u8>> {
     let Some(script) = extract_script_body(raw) else {
         return fail(Code::Malformed, "script must begin with @meow 2.1");
     };
+    parse_script_body(script, None)
+}
+
+#[derive(Default)]
+pub(crate) struct ScriptNotices {
+    pub trailing_line: Option<usize>,
+    pub changes: Vec<String>,
+    pub contrast_repaired: bool,
+}
+
+pub(crate) fn parse_script_body(script: &str, mut notices: Option<&mut ScriptNotices>) -> Result<Vec<u8>> {
+    if script.len() > limits::MANIFEST {
+        return fail(Code::TooLarge, "@meow script");
+    }
 
     let mut base = "current".to_string();
     let mut seen_header = false;
     let mut blocks: Vec<(String, Option<f64>, Vec<(usize, String)>)> = Vec::new();
     let mut current_block: Option<(String, Option<f64>, Vec<(usize, String)>, isize)> = None;
 
+    let fold_fullwidth = notices.is_none();
     for (idx, raw_line) in script.lines().enumerate() {
         let line_no = idx + 1;
-        let line = strip_comment(raw_line).trim();
+        let folded = if fold_fullwidth {
+            fold_fullwidth_line(raw_line)
+        } else {
+            std::borrow::Cow::Borrowed(raw_line)
+        };
+        let line = strip_comment(&folded).trim();
         if line.is_empty() {
             continue;
         }
@@ -956,6 +1034,9 @@ pub fn parse_meow_script_to_json(raw: &str) -> Result<Vec<u8>> {
         } else {
             // Stop cleanly if trailing chat text follows the final closing brace.
             if !blocks.is_empty() {
+                if let Some(notices) = &mut notices {
+                    notices.trailing_line = Some(line_no);
+                }
                 break;
             }
             return Err(dsl_err(line_no, format!("expected block opening, got {line:?}")));
@@ -994,14 +1075,16 @@ pub fn parse_meow_script_to_json(raw: &str) -> Result<Vec<u8>> {
         "fontWeight": "regular", "keyScale": 1.0, "utilityScale": 1.0
     });
     let mut cat_spec: Option<Value> = None;
+    // `@meow 8.0` palette detail that schema 2 cannot hold; MDL1 keeps it, the legacy JSON does not.
+    let mut lowered: Vec<String> = Vec::new();
 
     for (bname, bop, blines) in blocks {
         match bname.as_str() {
-            "surface" => parse_surface_block(&blines, &mut surface)?,
-            "palette light" => pal_light = Some(parse_palette_block(&blines)?),
-            "palette dark" => pal_dark = Some(parse_palette_block(&blines)?),
+            "surface" => parse_surface_block(&blines, &mut surface, &mut cat_spec)?,
+            "palette light" => pal_light = Some(parse_palette_block(&blines, &mut lowered)?),
+            "palette dark" => pal_dark = Some(parse_palette_block(&blines, &mut lowered)?),
             "palette" => {
-                let parsed = parse_palette_block(&blines)?;
+                let parsed = parse_palette_block(&blines, &mut lowered)?;
                 if pal_light.is_none() { pal_light = Some(parsed.clone()); }
                 if pal_dark.is_none() { pal_dark = Some(parsed); }
             }
@@ -1066,8 +1149,43 @@ pub fn parse_meow_script_to_json(raw: &str) -> Result<Vec<u8>> {
     if let Some(cs) = cat_spec {
         root["assets"] = json!({"cats": cs});
     }
+    let original = notices.as_ref().map(|_| root.clone());
     crate::ugc_normalize::normalize_lenient_theme(&mut root);
+    if let (Some(original), Some(notices)) = (original, notices) {
+        note_changes(&original, &root, "", notices);
+        notices.changes.extend(lowered);
+    }
     Ok(canonical_json(&root))
+}
+
+// Compare values that were already present. Filling omitted defaults is part
+// of the legacy grammar. Case and shorthand differences in hex are lossless.
+fn note_changes(before: &Value, after: &Value, path: &str, notices: &mut ScriptNotices) {
+    match (before, after) {
+        (Value::Object(a), Value::Object(b)) => {
+            for (key, value) in a {
+                let path = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
+                note_changes(value, b.get(key).unwrap_or(&Value::Null), &path, notices);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() <= b.len() => {
+            for (i, (old, new)) in a.iter().zip(b).enumerate() {
+                note_changes(old, new, &format!("{path}[{i}]"), notices);
+            }
+        }
+        (Value::String(a), Value::String(b)) if a.starts_with('#') && b.starts_with('#')
+            && crate::ugc_normalize::normalize_hex_str(a) == crate::ugc_normalize::normalize_hex_str(b) => {}
+        (Value::Number(a), Value::Number(b)) if a.as_f64() == b.as_f64() => {}
+        _ if before == after => {}
+        _ => {
+            notices.contrast_repaired |= path.starts_with("palette.")
+                && [".ink", ".pillText", ".keyText"].iter().any(|k| path.ends_with(k));
+            let rewrite = if after.is_null() { format!("delete `{path}`") }
+                else if after.is_array() || after.is_object() { format!("use supported values for `{path}`") }
+                else { format!("write `{path}` as `{after}`") };
+            notices.changes.push(rewrite);
+        }
+    }
 }
 
 fn split_kv(line_no: usize, line: &str) -> Result<(&str, &str)> {
@@ -1119,7 +1237,7 @@ fn parse_block_head(line_no: usize, head: &str) -> Result<(&'static str, Option<
     Ok((name, parsed_op))
 }
 
-fn parse_surface_block(lines: &[(usize, String)], out: &mut Value) -> Result<()> {
+fn parse_surface_block(lines: &[(usize, String)], out: &mut Value, cat_spec: &mut Option<Value>) -> Result<()> {
     for &(ln, ref line) in lines {
         let (k, v) = split_kv(ln, line)?;
         let toks: Vec<&str> = v.split_whitespace().collect();
@@ -1225,13 +1343,23 @@ fn parse_surface_block(lines: &[(usize, String)], out: &mut Value) -> Result<()>
                 }
                 out["shader"] = sh;
             }
+            "cats" => {
+                if let Some(&seating) = toks.first() {
+                    let mut cm = Map::new();
+                    cm.insert("seating".into(), json!(seating));
+                    if let Some(&art) = toks.get(1) {
+                        cm.insert("style".into(), json!(art));
+                    }
+                    *cat_spec = Some(Value::Object(cm));
+                }
+            }
             _ => {}
         }
     }
     Ok(())
 }
 
-fn parse_palette_block(lines: &[(usize, String)]) -> Result<Value> {
+fn parse_palette_block(lines: &[(usize, String)], lowered: &mut Vec<String>) -> Result<Value> {
     let mut m = Map::new();
     for &(ln, ref line) in lines {
         let (k, v) = split_kv(ln, line)?;
@@ -1242,11 +1370,16 @@ fn parse_palette_block(lines: &[(usize, String)]) -> Result<Value> {
                 } else {
                     (v, 180.0)
                 };
-                let deck: Vec<String> = colors_part
+                let mut deck: Vec<String> = colors_part
                     .split("->")
+                    .filter_map(|p| p.split_whitespace().next())
                     .map(|p| p.trim().to_ascii_uppercase())
                     .filter(|p| !p.is_empty())
                     .collect();
+                if deck.len() > 3 {
+                    lowered.push(format!("line {ln}: deck {} stops -> first, middle, last", deck.len()));
+                    deck = vec![deck[0].clone(), deck[deck.len() / 2].clone(), deck[deck.len() - 1].clone()];
+                }
                 m.insert("deck".into(), json!(deck));
                 m.insert("deckAngle".into(), json!(angle));
             }
@@ -1269,36 +1402,77 @@ fn parse_palette_block(lines: &[(usize, String)]) -> Result<Value> {
                 }
             }
             "pill" => {
-                // #P1 [-> #P2] [text #PT]
-                let (grad, text_opt) = match v.split_once("text") {
-                    Some((g, tp)) => (g, Some(tp.trim())),
-                    None => (v, None),
-                };
-                let pill: Vec<String> = grad.split("->").map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-                m.insert("pill".into(), json!(pill));
-                if let Some(pt) = text_opt.filter(|s| !s.is_empty()) {
-                    m.insert("pillText".into(), json!(pt));
+                // #P1 [-> #P2] [text #PT] [rim #RIM]
+                let toks: Vec<&str> = v.split_whitespace().collect();
+                let mut pill = Vec::new();
+                let mut i = 0;
+                if let Some(&first) = toks.first().filter(|t| is_hex_tok(t)) {
+                    pill.push(first.to_string());
+                    i = 1;
+                    while toks.get(i).copied() == Some("->") {
+                        if let Some(&next) = toks.get(i + 1) {
+                            pill.push(next.to_string());
+                            i += 2;
+                        } else {
+                            break;
+                        }
+                    }
                 }
+                while i < toks.len() {
+                    if toks[i] == "text" {
+                        if let Some(&pt) = toks.get(i + 1) {
+                            m.insert("pillText".into(), json!(pt));
+                        }
+                        i += 2;
+                    } else if toks[i] == "rim" {
+                        lowered.push(format!("line {ln}: pill rim dropped"));
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if pill.is_empty() {
+                    pill = v.split("->").map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+                }
+                m.insert("pill".into(), json!(pill));
             }
             "keys" => {
-                // #CHAR [util #UTIL] [text #TEXT] [border #BORDER] [accent #ACCENT]
+                // #CHAR [-> #BOT] [util #UTIL [-> #UBOT]] [text #TEXT] [border #BORDER] [accent #ACCENT [-> #ABOT]] ...
                 let toks: Vec<&str> = v.split_whitespace().collect();
+                if toks.contains(&"->") {
+                    lowered.push(format!("line {ln}: key gradients -> their top colour"));
+                }
                 let mut i = 0;
                 if let Some(first) = toks.first().copied().filter(|t| is_hex_tok(t)) {
                     m.insert("keyChar".into(), json!(first));
-                    i = 1;
+                    i = if toks.get(1).copied() == Some("->") { 3 } else { 1 };
                 }
                 while i < toks.len() {
                     match toks[i] {
-                        "char" => { if let Some(c) = toks.get(i + 1) { m.insert("keyChar".into(), json!(c)); } i += 2; }
-                        "util" | "utility" => { if let Some(c) = toks.get(i + 1) { m.insert("keyUtility".into(), json!(c)); } i += 2; }
+                        "char" => {
+                            if let Some(c) = toks.get(i + 1) { m.insert("keyChar".into(), json!(c)); }
+                            i += if toks.get(i + 2).copied() == Some("->") { 4 } else { 2 };
+                        }
+                        "util" | "utility" => {
+                            if let Some(c) = toks.get(i + 1) { m.insert("keyUtility".into(), json!(c)); }
+                            i += if toks.get(i + 2).copied() == Some("->") { 4 } else { 2 };
+                        }
                         "text" | "ink" => { if let Some(c) = toks.get(i + 1) { m.insert("keyText".into(), json!(c)); } i += 2; }
                         "border" => { if let Some(c) = toks.get(i + 1) { m.insert("keyBorder".into(), json!(c)); } i += 2; }
-                        "accent" => { if let Some(c) = toks.get(i + 1) { m.insert("accent".into(), json!(c)); } i += 2; }
+                        "accent" => {
+                            if let Some(c) = toks.get(i + 1) { m.insert("accent".into(), json!(c)); }
+                            i += if toks.get(i + 2).copied() == Some("->") { 4 } else { 2 };
+                        }
                         _ => { i += 1; }
                     }
                 }
             }
+            "accent" => {
+                if let Some(c) = v.split_whitespace().next() {
+                    m.insert("accent".into(), json!(c));
+                }
+            }
+            "wash" => lowered.push(format!("line {ln}: wash dropped")),
             _ => return Err(dsl_err(ln, format!("unknown palette directive {k:?}"))),
         }
     }
@@ -2312,7 +2486,15 @@ fn parse_effects_block(lines: &[(usize, String)], out: &mut Value, cat_spec: &mu
 }
 
 fn parse_layout_block(lines: &[(usize, String)], out: &mut Value) -> Result<()> {
+    // `for <form> { … }` scopes hold layout-spec rules (LayoutSpec) that theme.json has no
+    // field for; only the top-level legacy lines map onto it.
+    let mut scope_depth = 0isize;
     for &(ln, ref line) in lines {
+        let depth_before = scope_depth;
+        scope_depth = (scope_depth + brace_delta(line)).max(0);
+        if depth_before > 0 || scope_depth > 0 {
+            continue;
+        }
         let (k, v) = split_kv(ln, line)?;
         match k {
             "deckMode" | "mode" => {

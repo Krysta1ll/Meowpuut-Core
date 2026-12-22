@@ -256,7 +256,7 @@ def main():
     arguments = parser.parse_args()
     lib = Path(arguments.lib) if arguments.lib else RANKING.default_lib()
     if not lib.exists():
-        sys.exit(f"eval-abbrev: {lib} not found (build it with cargo build --release -p meowpuut-ffi)")
+        sys.exit(f"eval-abbrev: {lib} not found (build it with cargo rustc --release -p meowpuut-ffi --crate-type cdylib)")
     resources = Path(arguments.resources)
     if arguments.make_cases:
         cases = make_cases(read_words(resources), read_sentences(arguments.sentences))

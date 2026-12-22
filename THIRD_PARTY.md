@@ -1,6 +1,6 @@
 # 資料來源與授權
 
-喵撲自己的程式碼和資料是 MIT（[LICENSE](LICENSE)）。米米莫和莫莫的圖像、App 圖示、標誌和節日素材不是 MIT，保留所有權利，範圍和可以怎麼用見 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。下面是詞庫和其他資料用到的外部來源。
+喵撲自己的程式碼和資料是 MIT（[LICENSE](LICENSE)）。米米莫和莫莫的圖像、App 圖示、標誌和節日素材不是 MIT，保留所有權利，範圍和可以怎麼用見 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。下面是詞庫和其他資料用到的外部來源。文中的 `Licenses/…` 是 `scripts/copy-lexicon-notices.py` 從 `DataSources/` 複製給 App 隨附的檔名，原檔在 `DataSources/` 各目錄。
 
 本專案詞庫系統精簡為繁體、簡體、日語各一份統一詞庫（`mimo-tc`、`mimo-sc`、`mimo-jp`），由離線清洗管線（`scripts/mimo_pipeline.py`、日語為 `scripts/mimo_jp_pipeline.py`）改造開源詞庫並編譯為本專案自訂格式的唯讀二進位檔 `mimo_base.bin`（`MIMO-BASE-1` / `MIMO-BIN-1`）與日語詞表 `mimo_jp.bin`（`MIMO-JP-1`）。
 
@@ -50,7 +50,7 @@
 - CLDR 快照：`DataSources/cldr-emoji/cldr-emoji.tsv`（中文）與 `cldr-emoji-ja.tsv`（日語），由 `scripts/build-emoji-associations.py --cldr` 產生；來源與檢查碼記在 `DataSources/cldr-emoji/SOURCE.json`。上游：**CLDR** 49（`unicode-org/cldr`，標籤 `release-49`，`common/annotations/zh.xml`、`zh_Hant.xml`、`ja.xml`，**Unicode-3.0**）。
 - 本專案自行編寫：`Resources/Lexicon/emoji.tsv`（日常用詞對應的表情符號）與 `Resources/Lexicon/kaomoji.tsv`（顏文字與觸發詞）。鍵盤隨附的 `associations.json` 由這兩份和 CLDR 快照建成。
 - 隨附授權聲明：`Licenses/CLDR-Unicode-3.0.txt` 與 `Licenses/cldr-emoji-SOURCE.json`。
-- 表情符號挑選面板：`DataSources/unicode-emoji/emoji-test.txt`（**Emoji 15.0**，`https://www.unicode.org/Public/emoji/15.0/emoji-test.txt`，**Unicode License v3**；授權全文與檢查碼見同目錄 `LICENSE.txt`、`SOURCE.json`）。`scripts/build-emoji-picker.py` 從它挑出完整限定、不含膚色組合、不含各國與各地區旗幟的表情符號，寫成 `Resources/Lexicon/emoji-picker.tsv`（`--check` 檢查該檔是否為最新）。
+- 表情符號挑選面板：`DataSources/unicode-emoji/emoji-test.txt`（**Emoji 15.0**，`https://www.unicode.org/Public/emoji/15.0/emoji-test.txt`，**Unicode License v3**；授權全文與檢查碼見同目錄 `LICENSE.txt`、`SOURCE.json`）。倉庫裡放的是過濾版：刪掉 Flags 群組的 262 行條目（`country-flag` 與 `subdivision-flag` 兩個子群組的 261 行，以及 `flag` 子群組裡 U+1F38C 交叉旗那一行），其他各行與原檔逐位元組相同；`SOURCE.json` 記有過濾方式、原檔（`source_files`）與過濾後（`filtered_file_sha256`）的 SHA-256。`scripts/build-emoji-picker.py` 從它挑出完整限定、不含膚色組合、不含各國與各地區旗幟的表情符號，寫成 `Resources/Lexicon/emoji-picker.tsv`（`--check` 檢查該檔是否為最新）。
 
 ## 5. mimo-pairs 詞對與詞頻計數（計數為本專案所有；來源只需註明出處）
 
@@ -102,9 +102,14 @@
 
 - `DataSources/mimo-everyday`：`everyday.txt.xz`（2026-11-11，96,627 句日常聊天）、`chat-2.txt.xz`（45,606 句聊天、情境用語與問答）、`written-2.txt.xz`（54,676 句敘述、說明、故事與例句）、`mixed-2.txt.xz`（9,436 句中文夾英文；以上 3 份寫於 2026-11-12），`modern-chat-3.txt.xz`（46,645 句現代社群與熱梗對話）、`modern-domains-3.txt.xz`（191,486 句現代專業領域與錨點詞造句），以及 `colloc-chat-4.txt.xz`（306,601 句高頻口語與詞語搭配對話）、`colloc-domains-4.txt.xz`（71,411 句專業詞彙與同音消歧搭配造句；以上 4 份寫於 2026-11-19）。
 - 全部由語言模型為本專案寫成，每位寫手拿到主題、語體與內容限制（不寫爭議性內容、不針對任何群體、不寫真人與作品品牌名稱），沒有看過評測集與保留集。台灣用語（繁體）與大陸用語（簡體）都有。主題、行數與檢查碼見該目錄的 `SOURCE.json`。
+## 8a. 語言模型寫成的句子、詞與由此算出的資料（本專案所有）
+
+- `DataSources/mimo-everyday` 另含 `hydrogen-*`、`luna-*` 批次（2026-11-23 起），`DataSources/mimo-domains/*.tsv` 是領域詞與手寫種子詞，同樣由語言模型為本專案寫成，不含第三方文字；檢查碼見各目錄 `SOURCE.json`。
+- `DataSources/mimo-trigrams`：由第 5 節同一批來源數出的計數，來源署名同第 5 節。`DataSources/mimo-nlm/mimo_nlm.bin.xz`：只用 `mimo-everyday` 訓練的重排模型權重。兩者 MIT。
+
 ## 9. 客製化皮膚 `crates/meowpuut-skin` 的 Rust 相依（BSD-3-Clause、MIT、Apache-2.0 等）
 
-只有 `meowpuut-skin`（以及開了 `skin` 功能的 `meowpuut-ffi`，只給 Android 主程式與輸入法）用到外部 crate；引擎 crate 的相依圖不變，鍵盤擴充不編進這些。版本以 `=` 鎖定，實際解析結果記在 `Cargo.lock`。`png`／`flate2`／`miniz_oxide` 的版本決定安裝時重新編碼的 PNG 位元組（簽章蓋到這些位元組），升級時要重新產生 `Tests/skin-vectors`。
+下表是 `meowpuut-skin`（以及開了 `skin` 功能的 `meowpuut-ffi`，只給 Android 主程式與輸入法）的相依；引擎 crate 的相依圖不變，鍵盤擴充不編進這些。Mew 與周邊 crate（`meowpuut-glyph`、`-kdl`、`-garment`、`-pets`、`-theme-import`、`mew-sitegen`）另用 ttf-parser、pulldown-cmark、rayon／crossbeam、serde_derive 等，全部是 MIT 或 Apache-2.0（多重授權一律選 MIT），完整清單以 `cargo metadata` 為準。版本以 `=` 鎖定，實際解析結果記在 `Cargo.lock`。`png`／`flate2`／`miniz_oxide` 的版本決定安裝時重新編碼的 PNG 位元組（簽章蓋到這些位元組），升級時要重新產生 `Tests/skin-vectors`。
 
 | crate | 版本 | 授權 | 用途 |
 | --- | --- | --- | --- |
@@ -167,6 +172,27 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 測試用金鑰與測試向量（`Tests/skin-vectors/`）由本專案產生，依本倉庫授權；其中的圖與聲音是測試程式畫出、合成的幾何圖形與正弦音，不是角色素材。
+
+## 9a. zstd 詞庫解碼 `crates/meowpuut-ffi` feature `lexicon-zstd` 的相依（BSD-3-Clause 等）
+
+只有開了 `lexicon-zstd` 的建置（Android）會編進去。
+
+| crate | 版本 | 授權 | 用途 |
+| --- | --- | --- | --- |
+| zstd 0.14.5、zstd-safe 8.4.0 | | BSD-3-Clause（Copyright (c) Alexandre Bury） | Zstandard 的 Rust 介面 |
+| zstd-sys | 2.2.0+zstd.1.6.0 | BSD-3-Clause AND BSD-2-Clause | 內含 Zstandard 1.6.0 C 原始碼（Copyright (c) Meta Platforms, Inc. and affiliates） |
+| cc 1.12.0、find-msvc-tools 0.1.16、jobserver 0.1.35、pkg-config 0.3.34、shlex 2.0.1 | | MIT OR Apache-2.0 | 只在建置時編譯 C 原始碼 |
+
+二進位散布時要附上 zstd 與 Zstandard 的 BSD-3-Clause 聲明（條文同第 9 節，版權行換成上表的兩行）；全文在各 crate 的 `LICENSE`。
+
+## 10. 點陣字型（SIL OFL 1.1）
+
+- `crates/meowpuut-glyph/assets/glyphs-cubic11.bin` 由 Cubic 11 俐方體11號與 Fusion Pixel Font（© 2022 TakWolf）烘成，授權全文 `crates/meowpuut-glyph/assets/OFL-Cubic-11.txt`、`OFL-Fusion-Pixel.txt`。依 OFL 1.1 隨程式散布，不單獨販售，不使用保留字型名稱。
+- `Tests/kdl-goldens/*.png` 是測試用的參考畫面，產生時用了執行機器上的系統字型；倉庫不含任何字型檔。
+
+## 11. Mew 的第三方程式碼與資料
+
+- fdlibm／FreeBSD msun 的演算法與係數，以及 Unicode 15.1 字元資料（Unicode-3.0）：見 `crates/meowpuut-script/THIRD_PARTY.md`。
 
 ## 引擎與整體授權說明
 

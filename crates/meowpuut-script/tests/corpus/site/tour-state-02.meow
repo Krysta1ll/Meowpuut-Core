@@ -1,0 +1,17 @@
+@meow 8.0 for keyboard.canvas
+
+struct Star { x: num, y: num }
+
+state {
+  stars: list<Star, 8>
+}
+
+on tick {
+  for s in state.stars {
+    if s.x > 300 { state.stars.push({x: 0, y: s.y}) }
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+}

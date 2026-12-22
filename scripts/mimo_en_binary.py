@@ -14,7 +14,7 @@ word on either side is left out, as is a listed word pair (left_right in [en]: K
 word added to the list is never suggested without counting the text again (main(); `pack` takes
 the rows as they are).
 
-Rows. Every row of the word list that is in Chinese text (in-chinese) or never suggested
+Rows. The word list is english.tsv.xz and, after it, chat.tsv. Every row that is in Chinese text (in-chinese) or never suggested
 (nosuggest) is kept, then the most frequent others until there are --limit rows (default
 50,000, the iOS budget of the spec; the list has about 58,000). Rows are sorted by key
 (bytes), heaviest first within a key, then by spelling.
@@ -280,7 +280,7 @@ def main():
     parser.add_argument("--max-pairs", type=int, default=DEFAULT_MAX_PAIRS, help="Keep only top-N highest-count English pairs (0=all)")
     parser.add_argument("--dump")
     args = parser.parse_args()
-    english, pairs, marked, dropped = never_volunteer(read_tsv(args.english), read_tsv(args.pairs))
+    english, pairs, marked, dropped = never_volunteer(read_tsv(args.english) + read_tsv(DATA / "chat.tsv"), read_tsv(args.pairs))
     print(f"mimo_en_binary: never-volunteer list: {marked} words marked nosuggest, {dropped} pairs left out")
     data = pack(english, pairs, args.limit, args.max_pairs)
     out = Path(args.out)

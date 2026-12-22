@@ -1,0 +1,6 @@
+// 13-good-fn-select
+// expect: ok
+layout keys(k) {
+  let scale = select(k.role == space, 0.9, 1.0)
+  legend: scale
+}

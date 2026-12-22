@@ -1,0 +1,7 @@
+@meow 8.0 for keyboard.canvas
+
+let time = 0
+
+view {
+  draw.clear(kit.deck)
+}

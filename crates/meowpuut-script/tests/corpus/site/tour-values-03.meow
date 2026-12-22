@@ -1,0 +1,16 @@
+@meow 8.0 for keyboard.canvas
+
+struct Star { x: num, y: num }
+
+state {
+  stars: list<Star, 8>
+}
+
+on tick {
+  let s = state.stars[0]
+  s.x -= 1
+}
+
+view {
+  draw.clear(kit.deck)
+}

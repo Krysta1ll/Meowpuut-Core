@@ -1,0 +1,6 @@
+// 08-good-fn-class
+// expect: ok
+layout keys(k) {
+  if k.class == space { shape: pill }
+  if k.role == accent { fill: @accent }
+}

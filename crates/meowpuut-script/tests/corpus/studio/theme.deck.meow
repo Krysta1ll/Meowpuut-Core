@@ -1,0 +1,44 @@
+@meow 8.0 for keyboard.theme
+
+params {
+  hue: num = 0.42 in 0..1
+  leaves: num = 3 in 1..5 step 1
+}
+
+let paperL = hsl(hue, 0.30, 0.91)
+let paperD = hsl(hue, 0.24, 0.13)
+let leaf = scheme(hsl(hue, 0.40, 0.30), hsl(hue, 0.34, 0.62))
+
+surface {
+  material: matte 80%
+  glass: wave soft
+}
+
+palette light {
+  deck: ${paperL} -> ${shade(paperL, -0.05)} @ 180deg
+}
+
+palette dark {
+  deck: ${paperD} -> ${shade(paperD, -0.04)} @ 180deg
+}
+
+motifs {
+  for i in 0..leaves {
+    bambooLeaf at ${18 + i * 22}% 16% scale ${0.7 + 0.1 * i}x rot ${-20 + i * 12}deg ${leaf} @ 26%
+  }
+}
+
+fn drizzle(uv: vec2, time: num, accent: vec3) -> vec4 {
+  let lane = fract(uv.x * 9.0)
+  let fall = fract(uv.y * 2.0 - time * 0.35 + hash(floor(uv.x * 9.0)))
+  let streak = smoothstep(0.8, 1.0, 1.0 - abs(lane - 0.5) * 2.0) * smoothstep(0.0, 0.3, fall) * (1.0 - fall)
+  return vec4(mix(accent, vec3(1.0), 0.35), streak * 0.45)
+}
+
+deckShader @ 30% { use drizzle }
+
+view backdrop {
+  for i in 0..leaves {
+    draw.circle(box.w * (0.2 + 0.3 * i), box.h * 0.7, 18 + 4 * i, alpha(kit.accent, 0.12))
+  }
+}

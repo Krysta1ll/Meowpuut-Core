@@ -1,0 +1,38 @@
+@meow 8.0 base pixel for keyboard.theme
+
+params {
+  palette: "rose" | "ocean" | "sage" | "lavender" | "amber" | "graphite" = "rose"
+}
+
+let accent_l = palette == "ocean" ? #4B5796 : palette == "sage" ? #5C6069 : palette == "lavender" ? #754D96 : palette == "amber" ? #87544B : palette == "graphite" ? #625377 : #874759
+let accent_d = palette == "ocean" ? #5F6EA8 : palette == "sage" ? #6E747C : palette == "lavender" ? #8A61A8 : palette == "amber" ? #9E6960 : palette == "graphite" ? #76678B : #9E5C70
+
+surface {
+  material: pixel 100%
+  glass: flat balanced
+  deckCorner: square
+  cats: perched pixel
+}
+
+palette light {
+  deck: #E3DBF2 -> #E4DCF2 @ 180deg
+  bar: #F7F2FF ink #2B1F42 / #614D82
+  pill: ${accent_l} -> ${accent_l} text #FFFFFF
+  keys: #FAF5FF util #EBDEF5 text #2B1F42 border #614D82 accent ${accent_l} pressed #DCCCED
+}
+
+palette dark {
+  deck: #211C33 -> #211C33 @ 180deg
+  bar: #332B4A ink #FFF5E8 / #A38AC2
+  pill: ${accent_d} -> ${accent_d} text #FFFFFF
+  keys: #403659 util #4B3E63 text #FFF5E8 border #A38AC2 accent ${accent_d} pressed #665583
+}
+
+keycap {
+  style: shape stepped rim none profile flat r 1.5pt opacity 100% shadow 0% border 1pt press stepped
+  sculpt: depth 2pt skirt #614D82 / #A38AC2
+}
+
+type {
+  font: mono
+}

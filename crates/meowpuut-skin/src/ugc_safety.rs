@@ -4,7 +4,19 @@
 //! as a channel for spam links, solicitation/contact harvesting, profanity, hate/harassment,
 //! NSFW solicitation, or smuggling arbitrary prose inside `quickMarks` or metadata fields.
 
+use meowpuut_flags::contains_flag;
+
 use crate::{Code, Error, Result};
+
+/// Refuses a flag ([`meowpuut_flags`]: a flag names a country or region) in a text field.
+/// Theme validation runs it before the length and character rules, so a flagged name or label
+/// is reported as a flag, not as a length error.
+pub fn check_no_flag(field: &str, text: &str) -> Result<()> {
+    if contains_flag(text) {
+        return Err(Error::new(Code::Manifest, format!("{field}: flags are not allowed")));
+    }
+    Ok(())
+}
 
 fn is_invisible_or_sep(ch: char) -> bool {
     ch.is_whitespace()
@@ -75,7 +87,7 @@ fn normalize_for_scan(input: &str) -> (String, String) {
     (norm, collapsed_leet)
 }
 
-/// Checks `meta.name` or `meta.author` against URL, solicitation, NSFW, and banned-content rules.
+/// Checks `meta.name` or `meta.author` against URL, solicitation, NSFW, banned-content and flag rules.
 pub fn check_metadata_text(field: &str, text: &str) -> Result<()> {
     let (norm, collapsed_leet) = normalize_for_scan(text);
 
@@ -126,7 +138,8 @@ pub fn check_metadata_text(field: &str, text: &str) -> Result<()> {
         }
     }
 
-    Ok(())
+    // 4. Refuse flags.
+    check_no_flag(field, text)
 }
 
 /// Explicit, suggestive, or abusive emojis blocked from `layout.quickMarks`.
@@ -137,12 +150,13 @@ const DISALLOWED_QUICK_MARK_CHARS: &[char] = &[
 ];
 
 /// Validates a `layout.quickMarks[i]` entry: ONLY safe punctuation, symbols, and non-NSFW emojis.
-/// Letters, digits, CJK ideographs, and suggestive/abusive emojis are strictly forbidden.
+/// Letters, digits, CJK ideographs, flags, and suggestive/abusive emojis are strictly forbidden.
 pub fn check_quick_mark(index: usize, mark: &str) -> Result<()> {
     let char_count = mark.chars().count();
     if char_count == 0 || char_count > 4 {
         return Err(Error::new(Code::Manifest, format!("layout.quickMarks[{index}]: expected 1..=4 chars")));
     }
+    check_no_flag(&format!("layout.quickMarks[{index}]"), mark)?;
     for ch in mark.chars() {
         if ch.is_control() || ch.is_whitespace() {
             return Err(Error::new(Code::Manifest, format!("layout.quickMarks[{index}]: control/whitespace not allowed")));

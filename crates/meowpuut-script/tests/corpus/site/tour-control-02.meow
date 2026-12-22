@@ -1,0 +1,11 @@
+@meow 8.0 for keyboard.canvas
+
+state {
+  count: num = 3
+}
+
+view {
+  for i in 0..state.count {
+    draw.circle(20 + i * 12, 80, 4, kit.accent)
+  }
+}

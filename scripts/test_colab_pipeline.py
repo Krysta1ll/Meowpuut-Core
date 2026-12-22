@@ -36,7 +36,6 @@ def assert_line_limits():
         ROOT / "crates/meowpuut-core/src/trigrams.rs",
         ROOT / "crates/meowpuut-core/tests/trigrams_tests.rs",
         ROOT / "crates/meowpuut-ffi/tests/in_place.rs",
-        ROOT / "notebooks/Meowpuut_Colab_Corpus_and_LM_Pipeline.ipynb",
     ]
     for p in targets:
         n = len(p.read_text(encoding="utf-8").splitlines())
@@ -44,10 +43,7 @@ def assert_line_limits():
     print("OK: all created/modified pipeline & Rust files <= 400 lines")
 
 
-def verify_notebook_and_py_compile():
-    nb = json.loads((ROOT / "notebooks/Meowpuut_Colab_Corpus_and_LM_Pipeline.ipynb").read_text(encoding="utf-8"))
-    assert nb["nbformat"] == 4 and len(nb["cells"]) >= 8
-    assert "chinese-fineweb-edu" not in json.dumps(nb)
+def verify_py_compile():
     py_files = list(ROOT.glob("scripts/vertex_*.py")) + [
         ROOT / "scripts/colab_lexicon_mine.py",
         ROOT / "scripts/colab_corpus_mix.py",
@@ -61,7 +57,7 @@ def verify_notebook_and_py_compile():
     ]
     for pf in py_files:
         subprocess.run([sys.executable, "-m", "py_compile", str(pf)], check=True)
-    print("OK: nbformat=4 clean JSON & py_compile passed")
+    print("OK: py_compile passed")
 
 
 def verify_vertex_budget_and_ingest():
@@ -77,8 +73,8 @@ def verify_vertex_budget_and_ingest():
     with tempfile.TemporaryDirectory() as tmp:
         td = Path(tmp)
         try:
-            vertex_live_synth.BudgetLedger(td / "bad.json", 25.0)
-            raise AssertionError("expected abort for > 24.50 hard cap")
+            vertex_live_synth.BudgetLedger(td / "bad.json", 0.0)
+            raise AssertionError("expected abort for a non-positive cap")
         except SystemExit:
             pass
         ledger = vertex_live_synth.BudgetLedger(td / "ok.json", 0.01)
@@ -169,7 +165,7 @@ def verify_reranker_smoke():
 
 def main():
     assert_line_limits()
-    verify_notebook_and_py_compile()
+    verify_py_compile()
     verify_vertex_budget_and_ingest()
     verify_mimo_pairs_ext_and_trigrams()
     verify_reranker_smoke()

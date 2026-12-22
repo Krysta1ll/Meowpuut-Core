@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "default": "simple",
+  "lines": [
+    { "id": "standard", "hant": "標準", "hans": "标准" },
+    { "id": "glass", "hant": "玻璃", "hans": "玻璃" },
+    { "id": "glyph", "hant": "字景", "hans": "字景" },
+    { "id": "own", "hant": "自訂", "hans": "自定义" },
+    { "id": "festival", "hant": "節日", "hans": "节日" }
+  ],
+  "skins": [
+    {
+      "id": "simple", "line": "standard", "hant": "簡約", "hans": "简约", "radius": 14,
+      "light": ["#F1ECE5", "#FFFFFF", "#231E1A", "#635950", "#1F62AC", "#FFFFFF", "#DED6CB"],
+      "dark": ["#211E1C", "#2C2826", "#F7F2EB", "#B9AFA4", "#F0C148", "#261C04", "#403B37"]
+    },
+    {
+      "id": "soft_gel", "line": "standard", "hant": "軟膠", "hans": "软胶", "radius": 18,
+      "light": ["#F1E8DE", "#F9F0E6", "#46372F", "#665448", "#A23F22", "#FFFFFF", "#D3C0AE"],
+      "dark": ["#352D33", "#433941", "#F6E9E0", "#C3B2AD", "#F3A78E", "#2A120A", "#544850"]
+    },
+    {
+      "id": "papercut", "line": "standard", "hant": "剪紙", "hans": "剪纸", "radius": 0,
+      "light": ["#F0E9DA", "#FAF6EC", "#1D2C5C", "#566083", "#2450B5", "#FDFAF1", "#CFC6B2"],
+      "dark": ["#0F1730", "#172244", "#F1E9D6", "#A9AEC2", "#F3C62F", "#16224A", "#3A4568"]
+    },
+    {
+      "id": "water_light", "line": "standard", "hant": "水光", "hans": "水光", "radius": 0,
+      "light": ["#E9EEEF", "#FFFFFF", "#1C2D34", "#46585F", "#A35212", "#FFFFFF", "#8FA0A6"],
+      "dark": ["#0D1317", "#141D22", "#E8F1F2", "#A3B4B9", "#FF8A34", "#241003", "#56646A"]
+    },
+    {
+      "id": "fine_line", "line": "standard", "hant": "線", "hans": "线", "radius": 0,
+      "light": ["#FBFBF9", "#FFFFFF", "#121212", "#5A5A58", "#121212", "#FBFBF9", "#8A8A88"],
+      "dark": ["#0D0D0D", "#1A1A1A", "#F4F4F1", "#A8A8A5", "#F4F4F1", "#0D0D0D", "#6A6A68"]
+    },
+    {
+      "id": "current", "line": "glass", "hant": "日常玻璃", "hans": "日常玻璃", "radius": 20,
+      "light": ["#E3EEF6", "#F7FBFE", "#1B2C38", "#566B79", "#45698A", "#FFFFFF", "#C8DAE6"],
+      "dark": ["#171E22", "#26323A", "#EAF2F6", "#9BB0BC", "#8DB4CC", "#12202A", "#3C4C57"]
+    },
+    {
+      "id": "centenary", "line": "glass", "hant": "百爪典藏", "hans": "百爪典藏", "radius": 14,
+      "light": ["#EFE4CF", "#FFFEFA", "#2B2117", "#6F5F48", "#2A3869", "#FFF6E3", "#D9C7A2"],
+      "dark": ["#131D42", "#26335F", "#F8F1E2", "#B9BCCB", "#F3E2BF", "#1A2449", "#4A5688"]
+    },
+    {
+      "id": "cherry_fog", "line": "glass", "hant": "櫻霧", "hans": "樱雾", "radius": 20, "lock": "pet", "replaces": "sakura_mist",
+      "light": ["#F8EBEB", "#FFFCFB", "#3D2530", "#74505F", "#A83E60", "#FFFFFF", "#F1C2CE"],
+      "dark": ["#2B1E34", "#38283F", "#FBF1F5", "#E4CFDA", "#F2C3CC", "#40182A", "#59445D"]
+    },
+    {
+      "id": "classic", "line": "glass", "hant": "經典雲玻璃", "hans": "经典云玻璃", "radius": 22,
+      "light": ["#E1EFF9", "#F7FBFE", "#1B2C38", "#566B79", "#45698A", "#FFFFFF", "#C5DAE8"],
+      "dark": ["#171D22", "#26313A", "#EAF2F6", "#9BB0BC", "#8DB4CC", "#12202A", "#3C4C57"]
+    },
+    {
+      "id": "pixel_link", "line": "glass", "hant": "像素", "hans": "像素", "radius": 0, "lock": "quiz", "replaces": "pixel",
+      "light": ["#DFFBFF", "#F6F2FF", "#1B0D45", "#1D6C8E", "#D00F75", "#FFFFFF", "#93E3F0"],
+      "dark": ["#120E26", "#1B1838", "#E9FBFF", "#8FE6F2", "#F4EE3A", "#05040D", "#3A3570"]
+    },
+    {
+      "id": "glyph", "line": "glyph", "hant": "字景", "hans": "字景", "radius": 0,
+      "light": ["#EEE6DE", "#F6F0E9", "#1E1C1A", "#5E5A50", "#C4402A", "#FFFFFF", "#C9BFB2"],
+      "dark": ["#12110F", "#1B1A18", "#E9E4D6", "#A8A397", "#E2573A", "#1B1A18", "#4A4640"],
+      "notes": [{ "hant": "12 個地方可以自己選", "hans": "12 个地方可以自己选" }]
+    },
+    {
+      "id": "sill", "line": "glyph", "hant": "窗台", "hans": "窗台", "radius": 0, "lock": "gift", "oneTone": true,
+      "light": ["#EEE6DE", "#F6F0E9", "#1E1C1A", "#5E5A50", "#C4402A", "#FFFFFF", "#C9BFB2"],
+      "dark": ["#12110F", "#1B1A18", "#E9E4D6", "#A8A397", "#E2573A", "#1B1A18", "#4A4640"]
+    },
+    {
+      "id": "magazine", "line": "own", "hant": "雜誌", "hans": "杂志", "radius": 0,
+      "light": ["#F6F3EC", "#F8F5EF", "#1B1A18", "#5E5A54", "#C3301C", "#F8F5EF", "#DAD6CD"],
+      "dark": ["#1B1A19", "#2A2825", "#FBF9F6", "#B1ACA4", "#EE7765", "#1B1A19", "#45423D"]
+    },
+    {
+      "id": "riso", "line": "own", "hant": "孔版", "hans": "孔版", "radius": 20,
+      "light": ["#F3EEE0", "#FBF8EF", "#2F55B8", "#4F649F", "#C0322A", "#FFFFFF", "#C9C6C2"],
+      "dark": ["#171F3A", "#212B4E", "#F0E1C8", "#B9B3B4", "#FF7B70", "#141A38", "#3C4872"]
+    },
+    {
+      "id": "instrument", "line": "own", "hant": "儀器", "hans": "仪器", "radius": 6,
+      "light": ["#DCDCD8", "#F1F1F0", "#262624", "#54544F", "#A03A08", "#FFFFFF", "#A7A7A4"],
+      "dark": ["#1E1F20", "#353637", "#E6E5DF", "#B9B7AC", "#FF8A4F", "#14110F", "#4A4B4C"]
+    },
+    {
+      "id": "voyage", "line": "festival", "hant": "回家", "hans": "回家", "radius": 0, "oneTone": true,
+      "festival": { "id": "voyage-2027", "hant": "跨年", "hans": "跨年", "year": 2027, "from": "2026-12-28", "until": "2027-01-01" },
+      "light": ["#EEE6DE", "#F6F0E9", "#1E1C1A", "#5E5A50", "#C4402A", "#FFFFFF", "#C9BFB2"],
+      "dark": ["#10111C", "#191B2B", "#F3EAD6", "#A9A597", "#E2573A", "#14121A", "#3A3C50"],
+      "notes": [
+        { "hant": "12 月 28 日到 1 月 1 日，一天比一天近", "hans": "12 月 28 日到 1 月 1 日，一天比一天近" },
+        { "hant": "兩隻貓跟著紙箱一起飛", "hans": "两只猫跟着纸箱一起飞" }
+      ]
+    },
+    {
+      "id": "christmas", "line": "festival", "hant": "聖誕", "hans": "圣诞", "radius": 14, "oneTone": true,
+      "festival": { "id": "christmas", "hant": "聖誕", "hans": "圣诞", "year": 2026, "from": "2026-12-10", "until": "2026-12-27" },
+      "light": ["#EEF2F6", "#FBFCFD", "#22324A", "#5A6B80", "#3E5872", "#FFFFFF", "#D3DCE5"],
+      "dark": ["#111B2B", "#1D2837", "#E7EDF4", "#93A3B8", "#C9D8E8", "#152030", "#33435A"]
+    }
+  ]
+}

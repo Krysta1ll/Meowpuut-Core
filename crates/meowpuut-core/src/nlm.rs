@@ -2,9 +2,11 @@
 //! Zero-allocation, memory-mappable INT8 Self-Normalizing Residual GRU Reranker (`MIMO-NLM-1\0`).
 //!
 //! Scores Stage-1 complete candidates using a pre-RMSNorm residual GRU with tied INT8 embeddings
-//! and a self-normalizing output head (eliminating the `O(V)` softmax at inference). Prefix hidden
-//! states of candidate 0 are cached in [`NlmScratch`] so diverging candidates only evaluate their
-//! differing suffix tokens.
+//! and a self-normalizing output head (eliminating the `O(V)` softmax at inference). The hidden
+//! state after a token prefix is a pure function of that prefix, so [`NlmScratch`] keeps a trie of
+//! prefix states across calls: candidates of one decode, the repeated decodes of one refresh and the
+//! candidates of the next key all extend the same sentence, and only their new suffix is evaluated
+//! (a long composition otherwise re-ran the whole sentence for every candidate on every key).
 //!
 //! # Examples
 //!
@@ -27,6 +29,7 @@ use crate::nlm_kernels::{
 };
 use crate::workspace::DecodeOutputSoA;
 use crate::CandidateKind;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const HEADER_BYTES: usize = 64;
 const MAX_DIM: usize = 512;
@@ -40,6 +43,14 @@ pub const MAX_RERANK: usize = 8;
 const STAGE1_PRUNE_GAP: f64 = 8.5;
 /// Early-exit when Stage-1 Top-1 already leads Top-2 by at least this many nats.
 const STAGE1_CONFIDENT_MARGIN: f64 = 7.5;
+/// Prefix states kept in [`NlmScratch`] (2 × 448 f32 each with the shipped model, 1.8 MB): one
+/// whole rerank batch at full length, so a batch never evicts its own states. Eviction only costs
+/// re-evaluation, never a different score. Measured on a 250-key Pinyin run: 384 nodes thrash
+/// (23,000 steps), 520 evaluate 3,300 steps against 2,000 with no bound.
+const PREFIX_NODES: usize = MAX_RERANK * (MAX_SEQ + 1);
+const NO_NODE: u32 = u32::MAX;
+/// Identity of each parsed model, so that a scratch never resumes from another model's states.
+static NEXT_MODEL: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy)]
 struct LayerOffsets {
@@ -56,6 +67,7 @@ struct LayerOffsets {
 #[derive(Debug, Clone)]
 pub struct Nlm {
     data: Bytes,
+    model: u64,
     vocab_size: usize,
     hidden_dim: usize,
     num_layers: usize,
@@ -78,9 +90,22 @@ pub struct NlmScratch {
     dim: usize,
     layers: usize,
     ids: Vec<u32>,
-    ref_ids: Vec<u32>,
-    ref_cum: Vec<f64>,
-    ref_h: Vec<f32>,
+    /// Model whose states the trie holds (0: none yet).
+    model: u64,
+    /// Prefix trie: node `n` is the prefix `ids[0..=t+1]` of some evaluated sequence (`ids[0]` is
+    /// always BOS, the implicit root) and holds what step `t` produced: the GRU state of every layer
+    /// after reading `ids[t]` and the summed log-likelihood of `ids[1..=t+1]`.
+    node_token: Vec<u32>,
+    node_child: Vec<u32>,
+    node_sibling: Vec<u32>,
+    node_cum: Vec<f64>,
+    node_h: Vec<f32>,
+    node_parent: Vec<u32>,
+    /// Batch (`stamp`) that last read or wrote the node; a node's ancestors are always as recent.
+    node_used: Vec<u32>,
+    node_remap: Vec<u32>,
+    root_child: u32,
+    stamp: u32,
     cur_h: Vec<f32>,
     x: Vec<f32>,
     normed: Vec<f32>,
@@ -96,15 +121,22 @@ impl NlmScratch {
 
     /// Ensures all internal buffers fit `(layers, dim)` once; subsequent calls do zero allocations.
     pub fn ensure(&mut self, layers: usize, dim: usize) {
-        if self.layers >= layers && self.dim >= dim && !self.ref_h.is_empty() {
+        if self.layers == layers && self.dim == dim && !self.ids.is_empty() {
             return;
         }
         self.layers = layers;
         self.dim = dim;
         self.ids.resize(MAX_SEQ + 2, 0);
-        self.ref_ids.resize(MAX_SEQ + 2, 0);
-        self.ref_cum.resize(MAX_SEQ + 2, 0.0);
-        self.ref_h.resize(layers * (MAX_SEQ + 2) * dim, 0.0);
+        self.node_token.reserve_exact(PREFIX_NODES);
+        self.node_child.reserve_exact(PREFIX_NODES);
+        self.node_sibling.reserve_exact(PREFIX_NODES);
+        self.node_cum.reserve_exact(PREFIX_NODES);
+        self.node_parent.reserve_exact(PREFIX_NODES);
+        self.node_used.reserve_exact(PREFIX_NODES);
+        self.node_remap.reserve_exact(PREFIX_NODES);
+        self.node_h.clear();
+        self.node_h.reserve_exact(PREFIX_NODES * layers * dim);
+        self.clear_prefixes();
         self.cur_h.resize(layers * dim, 0.0);
         self.x.resize(dim, 0.0);
         self.normed.resize(dim, 0.0);
@@ -116,7 +148,93 @@ impl NlmScratch {
     }
 
     pub fn capacity_signature(&self) -> (usize, usize, usize) {
-        (self.ref_h.capacity(), self.cur_h.capacity(), self.ih.capacity())
+        (self.node_h.capacity(), self.cur_h.capacity(), self.ih.capacity())
+    }
+
+    fn clear_prefixes(&mut self) {
+        self.node_token.clear();
+        self.node_child.clear();
+        self.node_sibling.clear();
+        self.node_cum.clear();
+        self.node_h.clear();
+        self.node_parent.clear();
+        self.node_used.clear();
+        self.root_child = NO_NODE;
+    }
+
+    /// Makes room for `steps` new nodes: drops the nodes no batch since `stamp - 1` used, then
+    /// those the current batch did not use, then everything. Kept nodes keep their exact states.
+    fn make_room(&mut self, steps: usize) {
+        for keep_from in [self.stamp.wrapping_sub(1), self.stamp] {
+            if self.node_token.len() + steps <= PREFIX_NODES {
+                return;
+            }
+            self.keep_used_since(keep_from);
+        }
+        if self.node_token.len() + steps > PREFIX_NODES {
+            self.clear_prefixes();
+        }
+    }
+
+    fn keep_used_since(&mut self, keep_from: u32) {
+        let width = self.layers * self.dim;
+        let span = self.stamp.wrapping_sub(keep_from);
+        let recent = |used: u32| used.wrapping_sub(keep_from) <= span;
+        self.node_remap.clear();
+        let mut kept = 0usize;
+        for old in 0..self.node_token.len() {
+            if !recent(self.node_used[old]) {
+                self.node_remap.push(NO_NODE);
+                continue;
+            }
+            self.node_remap.push(kept as u32);
+            // A parent precedes its children, so it is already remapped (and kept: it is as recent).
+            let parent = self.node_parent[old];
+            self.node_parent[kept] = if parent == NO_NODE { NO_NODE } else { self.node_remap[parent as usize] };
+            self.node_token[kept] = self.node_token[old];
+            self.node_cum[kept] = self.node_cum[old];
+            self.node_used[kept] = self.node_used[old];
+            self.node_h.copy_within(old * width..(old + 1) * width, kept * width);
+            kept += 1;
+        }
+        self.node_token.truncate(kept);
+        self.node_cum.truncate(kept);
+        self.node_used.truncate(kept);
+        self.node_parent.truncate(kept);
+        self.node_child.truncate(kept);
+        self.node_sibling.truncate(kept);
+        self.node_h.truncate(kept * width);
+        self.root_child = NO_NODE;
+        self.node_child.fill(NO_NODE);
+        for n in 0..kept {
+            let parent = self.node_parent[n];
+            let first = if parent == NO_NODE { &mut self.root_child } else { &mut self.node_child[parent as usize] };
+            self.node_sibling[n] = std::mem::replace(first, n as u32);
+        }
+    }
+
+    fn child(&self, parent: u32, token: u32) -> u32 {
+        let mut n = if parent == NO_NODE { self.root_child } else { self.node_child[parent as usize] };
+        while n != NO_NODE && self.node_token[n as usize] != token {
+            n = self.node_sibling[n as usize];
+        }
+        n
+    }
+
+    /// Adds the state `cur_h` and `cum` of step `t` as the child `token` of `parent`.
+    fn push_child(&mut self, parent: u32, token: u32, cum: f64) -> u32 {
+        let n = self.node_token.len() as u32;
+        let first = if parent == NO_NODE { &mut self.root_child } else { &mut self.node_child[parent as usize] };
+        let sibling = std::mem::replace(first, n);
+        self.node_token.push(token);
+        self.node_child.push(NO_NODE);
+        self.node_sibling.push(sibling);
+        self.node_cum.push(cum);
+        self.node_parent.push(parent);
+        self.node_used.push(self.stamp);
+        let width = self.layers * self.dim;
+        self.node_h.extend_from_slice(&self.cur_h[..width]);
+        n
     }
 }
 
@@ -189,7 +307,7 @@ impl Nlm {
             prev = cp;
         }
         Some(Self {
-            data: make(bytes), vocab_size, hidden_dim, num_layers, nlm_weight, bos_id, eos_id, unk_id,
+            data: make(bytes), model: NEXT_MODEL.fetch_add(1, Ordering::Relaxed), vocab_size, hidden_dim, num_layers, nlm_weight, bos_id, eos_id, unk_id,
             vocab_off, emb_scales_off, emb_q8_off, out_bias_off, layers, final_gamma_off, _owner: owner,
         })
     }
@@ -222,26 +340,22 @@ impl Nlm {
     /// Evaluates the full self-normalized log-likelihood of `text` (including `<EOS>`).
     pub fn score_text(&self, text: &str, scratch: &mut NlmScratch) -> f64 {
         scratch.ensure(self.num_layers, self.hidden_dim);
-        let seq_len = self.encode_into(text, &mut scratch.ids);
-        self.eval_sequence(seq_len, 0, false, scratch)
+        scratch.stamp = scratch.stamp.wrapping_add(1);
+        self.score_one(text, scratch)
     }
 
-    /// Scores a batch of candidates with prefix-state caching against candidate 0.
+    /// Scores a batch of candidates (each resumes from the longest prefix already evaluated).
     pub fn score_batch<'a>(&self, texts: &[&'a str], scores_out: &mut [f64], scratch: &mut NlmScratch) {
-        if texts.is_empty() { return; }
         scratch.ensure(self.num_layers, self.hidden_dim);
-        let ref_len = self.encode_into(texts[0], &mut scratch.ids);
-        scratch.ref_ids[..ref_len].copy_from_slice(&scratch.ids[..ref_len]);
-        scores_out[0] = self.eval_sequence(ref_len, 0, true, scratch);
-        for (k, &txt) in texts.iter().enumerate().skip(1) {
-            let seq_len = self.encode_into(txt, &mut scratch.ids);
-            let max_match = (ref_len - 1).min(seq_len - 1);
-            let mut shared = 0usize;
-            while shared < max_match && scratch.ids[shared] == scratch.ref_ids[shared] && scratch.ids[shared + 1] == scratch.ref_ids[shared + 1] {
-                shared += 1;
-            }
-            scores_out[k] = self.eval_sequence(seq_len, shared, false, scratch);
+        scratch.stamp = scratch.stamp.wrapping_add(1);
+        for (score, &text) in scores_out.iter_mut().zip(texts) {
+            *score = self.score_one(text, scratch);
         }
+    }
+
+    fn score_one(&self, text: &str, scratch: &mut NlmScratch) -> f64 {
+        let seq_len = self.encode_into(text, &mut scratch.ids);
+        self.eval_sequence(seq_len, scratch)
     }
 
     /// Reranks up to [`MAX_RERANK`] multi-character candidates in `out[from..]` in place.
@@ -316,21 +430,38 @@ impl Nlm {
         choices.complete_primary.sort_by(|&a, &b| sc[b as usize].total_cmp(&sc[a as usize]));
     }
 
-    fn eval_sequence(&self, seq_len: usize, shared_steps: usize, record_ref: bool, s: &mut NlmScratch) -> f64 {
+    /// Log-likelihood of `s.ids[..seq_len]`, resuming from the deepest prefix in the trie and adding
+    /// the steps it evaluates. Each step reads the same inputs as an evaluation from the start, so the
+    /// result is bit-identical to one.
+    fn eval_sequence(&self, seq_len: usize, s: &mut NlmScratch) -> f64 {
         let d = self.hidden_dim;
-        let bytes = &*self.data;
-        let mut cum = 0.0f64;
-        if shared_steps == 0 {
-            s.cur_h[..self.num_layers * d].fill(0.0);
-        } else {
-            cum = s.ref_cum[shared_steps - 1];
-            for li in 0..self.num_layers {
-                let src = (li * (MAX_SEQ + 2) + (shared_steps - 1)) * d;
-                s.cur_h[li * d..(li + 1) * d].copy_from_slice(&s.ref_h[src..src + d]);
-            }
+        let width = self.num_layers * d;
+        let steps = seq_len - 1;
+        if s.model != self.model {
+            s.clear_prefixes();
+            s.model = self.model;
         }
-        let steps = seq_len.saturating_sub(1);
-        for t in shared_steps..steps {
+        if s.node_token.len() + steps > PREFIX_NODES {
+            s.make_room(steps);
+        }
+        let (mut node, mut t) = (NO_NODE, 0usize);
+        while t < steps {
+            let next = s.child(node, s.ids[t + 1]);
+            if next == NO_NODE { break; }
+            s.node_used[next as usize] = s.stamp;
+            node = next;
+            t += 1;
+        }
+        let mut cum = 0.0f64;
+        if node == NO_NODE {
+            s.cur_h[..width].fill(0.0);
+        } else {
+            cum = s.node_cum[node as usize];
+            let at = node as usize * width;
+            s.cur_h[..width].copy_from_slice(&s.node_h[at..at + width]);
+        }
+        let bytes = &*self.data;
+        for t in t..steps {
             let (in_id, tgt_id) = (s.ids[t] as usize, s.ids[t + 1] as usize);
             self.load_emb(bytes, in_id, &mut s.x[..d]);
             for li in 0..self.num_layers {
@@ -348,14 +479,10 @@ impl Nlm {
                     s.x[j] += hn;
                 }
                 s.cur_h[li * d..(li + 1) * d].copy_from_slice(&s.next_h[..d]);
-                if record_ref {
-                    let dst = (li * (MAX_SEQ + 2) + t) * d;
-                    s.ref_h[dst..dst + d].copy_from_slice(&s.next_h[..d]);
-                }
             }
             rms_norm(bytes, self.final_gamma_off, &s.x[..d], &mut s.out_vec[..d]);
             cum += self.score_target_id(bytes, tgt_id, &s.out_vec[..d]);
-            if record_ref { s.ref_cum[t] = cum; }
+            node = s.push_child(node, s.ids[t + 1], cum);
         }
         cum
     }

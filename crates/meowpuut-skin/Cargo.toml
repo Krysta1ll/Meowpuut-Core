@@ -14,17 +14,26 @@ test-keys = []
 # The workspace's first external dependencies, limited to this crate. Versions
 # are pinned exactly; Cargo.lock is committed. Licences: THIRD_PARTY.md.
 [dependencies]
+# The flag rule, shared with the engine's never-volunteer filter; a leaf crate, so the skin
+# verifier (and Mew through it) still depends on no engine code.
+meowpuut-flags = { path = "../meowpuut-flags" }
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
 x25519-dalek = { version = "=3.0.0", default-features = false, features = ["precomputed-tables", "static_secrets", "zeroize"] }
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 hkdf = { version = "=0.13.0", default-features = false }
 sha2 = { version = "=0.11.1", default-features = false }
 zeroize = { version = "=1.9.1", default-features = false, features = ["alloc"] }
-getrandom = { version = "=0.4.3", default-features = false }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 # The re-encoded PNG bytes are signed (header `files`), so the encoder must not
 # change under a signed skin: regenerate Tests/skin-vectors when this moves.
 png = { version = "=0.18.1", default-features = false }
 
-[lints]
-workspace = true
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+getrandom = { version = "=0.4.3", default-features = false }
+
+# Not `workspace = true`: the workspace forbids `unsafe_code`, and a forbid
+# cannot be overridden for the atomic directory exchange syscall wrapper
+# (`renamex_np` / `renameat2`) in `ugc_package.rs`. Unsafe is denied crate-wide
+# and allowed only on that wrapper.
+[lints.rust]
+unsafe_code = "deny"

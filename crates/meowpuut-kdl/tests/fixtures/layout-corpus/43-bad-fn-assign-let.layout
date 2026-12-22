@@ -1,0 +1,7 @@
+// 43-bad-fn-assign-let
+// expect: E-MUT-001
+layout keys(k) {
+  let x = 1u
+  x = 2u
+  size: x, 1row
+}

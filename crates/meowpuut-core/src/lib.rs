@@ -33,6 +33,7 @@
 pub mod abbrev;
 pub mod bin_format;
 pub mod assoc;
+pub mod cangjie;
 pub mod context_index;
 pub mod decoder;
 pub mod english;
@@ -40,6 +41,7 @@ pub mod exact_lookup;
 pub mod fallback;
 pub mod image;
 pub mod japanese;
+pub mod keyplane;
 pub mod japanese_next;
 pub mod latin;
 pub mod lexicon;
@@ -60,6 +62,7 @@ pub mod romaji;
 pub mod segments;
 pub mod session;
 pub mod session_keys;
+pub mod shuangpin;
 pub mod soa;
 pub mod spatial;
 pub mod trigrams;
@@ -70,6 +73,27 @@ pub use reading::{is_tone, Reading, CANDIDATE_LIMIT, MAX_INPUT, PAGE_SIZE};
 pub use session::Session;
 pub use soa::{BucketTableSoA, CandidatePoolSoA, ContextTableSoA, JapaneseTableSoA, WordTableSoA};
 pub use workspace::DecoderScratchSoA;
+
+/// Active decoding mode of a [`Session`].
+///
+/// # Examples
+///
+/// ```
+/// use meowpuut_core::EngineMode;
+/// assert_eq!(EngineMode::Pinyin26 as u32, 0);
+/// assert_eq!(EngineMode::SuchengSmart as u32, 6);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum EngineMode {
+    Pinyin26 = 0,
+    Zhuyin = 1,
+    NineKey = 2,
+    Shuangpin = 3,
+    Cangjie = 4,
+    SuchengFixed = 5,
+    SuchengSmart = 6,
+}
 
 /// Provenance describing how a candidate was generated.
 ///

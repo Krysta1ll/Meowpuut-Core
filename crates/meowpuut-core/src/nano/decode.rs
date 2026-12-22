@@ -16,12 +16,12 @@ use std::collections::HashMap;
 use meowpuut_nano_kernels::{shared_pool, EngineWorkspace, NanoModel};
 
 use super::segment::{
-    generate_fuzzy_paths, generate_typo_and_fuzzy_paths, segment_pinyin_paths, segment_pinyin_strict,
-    segment_zhuyin_paths, SegUnit,
+    generate_fuzzy_paths, generate_typo_and_fuzzy_paths, is_pinyin_prefix, segment_pinyin_paths, segment_pinyin_strict,
+    segment_zhuyin_first_symbols, segment_zhuyin_paths, SegUnit,
 };
 use super::learned::LearnedWords;
-use super::state_cache::{StateCache, ROOT};
-use super::tables::{fnv1a_40, JianpinWord, NanoTables, PrejtEntry, SylCand};
+use super::state_cache::{StateCache, CAP_NODES, ROOT};
+use super::tables::{fnv1a_40, ABBREVIATED_WORDS, JianpinWord, NanoTables, PrejtEntry, SylCand};
 use crate::reading::CANDIDATE_LIMIT;
 use crate::workspace::DecodeOutputSoA;
 use crate::{CandidateKind, CandidateScoreKind};
@@ -41,7 +41,7 @@ pub struct NanoScratch {
     prejt_buf: Vec<PrejtEntry>,
     jianpin_buf: Vec<JianpinWord>,
     key_buf: String,
-    cache: StateCache,
+    pub(super) cache: StateCache,
     reqs: Vec<(u32, usize)>,
     nodes: Vec<u32>,
 }
@@ -92,12 +92,16 @@ impl NanoScratch {
 struct BeamItem {
     score: f32,
     text: String,
-    node: u32,
+    /// The state before the last character, and that character: most items never make the beam, so only those that do
+    /// step the model over it.
+    before: u32,
+    last: usize,
 }
 
 #[derive(Clone, Copy)]
 enum SpanKind {
-    Prejt { len: usize, tier: f32, is_delta: bool },
+    /// `read_so`: the typed tones are the word's own, not only ones its characters can have.
+    Prejt { len: usize, tier: f32, is_delta: bool, read_so: bool },
     Jianpin { weight: u16 },
     English { atomic: f32 },
     Japanese { atomic: f32 },
@@ -135,6 +139,94 @@ pub(super) fn tone_matches(cand: SylCand, tone: u8) -> bool {
     tone == 0 || (cand.tone_mask & (1u8 << (tone - 1))) != 0
 }
 
+/// Score of a curated Latin word inside Chinese when its keys also spell Chinese: `lm` from the model, or by how often
+/// Chinese text uses the word (App 2390 times, `cold` 10).
+pub(super) fn latin_score(lm: f32, uses: u16) -> f32 {
+    log_sum_exp(lm, -12.2 + 0.65 * f32::from(uses).ln())
+}
+
+/// Whether the characters of a hot-delta word, which lists its syllables only, can have the tones typed.
+fn delta_matches_tones(tables: &NanoTables, hans: bool, cids: &[usize], units: &[SegUnit]) -> bool {
+    cids.iter().zip(units).all(|(&cid, u)| {
+        u.tone == 0
+            || tables.syl_cands(hans, &u.token).is_some_and(|cands| cands.iter().any(|c| c.cid as usize == cid && tone_matches(*c, u.tone)))
+    })
+}
+
+/// Whether `u` can be the second of two equal characters said in the neutral tone (想想 ㄒㄧㄤˇㄒㄧㄤ˙, 試試看): any
+/// verb or name can be doubled so, and the tables list only a few of them. The caller checks the character.
+#[inline]
+fn neutral_repeat(units: &[SegUnit], pos: usize) -> bool {
+    pos > 0 && units[pos].tone == 5 && !units[pos - 1].is_initial && units[pos - 1].token == units[pos].token
+}
+
+/// The marked (never-volunteer) words that one of `paths` spells in full: every syllable, and every tone typed.
+/// Zhuyin that is also one syllable (ㄕㄨㄟˇ is 水 as well as 市委) is that syllable until the tones before the last part it.
+pub(crate) fn marked_words_spelled(tables: &NanoTables, pinyin: bool, hans: bool, paths: &[Vec<SegUnit>]) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let one_syllable = !pinyin && paths.iter().any(|p| p.len() == 1 && !p[0].is_initial);
+    for p in paths.iter().filter(|p| !p.iter().any(|u| u.is_initial)) {
+        if one_syllable && p.iter().rev().skip(1).any(|u| u.tone == 0) {
+            continue;
+        }
+        for w in tables.no_suggest.spelled_by(p, hans) {
+            if !words.iter().any(|x| x == w) {
+                words.push(w.to_owned());
+            }
+        }
+    }
+    words
+}
+
+/// The words `units`, some of them bare initials, abbreviate. The table lists a word under the first letters of its
+/// syllables, under those with zh/ch/sh kept apart, and under its first syllable with the first letters of the rest;
+/// what the typed initials say beyond the letters (ㄗ is not ㄓ, `wansh` is not 晚飯) is checked on the characters.
+fn abbreviated_words(model: &NanoModel, tables: &NanoTables, hans: bool, units: &[SegUnit], key: &mut String, out: &mut Vec<JianpinWord>) {
+    let retroflex = |u: &SegUnit| u.is_initial && matches!(u.token.as_str(), "zh" | "ch" | "sh");
+    let after_syllable = !units[0].is_initial && units[1..].iter().all(|u| u.is_initial);
+    key.clear();
+    for (k, u) in units.iter().enumerate() {
+        let letters = if u.is_initial && (u.symbol != 0 && !retroflex(u) || k > 0 && after_syllable) { 1 } else { u.token.len() };
+        key.push_str(&u.token[..letters]);
+    }
+    tables.jianpin.lookup_any_symbol(key, hans, out);
+    if units.iter().all(|u| u.symbol == 0) && !(after_syllable && units.iter().any(retroflex)) {
+        // Letters stand for several sequences of symbols: 意思 is seventh of the words `ys` abbreviates.
+        out.truncate(2 * ABBREVIATED_WORDS);
+        return;
+    }
+    out.retain(|word| {
+        word.text.chars().count() == units.len()
+            && word.text.chars().zip(units).all(|(ch, u)| {
+                let cid = model.char_id(ch);
+                let reads = |syl: &str| tables.syl_cands(hans, syl).is_some_and(|c| c.iter().any(|c| c.cid as usize == cid && tone_matches(*c, u.tone)));
+                if u.is_initial {
+                    tables.valid_syls_sorted.iter().any(|syl| u.begins(tables, syl) && reads(syl))
+                } else {
+                    reads(&u.token)
+                }
+            })
+    });
+    out.truncate(ABBREVIATED_WORDS);
+}
+
+/// The characters a bare initial or first symbol can begin, most used first, `per_syllable` of each syllable.
+fn characters_begun_by(model: &NanoModel, tables: &NanoTables, hans: bool, u: &SegUnit, per_syllable: usize) -> Vec<(f32, String)> {
+    let mut chars: Vec<(f32, String)> = Vec::new();
+    for syl in tables.valid_syls_sorted.iter().filter(|syl| u.begins(tables, syl)) {
+        for c in tables.syl_cands(hans, syl).into_iter().flatten().filter(|c| tone_matches(**c, u.tone)).take(per_syllable) {
+            if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
+                let s = ch.to_string();
+                if !tables.no_suggest.mentions_no_suggest(&s) && !chars.iter().any(|(_, t)| t == &s) {
+                    chars.push((c.log_emit, s));
+                }
+            }
+        }
+    }
+    chars.sort_by(|a, b| b.0.total_cmp(&a.0));
+    chars
+}
+
 #[inline]
 fn append_en_word(dst: &mut String, tok: &str) {
     if let Some(last) = dst.chars().last() {
@@ -155,8 +247,26 @@ fn is_unambiguous_en(tables: &NanoTables, hans: bool, tok: &str) -> bool {
         && (tables.en_words.contains_key(&low) || tables.latin_by_key.contains_key(&low))
 }
 
-/// Decodes ONE segmented `units` path with `MeowNano` neural beam search, returning:
-///   `(ranked_full_candidates, prefix_candidates_per_pos)`.
+/// What one segmented path gives.
+#[derive(Default)]
+pub struct Decoded {
+    /// Texts for the whole path, best first.
+    pub full: Vec<(f32, String)>,
+    /// The best text up to each boundary: `(byte_end, score, text)`.
+    pub prefixes: Vec<(usize, f32, String)>,
+    /// Every word the path can start with, whether or not the beam went on with it: `(byte_end, score, word)`. When
+    /// the sentence is guessed wrong, the person still picks the text word by word.
+    pub leads: Vec<(usize, f32, String)>,
+}
+
+/// `nodes[i]` is the state after the whole text of `items[i]`.
+fn step_last(model: &NanoModel, items: &[BeamItem], ws: &mut NanoScratch, nodes: &mut Vec<u32>) {
+    ws.reqs.clear();
+    ws.reqs.extend(items.iter().map(|item| (item.before, item.last)));
+    ws.cache.children(model, &mut ws.eng_ws, &ws.reqs, nodes);
+}
+
+/// Decodes ONE segmented `units` path with `MeowNano` neural beam search.
 #[allow(clippy::too_many_arguments)]
 pub fn decode_units_beam(
     model: &NanoModel,
@@ -170,16 +280,18 @@ pub fn decode_units_beam(
     jump_bonus: f32,
     learned: Option<&LearnedWords>,
     ws: &mut NanoScratch,
-) -> (Vec<(f32, String)>, Vec<(usize, f32, String)>) {
+) -> Decoded {
     let n_tok = units.len();
     if n_tok == 0 {
-        return (Vec::new(), Vec::new());
+        return Decoded::default();
     }
+    let mut leads: Vec<(usize, f32, String)> = Vec::new();
     let mut buckets: Vec<Vec<BeamItem>> = vec![Vec::new(); n_tok + 1];
     let mut prefix_offers_by_pos: Vec<Vec<(usize, f32, String)>> = vec![Vec::new(); n_tok];
 
     let root = context_root(model, context, hans, mixed, ws);
-    buckets[0].push(BeamItem { score: 0.0, text: String::new(), node: root });
+    buckets[0].push(BeamItem { score: 0.0, text: String::new(), before: root, last: 0 });
+    let mut nodes: Vec<u32> = Vec::new();
 
     let smask_req = if hans { 2u8 } else { 1u8 };
 
@@ -203,6 +315,11 @@ pub fn decode_units_beam(
         dedup.sort_by(|a, b| b.score.total_cmp(&a.score));
         dedup.truncate(beam_size);
         let n_beam = dedup.len();
+        if pos == 0 {
+            nodes.push(root);
+        } else {
+            step_last(model, &dedup, ws, &mut nodes);
+        }
 
         // Record top prefix phrase(s) at intermediate boundaries for partial commit UX.
         // At the boundary right before a trailing unfinished initial (`woxih`, `jivuc`), keep top-2
@@ -223,13 +340,14 @@ pub fn decode_units_beam(
         let mut next_cands: Vec<(f32, usize, u16)> = Vec::new();
         if let Some(cands) = cands_opt {
             next_cands.reserve(n_beam * cands.len());
+            let may_repeat = neutral_repeat(units, pos);
+            let tone_shares = tables.log_tone_shares(hans, tok, u.tone);
             for (pi, parent) in dedup.iter().enumerate() {
-                for &c in cands {
-                    if !tone_matches(c, u.tone) {
-                        continue;
-                    }
-                    let lp = ws.cache.log_prob(model, parent.node, c.cid as usize);
-                    next_cands.push((parent.score + lp + c.log_emit, pi, c.cid));
+                let repeated = parent.text.chars().last().filter(|_| may_repeat).map(|ch| model.char_id(ch));
+                for (&c, &log_share) in cands.iter().zip(&tone_shares) {
+                    let Some(log_share) = log_share.or((repeated == Some(c.cid as usize)).then_some(0.0)) else { continue };
+                    let lp = ws.cache.log_prob(model, nodes[pi], c.cid as usize);
+                    next_cands.push((parent.score + lp + c.log_emit + log_share, pi, c.cid));
                 }
             }
         } else if u.is_initial {
@@ -239,15 +357,13 @@ pub fn decode_units_beam(
             let mut init_cids: Vec<(u16, f32)> = Vec::new();
             let mut seen_cids: Vec<u16> = Vec::new();
             for syl in &tables.valid_syls_sorted {
-                if !syl.starts_with(tok) {
+                if !u.begins(tables, syl) {
                     continue;
                 }
                 if let Some(cands) = tables.syl_cands(hans, syl) {
                     let mut taken = 0usize;
-                    for (rank, &c) in cands.iter().enumerate() {
-                        if !tone_matches(c, u.tone) {
-                            continue;
-                        }
+                    for (rank, (&c, log_share)) in cands.iter().zip(tables.log_tone_shares(hans, syl, u.tone)).enumerate() {
+                        let Some(log_share) = log_share else { continue };
                         // When an explicit tone is typed on a bare initial (e.g. `wod4`), keep primary
                         // readings (top-2 per syllable) so rare secondary polyphones (`的` as `di4`) don't leak.
                         if u.tone > 0 && rank >= 2 {
@@ -255,7 +371,7 @@ pub fn decode_units_beam(
                         }
                         if !seen_cids.contains(&c.cid) {
                             seen_cids.push(c.cid);
-                            init_cids.push((c.cid, c.log_emit));
+                            init_cids.push((c.cid, c.log_emit + log_share));
                         }
                         taken += 1;
                         if taken >= per_syl_cap {
@@ -266,7 +382,7 @@ pub fn decode_units_beam(
             }
             for (pi, parent) in dedup.iter().enumerate() {
                 for &(cid, le) in &init_cids {
-                    let lp = ws.cache.log_prob(model, parent.node, cid as usize);
+                    let lp = ws.cache.log_prob(model, nodes[pi], cid as usize);
                     let step_sc = if single_init {
                         // A lone initial (`d` -> `的`, `大`, `到`) should weight unigram frequency
                         // alongside BOS prior so particles like `的` stay visible on Page 1.
@@ -282,16 +398,11 @@ pub fn decode_units_beam(
         if !next_cands.is_empty() {
             next_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
             next_cands.truncate(beam_size);
-            ws.reqs.clear();
-            for &(_, pi, cid) in &next_cands {
-                ws.reqs.push((dedup[pi].node, cid as usize));
-            }
-            ws.cache.children(model, &mut ws.eng_ws, &ws.reqs, &mut ws.nodes);
-            for (bi, &(sc, pi, cid)) in next_cands.iter().enumerate() {
+            for &(sc, pi, cid) in &next_cands {
                 let ch = char::from_u32(model.vocab[cid as usize]).unwrap_or('?');
                 let mut txt = dedup[pi].text.clone();
                 txt.push(ch);
-                buckets[pos + 1].push(BeamItem { score: sc, text: txt, node: ws.nodes[bi] });
+                buckets[pos + 1].push(BeamItem { score: sc, text: txt, before: nodes[pi], last: cid as usize });
             }
         }
 
@@ -311,7 +422,11 @@ pub fn decode_units_beam(
                     if k > 0 { ws.key_buf.push(' '); }
                     ws.key_buf.push_str(&units[pos + k].token);
                 }
-                tables.prejt.lookup(hans, &ws.key_buf, &mut ws.prejt_buf);
+                if units[pos..pos + l].iter().any(|x| x.tone > 0) {
+                    tables.prejt.lookup_any_tone(hans, &ws.key_buf, &mut ws.prejt_buf);
+                } else {
+                    tables.prejt.lookup(hans, &ws.key_buf, &mut ws.prejt_buf);
+                }
                 for ei in 0..ws.prejt_buf.len() {
                     let ent = ws.prejt_buf[ei];
                     if ent.len as usize != l { continue; }
@@ -321,8 +436,11 @@ pub fn decode_units_beam(
                     for k in 0..l {
                         if let Some(scands) = tables.syl_cands(hans, &units[pos + k].token) {
                             let rk = ent.ranks[k] as usize;
-                            if rk < scands.len() && tone_matches(scands[rk], units[pos + k].tone) {
-                                let cid = scands[rk].cid as usize;
+                            let Some(&c) = scands.get(rk) else { ok = false; break };
+                            let cid = c.cid as usize;
+                            if tone_matches(c, units[pos + k].tone)
+                                || (k > 0 && neutral_repeat(units, pos + k) && cids[k - 1] == cid)
+                            {
                                 cids.push(cid);
                                 word.push(char::from_u32(model.vocab[cid]).unwrap_or('?'));
                                 continue;
@@ -332,18 +450,21 @@ pub fn decode_units_beam(
                         break;
                     }
                     if !ok { continue; }
+                    let read_so = ent.read_so(|k, tone| {
+                        let u = &units[pos + k];
+                        u.tone == 0 || u.tone == tone || (k > 0 && neutral_repeat(units, pos + k) && cids[k - 1] == cids[k])
+                    });
                     for pi in 0..n_par {
-                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
-                        if l == 2 && c1_lp < -9.5 { continue; }
+                        let c1_lp = ws.cache.log_prob(model, nodes[pi], cids[0]);
                         jobs.push(SpanJob {
                             target_pos: pos + l,
                             parent_idx: pi,
-                            kind: SpanKind::Prejt { len: l, tier: ent.tier, is_delta: false },
+                            kind: SpanKind::Prejt { len: l, tier: ent.tier, is_delta: false, read_so },
                             cids: cids.clone(),
                             word: word.clone(),
                             c1_lp,
                             span_lm: c1_lp,
-                            node: dedup[pi].node,
+                            node: nodes[pi],
                         });
                     }
                 }
@@ -351,21 +472,23 @@ pub fn decode_units_beam(
                     let dkh = fnv1a_40(ws.key_buf.as_bytes(), 0);
                     if let Some(dlist) = tables.hot_deltas.get(&dkh) {
                         for dw in dlist {
-                            if (dw.script_mask & smask_req) == 0 || dw.cids.len() != l {
+                            if (dw.script_mask & smask_req) == 0
+                                || dw.cids.len() != l
+                                || !delta_matches_tones(tables, hans, &dw.cids, &units[pos..pos + l])
+                            {
                                 continue;
                             }
                             for pi in 0..n_par {
-                                let c1_lp = ws.cache.log_prob(model, dedup[pi].node, dw.cids[0]);
-                                if l == 2 && c1_lp < -9.5 { continue; }
+                                let c1_lp = ws.cache.log_prob(model, nodes[pi], dw.cids[0]);
                                 jobs.push(SpanJob {
                                     target_pos: pos + l,
                                     parent_idx: pi,
-                                    kind: SpanKind::Prejt { len: l, tier: dw.tier, is_delta: true },
+                                    kind: SpanKind::Prejt { len: l, tier: dw.tier, is_delta: true, read_so: true },
                                     cids: dw.cids.clone(),
                                     word: dw.word.clone(),
                                     c1_lp,
                                     span_lm: c1_lp,
-                                    node: dedup[pi].node,
+                                    node: nodes[pi],
                                 });
                             }
                         }
@@ -400,7 +523,7 @@ pub fn decode_units_beam(
                         continue;
                     }
                     for pi in 0..n_par {
-                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, lw.cids[0]);
+                        let c1_lp = ws.cache.log_prob(model, nodes[pi], lw.cids[0]);
                         jobs.push(SpanJob {
                             target_pos: pos + l,
                             parent_idx: pi,
@@ -409,7 +532,7 @@ pub fn decode_units_beam(
                             word: lw.word.clone(),
                             c1_lp,
                             span_lm: c1_lp,
-                            node: dedup[pi].node,
+                            node: nodes[pi],
                         });
                     }
                 }
@@ -426,17 +549,13 @@ pub fn decode_units_beam(
             if units[pos..pos + l].iter().any(|x| x.tone > 0) {
                 continue;
             }
-            ws.key_buf.clear();
-            for k in 0..l {
-                ws.key_buf.push_str(&units[pos + k].token);
-            }
-            tables.jianpin.lookup(&ws.key_buf, hans, &mut ws.jianpin_buf);
+            abbreviated_words(model, tables, hans, &units[pos..pos + l], &mut ws.key_buf, &mut ws.jianpin_buf);
             for ji in 0..ws.jianpin_buf.len() {
                 let jw = &ws.jianpin_buf[ji];
                 let cids: Vec<usize> = jw.text.chars().map(|ch| model.char_id(ch)).collect();
                 if cids.is_empty() { continue; }
                 for pi in 0..n_par {
-                    let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
+                    let c1_lp = ws.cache.log_prob(model, nodes[pi], cids[0]);
                     jobs.push(SpanJob {
                         target_pos: pos + l,
                         parent_idx: pi,
@@ -445,7 +564,7 @@ pub fn decode_units_beam(
                         word: jw.text.clone(),
                         c1_lp,
                         span_lm: c1_lp,
-                        node: dedup[pi].node,
+                        node: nodes[pi],
                     });
                 }
             }
@@ -469,10 +588,17 @@ pub fn decode_units_beam(
                 let clear_en = (cands_opt.is_none() && !strong_ja) || adj_en;
                 let atomic_en = (if clear_en { -9.2 } else { -11.0 })
                     + (if clear_en { 3.4 } else { 2.5 }) * (en_tier / 15.0);
+                // Without a vowel it is letters that abbreviate Chinese as well as an acronym: how often Chinese text uses
+                // the acronym decides.
+                let atomic_en = match latin_sp {
+                    Some(l) if !low.bytes().any(|b| b"aeiou".contains(&b)) => latin_score(f32::NEG_INFINITY, l.weight),
+                    None if low.len() <= 3 && cands_opt.is_none() => atomic_en - 2.0,
+                    _ => atomic_en,
+                };
                 let surface = latin_sp.map(|l| l.spelling.as_str()).unwrap_or(tok);
                 let cids: Vec<usize> = surface.chars().map(|c| model.char_id(c)).collect();
                 for pi in 0..n_mpar {
-                    let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
+                    let c1_lp = ws.cache.log_prob(model, nodes[pi], cids[0]);
                     jobs.push(SpanJob {
                         target_pos: pos + 1,
                         parent_idx: pi,
@@ -481,7 +607,7 @@ pub fn decode_units_beam(
                         word: surface.to_owned(),
                         c1_lp,
                         span_lm: c1_lp,
-                        node: dedup[pi].node,
+                        node: nodes[pi],
                     });
                 }
             }
@@ -498,7 +624,7 @@ pub fn decode_units_beam(
                     let clear_ja = cands_opt.is_none() && (en_hit.is_none() || strong_ja);
                     let atomic_ja = (if clear_ja { -9.0 } else { -11.2 }) + 3.2 * jp_prior;
                     for pi in 0..n_mpar {
-                        let c1_lp = ws.cache.log_prob(model, dedup[pi].node, cids[0]);
+                        let c1_lp = ws.cache.log_prob(model, nodes[pi], cids[0]);
                         jobs.push(SpanJob {
                             target_pos: pos + 1,
                             parent_idx: pi,
@@ -507,28 +633,25 @@ pub fn decode_units_beam(
                             word: surf.clone(),
                             c1_lp,
                             span_lm: c1_lp,
-                            node: dedup[pi].node,
+                            node: nodes[pi],
                         });
                     }
                 }
             }
         }
 
-        // Step all span jobs together, one token per wave
+        // Step all span jobs together, one token per wave, up to each one's last (`BeamItem::last`)
         if !jobs.is_empty() {
             let max_steps = jobs.iter().map(|j| j.cids.len()).max().unwrap_or(0);
             let mut active_idx: Vec<usize> = (0..jobs.len()).collect();
             for step in 0..max_steps {
-                active_idx.retain(|&ji| step < jobs[ji].cids.len());
-                if active_idx.is_empty() {
-                    break;
-                }
                 if step >= 1 {
                     for &ji in &active_idx {
                         let lp = ws.cache.log_prob(model, jobs[ji].node, jobs[ji].cids[step]);
                         jobs[ji].span_lm += lp;
                     }
                 }
+                active_idx.retain(|&ji| step + 1 < jobs[ji].cids.len());
                 ws.reqs.clear();
                 for &ji in &active_idx {
                     ws.reqs.push((jobs[ji].node, jobs[ji].cids[step]));
@@ -541,10 +664,17 @@ pub fn decode_units_beam(
 
             for job in jobs {
                 let mix_s = match job.kind {
-                    SpanKind::Prejt { len, tier, is_delta } => {
+                    SpanKind::Prejt { len, tier, is_delta, read_so } => {
                         let jb = if is_delta { jump_bonus + 0.6 } else { jump_bonus };
                         if len == 2 {
-                            let mult = if n_tok == 2 { 0.34 } else { 0.18 };
+                            // A nudge towards listed words; the word's own tones name it far more exactly (液體 ㄧˋㄊㄧˇ).
+                            let toned = read_so && units[pos..pos + 2].iter().all(|u| u.tone > 0);
+                            let mult = match (n_tok, toned) {
+                                (2, false) => 0.34,
+                                (2, true) => 1.7,
+                                (_, false) => 0.36,
+                                (_, true) => 0.9,
+                            };
                             job.span_lm + mult * jb * (tier / 15.0)
                         } else {
                             let atomic_s = -14.0 + jb + 4.0 * (tier / 15.0)
@@ -562,6 +692,9 @@ pub fn decode_units_beam(
                     }
                     SpanKind::Learned { uses } => job.span_lm + learned_bonus(uses),
                 };
+                if pos == 0 && job.target_pos < n_tok {
+                    leads.push((units[job.target_pos - 1].byte_end, mix_s, job.word.clone()));
+                }
                 let mut txt = dedup[job.parent_idx].text.clone();
                 if matches!(job.kind, SpanKind::English { .. }) {
                     append_en_word(&mut txt, &job.word);
@@ -571,7 +704,8 @@ pub fn decode_units_beam(
                 buckets[job.target_pos].push(BeamItem {
                     score: dedup[job.parent_idx].score + mix_s,
                     text: txt,
-                    node: job.node,
+                    before: job.node,
+                    last: job.cids[job.cids.len() - 1],
                 });
             }
         }
@@ -581,7 +715,7 @@ pub fn decode_units_beam(
 
     let mut final_beams = std::mem::take(&mut buckets[n_tok]);
     if final_beams.is_empty() {
-        return (Vec::new(), prefix_offers);
+        return Decoded { full: Vec::new(), prefixes: prefix_offers, leads };
     }
     // Deduplicate final texts keeping highest pre-EOS score
     let mut best_f: HashMap<String, usize> = HashMap::with_capacity(final_beams.len());
@@ -600,16 +734,40 @@ pub fn decode_units_beam(
     uniq_f.truncate(beam_size);
 
     let mut ranked: Vec<(f32, String)> = Vec::with_capacity(uniq_f.len());
-    for item in &uniq_f {
-        let sc = item.score + ws.cache.log_prob(model, item.node, model.eos_id);
+    step_last(model, &uniq_f, ws, &mut nodes);
+    for (item, &node) in uniq_f.iter().zip(&nodes) {
+        let sc = item.score + ws.cache.log_prob(model, node, model.eos_id);
         ranked.push((sc, item.text.clone()));
     }
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-    (ranked, prefix_offers)
+    if let ([u], true) = (units, context.is_empty()) {
+        order_characters_by_use(model, tables, hans, u, &mut ranked);
+    }
+    Decoded { full: ranked, prefixes: prefix_offers, leads }
+}
+
+/// Without text before it the model has nothing to judge one syllable's characters by but how often each is a
+/// whole sentence (哥 over 个 for `ge`, 除 over 出 for `chu`, 圖 over 他 for `t`). Their places then go to the
+/// characters most used for the syllable or initial; the scores stay, so other candidates keep their places.
+fn order_characters_by_use(model: &NanoModel, tables: &NanoTables, hans: bool, u: &SegUnit, ranked: &mut [(f32, String)]) {
+    // Zhuyin has its own list for a lone symbol.
+    if u.is_initial && (u.symbol != 0 || u.tone > 0) {
+        return;
+    }
+    let cids: Vec<u16> = if u.is_initial {
+        tables.most_used_by_initial(hans, &u.token).to_vec()
+    } else {
+        tables.characters_by_use(hans, &u.token, u.tone).iter().map(|c| c.cid).collect()
+    };
+    let by_use: Vec<String> = cids.iter().filter_map(|&cid| char::from_u32(model.vocab[cid as usize])).map(String::from).collect();
+    let places = ranked.iter_mut().filter(|(_, text)| u.is_initial || by_use.contains(text));
+    for ((_, text), by_use) in places.zip(&by_use) {
+        text.clone_from(by_use);
+    }
 }
 
 /// Cache node after BOS and up to the last 8 characters of left context (`segment_context` / `picked_context`).
-fn context_root(model: &NanoModel, context: &str, hans: bool, mixed: bool, ws: &mut NanoScratch) -> u32 {
+pub(super) fn context_root(model: &NanoModel, context: &str, hans: bool, mixed: bool, ws: &mut NanoScratch) -> u32 {
     let bos = if mixed {
         if hans { model.bos_mix_s } else { model.bos_mix_t }
     } else if hans {
@@ -636,6 +794,36 @@ fn whole_text_score(model: &NanoModel, root: u32, text: &str, ws: &mut NanoScrat
         node = ws.cache.child(model, &mut ws.eng_ws, node, cid);
     }
     lp + ws.cache.log_prob(model, node, model.eos_id)
+}
+
+/// The common character of the Pinyin `syllable` that fits best between `before` and `after`, which may hold Japanese.
+pub fn character_between(
+    model: &NanoModel,
+    tables: &NanoTables,
+    before: &str,
+    syllable: &str,
+    after: &str,
+    hans: bool,
+    ws: &mut NanoScratch,
+) -> Option<String> {
+    // As many characters as a beam keeps of a syllable, and as much text after it as `context_root` takes before it.
+    const COMMON: usize = 8;
+    const CONTEXT: usize = 8;
+    ws.cache.begin_keystroke(model, CAP_NODES);
+    let root = context_root(model, before, hans, true, ws);
+    let after: String = after.chars().take(CONTEXT).collect();
+    let mut best: Option<(f32, char)> = None;
+    for cand in tables.characters_by_use(hans, syllable, 0).into_iter().take(COMMON) {
+        let Some(ch) = char::from_u32(model.vocab[cand.cid as usize]) else { continue };
+        if tables.no_suggest.mentions_no_suggest(ch.encode_utf8(&mut [0; 4])) {
+            continue;
+        }
+        let score = cand.log_emit + whole_text_score(model, root, &format!("{ch}{after}"), ws);
+        if best.is_none_or(|(most, _)| score > most) {
+            best = Some((score, ch));
+        }
+    }
+    best.map(|(_, ch)| ch.to_string())
 }
 
 /// Frequency bonus of a Jianpin word, shared by beam span jumps and whole-input lookups. It grows with the word's
@@ -724,7 +912,7 @@ fn decode_nano_ranked(
     if raw_input.is_empty() {
         return;
     }
-    ws.cache.begin_keystroke(model);
+    ws.cache.begin_keystroke(model, CAP_NODES);
     let bare_alpha: String = raw_input
         .bytes()
         .filter(|b| b.is_ascii_alphabetic())
@@ -778,7 +966,7 @@ fn decode_nano_ranked(
                 return;
             }
         }
-        if strict_paths.is_empty() && latin_second.is_empty() {
+        if strict_paths.is_empty() && latin_second.is_empty() && !tables.no_suggest.mentions_no_suggest(&bare_alpha) {
             if let Some(&en_sc) = tables.en_words.get(&bare_alpha) {
                 if en_sc >= 7.0 && jianpin_acronym {
                     latin_second.push(bare_alpha.clone());
@@ -790,15 +978,7 @@ fn decode_nano_ranked(
         }
     }
 
-    // 2) Exact blocked-word full-spelling check (if user literally typed the full spelling of a never-volunteer word!)
-    let mut exact_blocked: Vec<String> = Vec::new();
-    if pinyin && !bare_alpha.is_empty() && !strict_paths.is_empty() {
-        for w in tables.no_suggest.exact_words_for_bare(&bare_alpha, hans) {
-            exact_blocked.push(w.to_owned());
-        }
-    }
-
-    // 3) Choose candidate segmentations:
+    // 2) Choose candidate segmentations:
     //    - Pinyin: strict full-syllable paths first. Flex paths join them when strict is empty, when they hold
     //      initials in a short input (<= 10 bytes, Jianpin/mixed-initials: `ne`, `wod`, `woxhn`, `zmb`), or when
     //      they hold a whole EN/JA word: the model then weighs `meeting` against `me e ting` and `dude` against
@@ -810,7 +990,12 @@ fn decode_nano_ranked(
         }
         let short = !complete_only && raw_input.len() <= 10;
         if strict_paths.is_empty() || !complete_only {
-            let flex = segment_pinyin_paths(tables, raw_input, 2, allow_ja);
+            let mut flex = segment_pinyin_paths(tables, raw_input, 2, true, allow_ja);
+            // Letters that happen to spell an acronym (`sms` in `smsh`, 什麼時候; `tws` in `jtws`, 今天晚上) abbreviate
+            // Chinese just as well: the model weighs that reading too.
+            if flex.iter().all(|p| p.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token))) {
+                flex.extend(segment_pinyin_paths(tables, raw_input, 1, false, false));
+            }
             for p in flex {
                 let has_init = p.iter().any(|u| u.is_initial);
                 let has_non_syl = p.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
@@ -829,27 +1014,34 @@ fn decode_nano_ranked(
         if paths.first().is_some_and(|p| p.iter().all(|u| !u.is_initial)) {
             paths.retain(|p| p.iter().all(|u| !u.is_initial));
         }
-    }
-
-    // Special guard: single bare initial in Zhuyin (e.g. `s` = ㄋ) returns only single characters!
-    if !pinyin && raw_input.len() == 1 && !paths.is_empty() && paths[0].len() == 1 && paths[0][0].is_initial {
-        let init_py = &paths[0][0].token;
-        let mut chars: Vec<(f32, String)> = Vec::new();
-        for syl in &tables.valid_syls_sorted {
-            if !syl.starts_with(init_py) { continue; }
-            if let Some(cands) = tables.syl_cands(hans, syl) {
-                for c in cands.iter().take(3) {
-                    if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
-                        let s = ch.to_string();
-                        if !chars.iter().any(|(_, t)| t == &s) {
-                            chars.push((c.log_emit, s));
-                        }
-                    }
+        // A last symbol without a tone is most often the first of a syllable still being typed (吃ㄕ, 吃什麼; 最重ㄧ, 最重要),
+        // also where it is a syllable alone.
+        if let Some(mut p) = paths.first().filter(|p| !complete_only && p.len() > 1).cloned() {
+            let last = p.last_mut().expect("more than one unit");
+            if !last.is_initial && last.tone == 0 && last.byte_end - last.byte_start == 1 {
+                let symbol = raw_input.as_bytes()[last.byte_start];
+                if let Some(token) = tables.zhuyin.init_to_pinyin(symbol) {
+                    *last = SegUnit { token: token.to_owned(), is_initial: true, symbol, ..last.clone() };
+                    paths.push(p);
                 }
             }
         }
-        chars.sort_by(|a, b| b.0.total_cmp(&a.0));
-        for (sc, txt) in chars.into_iter().take(CANDIDATE_LIMIT) {
+        // Untoned symbols may each begin a word's syllable, also those that are a syllable alone (ㄗㄕ is 早上 as well
+        // as 自是): the model weighs both readings.
+        if !complete_only && (2..=10).contains(&raw_input.len()) {
+            if let Some(p) = segment_zhuyin_first_symbols(tables, raw_input).filter(|p| !paths.contains(p)) {
+                paths.push(p);
+            }
+        }
+    }
+
+    // 3) Exact blocked-word full-spelling check across both Pinyin and Zhuyin strict paths,
+    //    verified against syllable tones so mismatched tones (`zheng1fu2`) never hijack slot 0.
+    let exact_blocked = marked_words_spelled(tables, pinyin, hans, if pinyin { &strict_paths } else { &paths });
+
+    // Special guard: single bare initial in Zhuyin (e.g. `s` = ㄋ) returns only single characters!
+    if !pinyin && raw_input.len() == 1 && !paths.is_empty() && paths[0].len() == 1 && paths[0][0].is_initial {
+        for (sc, txt) in characters_begun_by(model, tables, hans, &paths[0][0], 3).into_iter().take(CANDIDATE_LIMIT) {
             out.push(&txt, raw_input.len(), CandidateKind::Partial as u32, CandidateScoreKind::Lexicon as u32, f64::from(sc));
         }
         return;
@@ -859,7 +1051,7 @@ fn decode_nano_ranked(
     // short prefixes rather than synthesizing a 20-char spam phrase.
     if !pinyin && raw_input.len() >= 16 && paths.first().is_some_and(|p| p.iter().all(|u| u.is_initial)) {
         let short_p: Vec<SegUnit> = paths[0].iter().take(4).cloned().collect();
-        let (ranked, _) = decode_units_beam(model, tables, &short_p, context, hans, false, false, 8, 2.8, learned, ws);
+        let Decoded { full: ranked, .. } = decode_units_beam(model, tables, &short_p, context, hans, false, false, 8, 2.8, learned, ws);
         for (sc, txt) in ranked.into_iter().take(8) {
             if !tables.no_suggest.mentions_no_suggest(&txt) {
                 out.push(&txt, short_p.last().map_or(0, |u| u.byte_end), CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
@@ -870,8 +1062,18 @@ fn decode_nano_ranked(
 
     let mut all_full: Vec<(f32, String, u32, u32)> = Vec::new();
     let mut all_prefixes: Vec<(usize, f32, String)> = Vec::new();
+    let mut all_leads: Vec<(usize, f32, String)> = Vec::new();
     let mut primary_units: Option<Vec<SegUnit>> = None;
-    let is_single_valid_syl = pinyin && raw_input.len() <= 4 && tables.is_valid_syl(&bare_alpha) && strict_paths.first().is_some_and(|sp| sp.len() == 1);
+    // Input that is one whole syllable: the characters read exactly so come before any other reading of it. In
+    // Pinyin those are a bare initial (`jiang` as `jian` + `g`, 堅果), another final (`jian`, 間) or a Latin word
+    // (`ning`, 你NG); two full syllables (`xian`, 西安) are typed as they are read and keep their score. In Zhuyin
+    // they are the splits too (ㄓㄨ as ㄓ + ㄨ, 植物), but for the words that Zhuyin without a
+    // tone abbreviates (ㄨㄢ 晚安): a tone would say it is one syllable, so they take the place their use gives them.
+    let whole_syllable = !complete_only
+        && if pinyin { &strict_paths } else { &paths }.first().is_some_and(|p| p.len() == 1 && !p[0].is_initial);
+    let mut after_characters: Vec<(f32, String, u32, u32)> = Vec::new();
+    // Best score of the readings with a Latin or Japanese word in them, and of those without.
+    let (mut best_foreign, mut best_plain) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
 
     for (pi, path) in paths.iter().enumerate() {
         if primary_units.is_none() {
@@ -880,7 +1082,7 @@ fn decode_nano_ranked(
         let has_init = path.iter().any(|u| u.is_initial);
         let has_en_ja = path.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
         let path_beam = if pi == 0 { beam_size } else { beam_size.min(8) };
-        let (ranked, prefixes) = decode_units_beam(
+        let Decoded { full: ranked, prefixes, leads } = decode_units_beam(
             model,
             tables,
             path,
@@ -904,15 +1106,29 @@ fn decode_nano_ranked(
         let strict_multi = strict_paths.first().is_some_and(|sp| sp.len() >= 2);
         // When an English word precedes a trailing bare initial (e.g. `wozaistarbuc` -> `我在star` + `bu` + `c`),
         // prefer the clean English-ending prefix unless the trailing guess has strong LM confidence!
+        if let Some((sc, _)) = ranked.first() {
+            let best = if has_en_ja { &mut best_foreign } else { &mut best_plain };
+            *best = best.max(*sc);
+        }
+        let mut abbreviated: Vec<String> = Vec::new();
+        if whole_syllable && !pinyin && has_init && paths[0][0].tone == 0 {
+            abbreviated_words(model, tables, hans, path, &mut ws.key_buf, &mut ws.jianpin_buf);
+            abbreviated.extend(ws.jianpin_buf.drain(..).map(|word| word.text));
+        }
         let en_then_init = has_en_ja && path.last().is_some_and(|u| u.is_initial);
         for (sc, txt) in ranked {
-            // Strict never-volunteer check!
-            if tables.no_suggest.mentions_no_suggest(&txt) && !tables.no_suggest.spells_exact(raw_input, &txt) {
+            // Strict never-volunteer check (verified against tone-checked `exact_blocked` for both Pinyin and Zhuyin)!
+            if tables.no_suggest.mentions_no_suggest(&txt) && !exact_blocked.iter().any(|bw| bw == &txt) {
                 continue;
             }
-            let adj_sc = if is_single_valid_syl && has_init {
-                sc - 6.0
-            } else if has_init && strict_multi {
+            if abbreviated.contains(&txt) {
+                // Against characters a word has no bonus for being an abbreviation.
+                let root = context_root(model, context, hans, false, ws);
+                let use_score = whole_text_score(model, root, &txt, ws);
+                all_full.push((use_score, txt, kind, skind));
+                continue;
+            }
+            let adj_sc = if has_init && strict_multi {
                 sc - 2.2
             } else if has_init && !strict_paths.is_empty() {
                 sc - 0.5
@@ -921,23 +1137,27 @@ fn decode_nano_ranked(
             } else {
                 sc
             };
-            all_full.push((adj_sc, txt, kind, skind));
+            let exact = if pinyin { !has_init && !has_en_ja } else { pi == 0 };
+            let list = if whole_syllable && !exact { &mut after_characters } else { &mut all_full };
+            list.push((adj_sc, txt, kind, skind));
         }
         if pi == 0 {
             all_prefixes = prefixes;
         }
+        all_leads.extend(leads);
     }
 
     // Direct whole-input Jianpin table lookup for short Pinyin/Zhuyin abbreviated words (`ne -> 女兒`, `wod -> 我的`, `xianz -> 現在`)
-    if !complete_only && raw_input.len() <= 10 && !raw_input.bytes().any(|b| b.is_ascii_digit() && pinyin) && !is_single_valid_syl {
-        let jp_key = if pinyin {
-            bare_alpha.clone()
-        } else {
-            // Convert Zhuyin full/init sequence to normalized Pinyin key for direct Jianpin match!
-            paths.first().map(|p| p.iter().map(|u| u.token.as_str()).collect::<String>()).unwrap_or_default()
-        };
-        if jp_key.len() >= 2 {
-            tables.jianpin.lookup(&jp_key, hans, &mut ws.jianpin_buf);
+    if !complete_only && raw_input.len() <= 10 && !raw_input.bytes().any(|b| b.is_ascii_digit() && pinyin) && !whole_syllable {
+        // Only a reading with a bare first symbol abbreviates. Written as Pinyin letters, full syllables look like one
+        // too: ㄏㄠˇㄚ is `haoa`, the key of `hao` + `a` (毫安), and the tone is lost.
+        let symbols = paths.iter().rev().find(|p| !pinyin && (2..=4).contains(&p.len()) && p.iter().any(|u| u.is_initial));
+        if pinyin {
+            tables.jianpin.lookup(&bare_alpha, hans, &mut ws.jianpin_buf);
+        } else if let Some(p) = symbols {
+            abbreviated_words(model, tables, hans, p, &mut ws.key_buf, &mut ws.jianpin_buf);
+        }
+        if bare_alpha.len() >= 2 && pinyin || symbols.is_some() {
             let jp_hits = ws.jianpin_buf.clone();
             // Scored like a beam path made of this one Jianpin jump (model probability, end of sentence, the
             // same frequency bonus and the same abbreviation penalty), so table order never overrides the model.
@@ -963,21 +1183,18 @@ fn decode_nano_ranked(
 
         // 4) Typo & Fuzzy Pinyin recovery (`nangul->難過`, `texiap->特效`, `shijiabugou->時間不夠`, `fuzzy_initial/final`)
     if pinyin && !complete_only {
-        let strict_is_known_word = if let Some(sp0) = strict_paths.first() {
-            if sp0.len() == 1 {
-                true
-            } else {
+        // `dangan` is 檔案 as `dang an`, whichever way it splits first.
+        let strict_is_known_word = strict_paths.iter().any(|path| {
+            path.len() == 1 || {
                 ws.key_buf.clear();
-                for (k, u) in sp0.iter().enumerate() {
+                for (k, u) in path.iter().enumerate() {
                     if k > 0 { ws.key_buf.push(' '); }
                     ws.key_buf.push_str(&u.token);
                 }
                 tables.prejt.lookup(hans, &ws.key_buf, &mut ws.prejt_buf);
                 !ws.prejt_buf.is_empty()
             }
-        } else {
-            false
-        };
+        });
 
         // Never run digit-stripping typo edits when the user typed explicit tone digits (`wod4`, `ni3hao3`).
         let has_digits = raw_input.bytes().any(|b| b.is_ascii_digit());
@@ -999,6 +1216,15 @@ fn decode_nano_ranked(
             };
             let likely_unfinished = trimmed_strict_tokens.is_some() && raw_input.len() >= 12;
             if !likely_unfinished {
+                // Letters that are Pinyin so far are taken as meant: what they spell leads, and a correction follows it.
+                // Only input that no Pinyin starts with can have a correction first. A path that only adds letters at the
+                // end (`mingnia` 明年) is the same word not finished yet, not a correction.
+                let typed_best = if !strict_paths.is_empty() || is_pinyin_prefix(tables, raw_input) {
+                    all_full.iter().map(|x| x.0).fold(f32::NEG_INFINITY, f32::max)
+                } else {
+                    f32::NEG_INFINITY
+                };
+                let mut corrections = Vec::new();
                 let typo_paths = generate_typo_and_fuzzy_paths(tables, raw_input, 8);
                 for (cost_x10, tpath) in typo_paths {
                     // Never treat a trailing unfinished consonant (`nihaox`, `woxihuanw`, `woxih`,
@@ -1011,15 +1237,20 @@ fn decode_nano_ranked(
                         }
                     }
                     // When strict_paths existed (nonsense or rare split like `ba+an+gong`, `shi+jia+bu+gou`,
-                    // or `mu+ao` -> `miao`), require the typo correction to contain a real PREJT word OR
+                    // or `mu+ao` -> `miao`), require the typo correction to make a real PREJT word out of the
+                    // syllables it changed (`duibuqi`, not 不起 alone for `rubuqi`) OR
                     // collapse a 2+ syllable non-word split into a single valid syllable (`muao -> miao`).
                     if !strict_paths.is_empty() {
                         let mut has_prejt = false;
                         let tl = tpath.len();
-                        if tl == 1
-                            && strict_paths[0].len() >= 2
-                            && tables.syl_cands(hans, &tpath[0].token).is_some()
-                        {
+                        let typed = &strict_paths[0];
+                        if tl > typed.len() {
+                            continue;
+                        }
+                        let same = |(a, b): &(&SegUnit, &SegUnit)| a.token == b.token;
+                        let kept = typed.iter().zip(&tpath).take_while(same).count();
+                        let kept_end = typed.iter().rev().zip(tpath.iter().rev()).take_while(same).count().min(tl - kept.min(tl));
+                        if tl < typed.len() {
                             has_prejt = true;
                         }
                         'prejt_scan: for start in 0..tl {
@@ -1027,6 +1258,9 @@ fn decode_nano_ranked(
                                 break 'prejt_scan;
                             }
                             for span in 2..=4.min(tl - start) {
+                                if start + span <= kept || start >= tl - kept_end {
+                                    continue;
+                                }
                                 ws.key_buf.clear();
                                 for k in 0..span {
                                     if k > 0 { ws.key_buf.push(' '); }
@@ -1043,23 +1277,21 @@ fn decode_nano_ranked(
                             continue;
                         }
                     }
-                    let (ranked, _) = decode_units_beam(model, tables, &tpath, context, hans, false, false, 6, 2.8, learned, ws);
+                    let Decoded { full: ranked, .. } = decode_units_beam(model, tables, &tpath, context, hans, false, false, 6, 2.8, learned, ws);
                     let penalty = if strict_paths.is_empty() {
                         f32::from(cost_x10) * 0.22
-                    } else if cost_x10 == 10 {
-                        // Deleting a valid syllable (`extra` edit, e.g. `nihaoa -> nihao`) when input already
-                        // parses cleanly must not displace the typed reading (`你好啊`).
-                        f32::from(cost_x10) * 0.26 + 3.2
                     } else {
                         f32::from(cost_x10) * 0.26 + 0.6
                     };
+                    let unfinished = tpath.iter().map(|u| u.token.as_str()).collect::<String>().starts_with(raw_input);
+                    let list = if typed_best.is_finite() && !unfinished { &mut corrections } else { &mut all_full };
                     let top_ranked = ranked.first().map(|(sc, _)| *sc);
                     let take_n = if tpath.len() == 1 { 6 } else { 2 };
                     for (sc, txt) in ranked.into_iter().take(take_n) {
                         if tables.no_suggest.mentions_no_suggest(&txt) {
                             continue;
                         }
-                        all_full.push((sc - penalty, txt, CandidateKind::Correction as u32, CandidateScoreKind::Fallback as u32));
+                        list.push((sc - penalty, txt, CandidateKind::Correction as u32, CandidateScoreKind::Fallback as u32));
                     }
                     if tpath.len() == 1 && raw_input.len() >= 4 {
                         if let Some(cands) = tables.syl_cands(hans, &tpath[0].token) {
@@ -1069,9 +1301,9 @@ fn decode_nano_ranked(
                                 if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
                                     let s = ch.to_string();
                                     if !tables.no_suggest.mentions_no_suggest(&s)
-                                        && !all_full.iter().any(|(_, t, _, _)| t == &s)
+                                        && !list.iter().any(|(_, t, _, _)| t == &s)
                                     {
-                                        all_full.push((
+                                        list.push((
                                             anchor + c.log_emit - (rk as f32) * 0.05,
                                             s,
                                             CandidateKind::Correction as u32,
@@ -1082,6 +1314,10 @@ fn decode_nano_ranked(
                             }
                         }
                     }
+                }
+                corrections.sort_by(|a, b| b.0.total_cmp(&a.0));
+                for (place, (score, text, kind, score_kind)) in corrections.into_iter().enumerate() {
+                    all_full.push((score.min(typed_best - 0.05 * (place + 1) as f32), text, kind, score_kind));
                 }
             }
         }
@@ -1096,7 +1332,7 @@ fn decode_nano_ranked(
             let fuzzy_paths = generate_fuzzy_paths(tables, raw_input, 6);
             for (_cost_x10, fpath) in fuzzy_paths {
                 let fbeam = if fpath.len() <= 2 { 16 } else { 8 };
-                let (ranked, _) = decode_units_beam(model, tables, &fpath, context, hans, false, false, fbeam, 2.8, learned, ws);
+                let Decoded { full: ranked, .. } = decode_units_beam(model, tables, &fpath, context, hans, false, false, fbeam, 2.8, learned, ws);
                 for (sc, txt) in ranked.into_iter().take(2) {
                     if tables.no_suggest.mentions_no_suggest(&txt) {
                         continue;
@@ -1105,7 +1341,46 @@ fn decode_nano_ranked(
                     if top_strict_sc.is_finite() && fsc >= top_strict_sc - 0.05 {
                         fsc = top_strict_sc - 0.05;
                     }
-                    all_full.push((fsc, txt, CandidateKind::Correction as u32, CandidateScoreKind::FuzzyInitial as u32));
+                    let list = if whole_syllable { &mut after_characters } else { &mut all_full };
+                    list.push((fsc, txt, CandidateKind::Correction as u32, CandidateScoreKind::FuzzyInitial as u32));
+                }
+            }
+            // Words whose last syllable is still being typed (`xihu` 喜歡, `zhida` 知道, `buzhida` 不知道), right below
+            // what the letters already spell (西湖).
+            if let Some(sp0) = strict_paths.first().filter(|p| (2..=4).contains(&p.len()) && p.iter().all(|u| u.tone == 0)) {
+                let (last, head) = sp0.split_last().expect("two to four syllables");
+                let head_key: String = head.iter().flat_map(|u| [u.token.as_str(), " "]).collect();
+                let root = context_root(model, "", hans, false, ws);
+                let mut hits: Vec<(f32, String)> = Vec::new();
+                for ext in tables.valid_syls_sorted.iter().filter(|s| s.len() > last.token.len() && s.starts_with(last.token.as_str())) {
+                    ws.key_buf.clear();
+                    ws.key_buf.push_str(&head_key);
+                    ws.key_buf.push_str(ext);
+                    tables.prejt.lookup(hans, &ws.key_buf, &mut ws.prejt_buf);
+                    for ent in std::mem::take(&mut ws.prejt_buf) {
+                        if ent.len as usize != sp0.len() || ent.tier < 9.0 {
+                            continue;
+                        }
+                        let syls = head.iter().map(|u| u.token.as_str()).chain([ext.as_str()]);
+                        let word: Option<String> = syls
+                            .zip(ent.ranks)
+                            .map(|(syl, rank)| char::from_u32(model.vocab[tables.syl_cands(hans, syl)?.get(rank as usize)?.cid as usize]))
+                            .collect();
+                        let Some(word) = word else { continue };
+                        if !tables.no_suggest.mentions_no_suggest(&word)
+                            && !all_full.iter().any(|(_, t, _, _)| t == &word)
+                            && !hits.iter().any(|(_, t)| t == &word)
+                        {
+                            // Words of one tier are told apart by the model (`知道` >> `织带`).
+                            hits.push((whole_text_score(model, root, &word, ws) + ent.tier * 0.4, word));
+                        }
+                    }
+                }
+                hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let anchor = if top_strict_sc.is_finite() { top_strict_sc - 0.08 } else { -8.0 };
+                for (idx, (_, word)) in hits.into_iter().take(2).enumerate() {
+                    let sc = anchor - idx as f32 * 0.04;
+                    all_full.push((sc, word, CandidateKind::Correction as u32, CandidateScoreKind::Lexicon as u32));
                 }
             }
         }
@@ -1118,7 +1393,7 @@ fn decode_nano_ranked(
     //   - Embedded English word preceding a trailing bare initial (`wozaistarbuc` -> `我在star`)
     if !complete_only {
         if let Some(p0) = primary_units.as_ref() {
-            let has_en = p0.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
+            let has_en = best_foreign > best_plain && p0.iter().any(|u| !u.is_initial && !tables.is_valid_syl(&u.token));
             let all_prev_full = p0.len() >= 2 && p0[..p0.len() - 1].iter().all(|u| !u.is_initial);
             let last_is_init = p0.last().is_some_and(|u| u.is_initial);
             let zhuyin_after_tone = !pinyin
@@ -1152,13 +1427,9 @@ fn decode_nano_ranked(
         }
     }
 
-    // 5) Sort & deduplicate full-input candidates, placing any exact-spelled blocked word appropriately
+    // 5) Sort & deduplicate full-input candidates.
     all_full.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for bw in exact_blocked {
-        if !all_full.iter().any(|(_, t, _, _)| t == &bw) {
-            all_full.insert(0, (0.0, bw, CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32));
-        }
-    }
+    let tail_sc = all_full.last().map_or(-20.0, |x| x.0 - 0.5);
     for (k, lat) in latin_second.into_iter().enumerate() {
         let at = (1 + k).min(all_full.len());
         let sc = all_full.get(at.saturating_sub(1)).map_or(0.0, |x| x.0);
@@ -1191,6 +1462,20 @@ fn decode_nano_ranked(
         } else if deferred_full.len() < 8 {
             deferred_full.push((sc, txt, kind, skind));
         }
+    }
+    // Words spelled in full stay typeable: the marked ones the caps above left out follow the everyday full-length
+    // candidates, in places of their own.
+    let spelled_last: Vec<String> = exact_blocked
+        .into_iter()
+        .filter(|w| !out.contains_text(w) && !deferred_full.iter().any(|(_, t, _, _)| t == w))
+        .collect();
+    let push_spelled_last = |out: &mut DecodeOutputSoA| {
+        for w in &spelled_last {
+            out.push(w, raw_input.len(), CandidateKind::Exact as u32, CandidateScoreKind::Lexicon as u32, f64::from(tail_sc));
+        }
+    };
+    if complete_only {
+        push_spelled_last(out);
     }
 
     // 6) Append prefix / partial phrases & leading-syllable single chars for incremental selection (`mpn_choose`)
@@ -1281,6 +1566,7 @@ fn decode_nano_ranked(
                 out.push(&txt, raw_input.len(), kind, skind, f64::from(sc));
             }
         }
+        push_spelled_last(out);
         // Remaining prefix phrases
         for (_, consumed, sc, txt) in split_flags {
             if out.len() >= CANDIDATE_LIMIT {
@@ -1290,32 +1576,60 @@ fn decode_nano_ranked(
                 out.push(&txt, consumed, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
             }
         }
-        // Leading syllable single characters
-        if let Some(units) = primary_units {
-            if let Some(u0) = units.first() {
-                if let Some(cands) = tables.syl_cands(hans, &u0.token) {
-                    for c in cands.iter().take(24) {
-                        if !tone_matches(*c, u0.tone) {
-                            continue;
-                        }
-                        if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
-                            let s = ch.to_string();
-                            if !out.contains_text(&s) {
-                                let kind = if u0.byte_end == raw_input.len() { CandidateKind::Exact as u32 } else { CandidateKind::Partial as u32 };
-                                out.push(&s, u0.byte_end, kind, CandidateScoreKind::Lexicon as u32, f64::from(c.log_emit));
-                                if out.len() >= CANDIDATE_LIMIT {
-                                    return;
-                                }
-                            }
-                        }
-                    }
+        if whole_syllable {
+            // Its characters are the whole choice; other readings of the keys come after them, below.
+            paths.truncate(1);
+            all_leads.clear();
+        }
+        // The words the input can start with, the longest first
+        all_leads.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
+        for (consumed, sc, txt) in all_leads {
+            if out.len() >= CANDIDATE_LIMIT {
+                return;
+            }
+            if !tables.no_suggest.mentions_no_suggest(&txt) && !out.contains_text(&txt) {
+                out.push(&txt, consumed, CandidateKind::Partial as u32, CandidateScoreKind::Path as u32, f64::from(sc));
+            }
+        }
+        // Leading characters of each way to read the input: a whole syllable, or the first symbol or letter of one
+        let mut read: Vec<&SegUnit> = Vec::new();
+        for u0 in paths.iter().filter_map(|p| p.first()) {
+            if read.iter().any(|r| r.token == u0.token && r.is_initial == u0.is_initial) {
+                continue;
+            }
+            read.push(u0);
+            let chars: Vec<(f32, String)> = if u0.is_initial {
+                characters_begun_by(model, tables, hans, u0, 8)
+            } else {
+                tables
+                    .characters_by_use(hans, &u0.token, u0.tone)
+                    .into_iter()
+                    .filter_map(|c| Some((c.log_emit, char::from_u32(model.vocab[c.cid as usize])?.to_string())))
+                    .collect()
+            };
+            let kind = if u0.byte_end == raw_input.len() { CandidateKind::Exact as u32 } else { CandidateKind::Partial as u32 };
+            for (log_emit, s) in chars {
+                if out.len() >= CANDIDATE_LIMIT {
+                    return;
                 }
+                if !out.contains_text(&s) && !tables.no_suggest.mentions_no_suggest(&s) {
+                    out.push(&s, u0.byte_end, kind, CandidateScoreKind::Lexicon as u32, f64::from(log_emit));
+                }
+            }
+        }
+        after_characters.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (sc, txt, kind, skind) in after_characters {
+            if out.len() >= CANDIDATE_LIMIT {
+                return;
+            }
+            if !out.contains_text(&txt) {
+                out.push(&txt, raw_input.len(), kind, skind, f64::from(sc));
             }
         }
     }
 }
 
-/// Exact dictionary-only lookup over `MEOWTAB-V3` (`syl_cands` + `PREJT` + `hot_deltas`).
+/// Exact dictionary-only lookup over `MEOWTAB-V7` (`syl_cands` + `PREJT` + `hot_deltas`).
 /// Never synthesizes arbitrary neural compositions, English words, or Japanese words.
 #[allow(clippy::too_many_arguments)]
 pub fn lookup_exact_nano(
@@ -1348,34 +1662,29 @@ pub fn lookup_exact_nano(
     let mut rows: Vec<(String, f32, Vec<usize>)> = Vec::new();
 
     for sp in &strict_paths {
+        if sp.is_empty() {
+            continue;
+        }
         if sp.len() == 1 {
             let u0 = &sp[0];
-            if let Some(cands) = tables.syl_cands(hans, &u0.token) {
-                for c in cands {
-                    if !tone_matches(*c, u0.tone) {
-                        continue;
-                    }
-                    if let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) {
-                        let s = ch.to_string();
-                        if tables.no_suggest.mentions_no_suggest(&s)
-                            && !tables.no_suggest.spells_exact(raw, &s)
-                        {
-                            continue;
-                        }
-                        if !rows.iter().any(|(t, _, _)| t == &s) {
-                            // The packer lists a syllable's characters by how often they are used; the weight
-                            // follows that order. `log_emit` is P(syllable | character), 0 for any character
-                            // with one reading, so it would rank rare 惺 or 騂 above 星 under `xing`.
-                            let w = (9800.0 - 30.0 * rows.len() as f32).max(1000.0);
-                            rows.push((s, w, Vec::new()));
-                            if rows.len() >= limit {
-                                break;
-                            }
-                        }
+            for c in tables.characters_by_use(hans, &u0.token, u0.tone) {
+                let Some(ch) = char::from_u32(model.vocab[c.cid as usize]) else { continue };
+                let s = ch.to_string();
+                if tables.no_suggest.mentions_no_suggest(&s) && !tables.no_suggest.spelled_by(sp, hans).any(|w| w == s) {
+                    continue;
+                }
+                if !rows.iter().any(|(t, _, _)| t == &s) {
+                    // The packer lists a syllable's characters by how often they are used; the weight
+                    // follows that order. `log_emit` is P(syllable | character), 0 for any character
+                    // with one reading, so it would rank rare 惺 or 騂 above 星 under `xing`.
+                    let w = (9800.0 - 30.0 * rows.len() as f32).max(1000.0);
+                    rows.push((s, w, Vec::new()));
+                    if rows.len() >= limit {
+                        break;
                     }
                 }
             }
-        } else if sp.len() <= tables.prejt.max_len {
+        } else if !sp.is_empty() && sp.len() <= tables.prejt.max_len {
             key_buf.clear();
             for (k, u) in sp.iter().enumerate() {
                 if k > 0 { key_buf.push(' '); }
@@ -1407,7 +1716,7 @@ pub fn lookup_exact_nano(
                     continue;
                 }
                 if tables.no_suggest.mentions_no_suggest(&word)
-                    && !tables.no_suggest.spells_exact(raw, &word)
+                    && !tables.no_suggest.spelled_by(sp, hans).any(|w| w == word)
                 {
                     continue;
                 }
@@ -1419,7 +1728,10 @@ pub fn lookup_exact_nano(
                 let dkh = fnv1a_40(key_buf.as_bytes(), 0);
                 if let Some(dlist) = tables.hot_deltas.get(&dkh) {
                     for dw in dlist {
-                        if (dw.script_mask & smask_req) == 0 || dw.cids.len() != l {
+                        if (dw.script_mask & smask_req) == 0
+                            || dw.cids.len() != l
+                            || !delta_matches_tones(tables, hans, &dw.cids, &sp)
+                        {
                             continue;
                         }
                         if !rows.iter().any(|(t, _, _)| t == &dw.word) {
@@ -1432,10 +1744,10 @@ pub fn lookup_exact_nano(
     }
 
     // Native Zhuyin first-symbol abbreviations (`sc` -> `你好`, `rw` -> `日本`) backed by
-    // `MEOWTAB-V3` Sec2 Jianpin + Sec3 ZhuyinMap — eliminates the 5.9 MiB SQLite `zhuyin_initials` table!
+    // `MEOWTAB-V7` Sec2 Jianpin + Sec3 ZhuyinMap — eliminates the 5.9 MiB SQLite `zhuyin_initials` table!
     if !pinyin
         && (2..=4).contains(&raw.len())
-        && raw.bytes().all(|b| b"1qaz2wsxedcrfv5tgbyhn".contains(&b))
+        && raw.bytes().all(|b| tables.zhuyin.init_to_pinyin(b).is_some())
     {
         key_buf.clear();
         let mut all_inits = true;
@@ -1525,7 +1837,7 @@ pub fn lookup_exact_nano(
     }
 }
 
-/// Fast exact dictionary existence check over `MEOWTAB-V3` (single syllable or PREJT word).
+/// Fast exact dictionary existence check over `MEOWTAB-V7` (single syllable or PREJT word).
 pub fn has_exact_nano(tables: &NanoTables, raw: &str, pinyin: bool) -> bool {
     if raw.is_empty() {
         return false;
@@ -1547,7 +1859,7 @@ pub fn has_exact_nano(tables: &NanoTables, raw: &str, pinyin: bool) -> bool {
                     return true;
                 }
             }
-        } else if sp.len() <= tables.prejt.max_len {
+        } else if !sp.is_empty() && sp.len() <= tables.prejt.max_len {
             key_buf.clear();
             for (k, u) in sp.iter().enumerate() {
                 if k > 0 { key_buf.push(' '); }
@@ -1564,6 +1876,49 @@ pub fn has_exact_nano(tables: &NanoTables, raw: &str, pinyin: bool) -> bool {
         }
     }
     false
+}
+
+/// `pair`, the likeliest two characters after the text before the cursor, unless it stops inside a word: then with the
+/// next character (去超 → 去超市), or `None` when that does not end a word either. `state` is the model's after the
+/// first of them.
+fn whole_words(
+    model: &NanoModel,
+    tables: &NanoTables,
+    hans: bool,
+    japanese: bool,
+    pair: [char; 2],
+    state: &[f32],
+    eng_ws: &mut EngineWorkspace,
+) -> Option<String> {
+    let text: String = pair.iter().collect();
+    if japanese || is_listed_word(model, tables, hans, pair) {
+        return Some(text);
+    }
+    let (mut state, mut out) = (state.to_vec(), vec![0.0f32; model.d]);
+    model.step_batch(&[model.char_id(pair[1])], &mut state, &mut out, eng_ws, None);
+    let (mut logits, mut lse) = (vec![0.0f32; model.v], [0.0f32; 1]);
+    model.head_lse_batch(&out, 1, &mut logits, &mut lse, eng_ws, shared_pool());
+    let next = (8..model.v).max_by(|&a, &b| logits[a].total_cmp(&logits[b]))?;
+    let next = char::from_u32(model.vocab[next])?;
+    is_listed_word(model, tables, hans, [pair[1], next]).then(|| format!("{text}{next}"))
+}
+
+/// Whether the tables list the two characters as a word, under any of their readings.
+fn is_listed_word(model: &NanoModel, tables: &NanoTables, hans: bool, pair: [char; 2]) -> bool {
+    let readings = |ch: char| {
+        let cid = model.char_id(ch);
+        tables.valid_syls_sorted.iter().filter_map(move |syl| {
+            let rank = tables.syl_cands(hans, syl)?.iter().position(|c| c.cid as usize == cid)?;
+            Some((syl, rank))
+        })
+    };
+    let mut entries = Vec::new();
+    readings(pair[0]).any(|(first, a)| {
+        readings(pair[1]).any(|(second, b)| {
+            tables.prejt.lookup_any_tone(hans, &format!("{first} {second}"), &mut entries);
+            entries.iter().any(|e| e.len == 2 && e.ranks[0] as usize == a && e.ranks[1] as usize == b)
+        })
+    })
 }
 
 /// Neural next-word prediction + Emoji association (replaces 6 MB `mimo_assoc.bin` & 1.4 MB `mimo_jp_next.bin`!).
@@ -1695,12 +2050,12 @@ pub fn predict_next_nano(
         }
         // Offer 2-char continuation when strongly cohesive (lp2 > -2.2), plus 1-char continuation
         if best_c2.1 > -2.2 && best_c2.0 != '\0' {
-            let mut s2 = String::with_capacity(6);
-            s2.push(ch1);
-            s2.push(best_c2.0);
-            let combined = format!("{tail_ctx}{s2}");
-            if !tables.no_suggest.mentions_no_suggest(&s2) && !tables.no_suggest.mentions_no_suggest(&combined) {
-                preds.push((lp1 + 0.35 * best_c2.1 + 0.3, s2));
+            let state = &ws.batch_states[bi * ld..(bi + 1) * ld];
+            if let Some(s2) = whole_words(model, tables, hans, japanese_mode, [ch1, best_c2.0], state, &mut ws.eng_ws) {
+                let combined = format!("{tail_ctx}{s2}");
+                if !tables.no_suggest.mentions_no_suggest(&s2) && !tables.no_suggest.mentions_no_suggest(&combined) {
+                    preds.push((lp1 + 0.35 * best_c2.1 + 0.3, s2));
+                }
             }
         }
         let combined1 = format!("{tail_ctx}{s1}");

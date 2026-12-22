@@ -1,0 +1,5 @@
+@meow 8.0 for canvas
+
+view {
+  draw.clear(kit.deck)
+}

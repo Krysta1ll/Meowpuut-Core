@@ -1,0 +1,22 @@
+@meow 8.0 for deco.wallpaper
+// 字景 雪山 Snow: the shipped place from meowpuut-glyph, drawn by the engine through draw.field.
+// The host sets box.w/box.h (Phone, Laptop, Large, KeyboardStrip), the scheme and the clock.
+// One MDL1 list holds at most 65535 ops (a 393 x 852 night already needs more), so a tall or
+// wide box is laid out as a smaller field at k x points: strip 1, phone 2, laptop 3, large 5
+// (Large also one pass deeper: level 3 vs 2).
+// The field never pauses: its clock is the host's clock_ms; only reduceMotion holds it.
+view {
+  draw.clear(scheme(#EFE6DE, #14161C))
+  if box.w >= 2200 {
+    draw.push()
+    draw.scale(5, 5)
+    draw.field("snow", 0, 0, box.w / 5, box.h / 5, {cell: 6, passes: 3})
+    draw.pop()
+  } else {
+    let k = if box.w >= 1000 { 3 } else if box.h >= 500 { 2 } else { 1 }
+    draw.push()
+    draw.scale(k, k)
+    draw.field("snow", 0, 0, box.w / k, box.h / k, {cell: 6, passes: 2})
+    draw.pop()
+  }
+}

@@ -223,3 +223,21 @@ fn candidate_metadata_and_input_limit_contracts() {
         mpn_lexicon_destroy(blex);
     }
 }
+
+#[test]
+fn text_has_flag_needs_no_session() {
+    let pair = CString::new("\u{1F1E6}\u{1F1E6}").unwrap();
+    let tagged = CString::new("a\u{1F3F4}\u{E0061}\u{E0062}\u{E007F}").unwrap();
+    let crossed = CString::new("\u{1F38C}").unwrap();
+    let plain = CString::new("\u{1F3C1}\u{1F44D}\u{1F3FB}你好").unwrap();
+    let bad = [0xffu8, 0xfe, 0x00];
+    unsafe {
+        assert_eq!(mpn_text_has_flag(pair.as_ptr()), 1);
+        assert_eq!(mpn_text_has_flag(tagged.as_ptr()), 1);
+        assert_eq!(mpn_text_has_flag(crossed.as_ptr()), 1);
+        assert_eq!(mpn_text_has_flag(plain.as_ptr()), 0);
+        assert_eq!(mpn_text_has_flag(c"".as_ptr()), 0);
+        assert_eq!(mpn_text_has_flag(null()), -1);
+        assert_eq!(mpn_text_has_flag(bad.as_ptr().cast()), -1);
+    }
+}

@@ -1,0 +1,34 @@
+@meow 8.0 for keyboard.canvas
+
+struct Drop { x: num, y: num }
+
+save { best: num = 0 }
+
+state {
+  score: num = 0
+  drops: list<Drop, 6>
+}
+
+on tick {
+  if time.every(0.8) {
+    state.drops.push({x: rand.range(20, 300), y: 0})
+  }
+  for d in state.drops {
+    d.y += 60 * time.dt
+    if d.y > 160 { state.drops.remove(d) }
+  }
+}
+
+on press(p) {
+  state.score += 1
+  if state.score > save.best { save.best = state.score }
+}
+
+view {
+  draw.clear(kit.deck)
+  for d in state.drops {
+    draw.circle(d.x, d.y, 4, kit.accent)
+  }
+  draw.number(state.score, 160, 20, {size: 18, color: kit.ink, align: "center"})
+  a11y(L.score, {value: state.score})
+}

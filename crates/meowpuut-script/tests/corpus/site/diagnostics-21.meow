@@ -1,0 +1,6 @@
+@meow 8.0 for keyboard.canvas
+
+view {
+  draw.clear(kit.deck)
+  draw.circle(rand.range(0, 320), 80, 4, kit.accent)
+}

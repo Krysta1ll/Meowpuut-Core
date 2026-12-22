@@ -1,0 +1,33 @@
+[package]
+name = "meowpuut-script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Front end of the Mew language (`@meow 8.0`): lex, parse, normalise, format, check, bound, fold and expand. No VM, no emitters, no default dependencies"
+
+# No dependencies, on purpose: this crate reads untrusted share codes.
+# LANGUAGE.md §16.1 lists `meowpuut-skin` and `meowpuut-script-vm` as
+# dependencies. The VM crate does not exist yet (SPEC_NOTES.md, note 3). The
+# skin crate's legacy parser is optional and off by default: the library
+# hands `Expanded::text` to the caller (C7), and the feature only builds the
+# differential test `tests/s4_legacy.rs`:
+#   cargo test -p meowpuut-script --features legacy-differential
+# `png` (off by default) is the local-image codec of L§9.5: hosts that import
+# or encode user pictures enable it; share-code parsing never needs it.
+[dependencies]
+meowpuut-skin = { path = "../meowpuut-skin", optional = true }
+png = { version = "=0.18.1", default-features = false, optional = true }
+
+[features]
+legacy-differential = ["dep:meowpuut-skin"]
+png = ["dep:png"]
+
+[dev-dependencies]
+png = { version = "=0.18.1", default-features = false }
+
+[[test]]
+name = "g09_images"
+required-features = ["png"]
+
+[lints]
+workspace = true

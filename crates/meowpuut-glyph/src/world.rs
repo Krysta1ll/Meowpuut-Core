@@ -177,6 +177,8 @@ pub struct World {
     pub last_key: i32,
     pub last_move: i32,
     pub rate: f64,
+    /// The last key was a step (it took the picture on): the cats run only on steps, never on a run of backspaces.
+    pub stepped: bool,
     /// Each cat's face while a mood lasts (Momo, Mimi).
     pub mood: Option<[&'static str; 2]>,
     pub mood_until: i32,
@@ -244,6 +246,7 @@ impl World {
             last_key: LONG_AGO,
             last_move: 0,
             rate: 0.0,
+            stepped: false,
             mood: None,
             mood_until: 0,
             hop: false,
@@ -348,24 +351,37 @@ impl World {
 
     // ---- what the person does -----------------------------------------------------------------
 
-    /// The keys moved the world by `amount`; `at` is where a ring runs out from.
+    /// The keys moved the world by `amount`; `at` is where a ring runs out from. A key and a step: the cats wake to
+    /// their stride.
     pub fn moved(&mut self, amount: i32, at: Option<(f64, f64)>) {
-        self.place_at = self.distance;
-        let now = self.tick;
-        let rested = now.wrapping_sub(self.last_move) > FPS; // the cats were not at their stride: a key wakes them (one picture)
-        self.rate = self.rate * 0.6 + (f64::from(FPS) / f64::from(now.wrapping_sub(self.last_key).max(1))) * 0.4;
-        self.last_key = now;
-        self.last_move = now;
+        let rested = self.tick.wrapping_sub(self.last_move) > FPS; // the cats were not at their stride: a key wakes them (one picture)
+        self.pressed(at);
+        self.stepped = amount > 0;
+        self.last_move = self.tick;
         self.target = self.target.wrapping_add(amount);
         if self.calm() {
             self.pos = f64::from(self.target);
-        } else if let Some((x, y)) = at {
+        }
+        if rested {
+            self.dirty = true;
+        }
+    }
+
+    /// The key itself, without a step: the pace of the typing, the ring, the place the journey is reckoned from. The
+    /// cats are not woken: a key that does not walk (backspace) leaves them as they are.
+    fn pressed(&mut self, at: Option<(f64, f64)>) {
+        self.place_at = self.distance;
+        let now = self.tick;
+        self.rate = self.rate * 0.6 + (f64::from(FPS) / f64::from(now.wrapping_sub(self.last_key).max(1))) * 0.4;
+        self.last_key = now;
+        self.stepped = false;
+        if let Some((x, y)) = at.filter(|_| !self.calm()) {
             // with depth the ring is drawn by the screen where the finger was, not into the land
             if self.theme.level >= 2 && !self.theme.deep {
                 self.ripples.push(Ripple { x, y, t: now });
             }
         }
-        if !self.theme.deep || rested {
+        if !self.theme.deep {
             self.dirty = true; // with depth a key does not draw the picture again: the walk does, if a cell has gone
         }
     }
@@ -390,8 +406,11 @@ impl World {
         true
     }
 
-    /// Each cat's face for a while; `jump`: they hop.
+    /// Each cat's face for a while; `jump`: they hop. Not with a still picture: its clock does not run, so a mood would never end.
     pub fn feel(&mut self, faces: [&'static str; 2], ticks: i32, jump: bool) {
+        if self.calm() {
+            return;
+        }
         self.mood = Some(faces);
         self.mood_until = self.tick.wrapping_add(ticks);
         self.hop = jump;
@@ -438,10 +457,11 @@ impl World {
         self.moved(amount, at);
     }
 
-    /// Backspace: the cat looks aside. A run of them makes 米米莫 cross; the picture tears with it only now and then.
+    /// Backspace: 米米莫 glances aside, and nothing else of the cats changes (it is not a step: they neither walk, run
+    /// nor wake). A run of them makes her cross; the picture tears with it only now and then.
     pub fn backspace(&mut self, at: Option<(f64, f64)>) {
         self.feel(["neutral", "left"], 6, false);
-        self.moved(0, at);
+        self.pressed(at);
         let tick = self.tick;
         self.backs.retain(|&b| tick.wrapping_sub(b) < 14);
         self.backs.push(tick);
@@ -474,15 +494,19 @@ impl World {
         self.moved(amount, at);
     }
 
-    /// Text was committed. `graphemes` carry the journey on; `secret` says whether
-    /// the text may be read for the secret words (never in a field that asked not to
-    /// be learned from). `sky_offset` anchors the rising words to the drifting sky;
-    /// `bar_y` is where they rise from, `top` how high they go.
+    /// Text was committed. `graphemes` carry the journey on; `readable` says whether
+    /// the text may be read for the secret words or shown (never in a field that asked
+    /// not to be learned from); `chosen`: a candidate was picked, so the word rises off
+    /// the bar (iOS `GlyphWorld.committed`). `sky_offset` anchors the rising words to
+    /// the drifting sky; `bar_y` is where they rise from, `top` how high they go.
     #[allow(clippy::too_many_arguments)]
-    pub fn committed(&mut self, text: &str, graphemes: i32, japanese: bool, secret: bool, sky_offset: i32, bar_y: f64, top: f64) {
+    pub fn committed(&mut self, text: &str, graphemes: i32, japanese: bool, readable: bool, chosen: bool, sky_offset: i32, bar_y: f64, top: f64) {
         self.distance = self.distance.saturating_add(i64::from(graphemes.max(0)) * journey::UNITS_PER_CHARACTER);
-        self.feel(if japanese { ["love", "sparkle"] } else { ["happy", "happy"] }, 12, true);
-        if secret {
+        // Only a picked candidate makes them glad (iOS): a space or a sign committed on its own is just a step.
+        if chosen {
+            self.feel(if japanese { ["love", "sparkle"] } else { ["happy", "happy"] }, 12, true);
+        }
+        if readable {
             for t in self.secrets.feed(text, self.now_ms, japanese) {
                 match t {
                     Trigger::Guest => {
@@ -497,9 +521,9 @@ impl World {
                 }
             }
         }
-        if !self.theme.still && self.theme.level >= 1 {
+        if readable && chosen && !self.theme.still && self.theme.level >= 1 {
             for (n, c) in text.chars().take(MAX_MOTES).enumerate() {
-                if !java_whitespace(c) {
+                if !java_whitespace(c) && !prefers_system(c) {
                     let n = n as i32;
                     self.motes.push(Mote {
                         ch: c,
@@ -597,10 +621,13 @@ impl World {
             // With depth the cats walk in place on their own row while typing; Mimi goes down to look at another row only after it has stopped.
             (true, CatId::Momo) => 0,
             (true, CatId::Mimi) => {
-                if !(1.5..=5.0).contains(&idle) {
+                if idle > 5.0 {
                     0
-                } else {
+                } else if idle >= 1.5 {
                     [0, 1, 0, 2][((self.pos / 180.0) as i32 & 3) as usize]
+                } else {
+                    // typing: she stays on the row she is on, whichever it is
+                    self.lanes.map_or(0, |l| l[CatId::Mimi.index()].lane)
                 }
             }
             (false, CatId::Momo) => i32::from(fast > 8.0),
@@ -676,8 +703,10 @@ impl World {
         self.travel();
         self.update_lanes(layout, rows, ready, ridge_y);
         let m = self.moment();
-        let (idle, rate, space) = (self.idle_seconds(), self.rate, self.cat_space);
-        if self.spectacle.step(m, idle, rate, space) {
+        // The wind follows the keys, every key (iOS `stir`), whether or not it was a step.
+        let keyed = f64::from(self.tick.wrapping_sub(self.last_key)) / f64::from(FPS);
+        let (rate, space) = (self.rate, self.cat_space);
+        if self.spectacle.step(m, keyed, rate, space) {
             self.dirty = true;
         }
         let tick = self.tick;
@@ -762,9 +791,31 @@ impl World {
 
     // ---- the cats -------------------------------------------------------------------------------
 
-    /// What a cat is doing now.
+    /// What a cat is doing now. A tear or a mood changes only the face (and a hop): the pose is the one the cat
+    /// would have anyway, so a glance aside never makes a walking cat sit down. With a still picture they just sit.
     #[must_use]
     pub fn cat_state(&self, c: CatId) -> CatState {
+        if self.calm() {
+            return cat("sit", "neutral");
+        }
+        let base = self.pose_of(c);
+        let tick = self.tick;
+        if tick < self.glitch {
+            return CatState { face: if faceless(base.pose) { base.face } else { "dizzy" }, ..base }; // when the picture tears, so do they
+        }
+        if let Some(m) = self.mood {
+            if tick < self.mood_until {
+                let hop = self.hop && self.hop_only.is_none_or(|o| o == c);
+                // a glad hop is seen: a cat that had turned its back or dozed off sits up for it
+                let pose = if hop && faceless(base.pose) { "sit" } else { base.pose };
+                return CatState { pose, face: m[c.index()], z: base.z && pose == base.pose, hop, bob: base.bob };
+            }
+        }
+        base
+    }
+
+    /// The cat's pose and face with no mood or tear over them.
+    fn pose_of(&self, c: CatId) -> CatState {
         let idle = self.idle_seconds();
         let tick = self.tick;
         let moving = self.pos < f64::from(self.target) && !self.theme.still;
@@ -776,18 +827,8 @@ impl World {
         } else {
             None
         };
-        let walk = || foot.unwrap_or(if tick & 1 != 0 { "walkA" } else { "walkB" });
         if tick < self.goodnight && !moving {
             return CatState { z: mimi, ..cat("sleep", "neutral") };
-        }
-        if tick < self.glitch {
-            return cat(if moving { walk() } else { "sit" }, "dizzy"); // when the picture tears, so do they
-        }
-        if let Some(m) = self.mood {
-            if tick < self.mood_until {
-                let hop = self.hop && self.hop_only.is_none_or(|o| o == c);
-                return CatState { hop, ..cat(if moving { walk() } else { "sit" }, m[c.index()]) };
-            }
         }
         if moving {
             let pose = foot.unwrap_or(if tick.wrapping_add(if mimi { 0 } else { 1 }) & 1 != 0 { "walkA" } else { "walkB" });
@@ -865,8 +906,8 @@ impl World {
                     }
                     _ => ridge_y(x + 20.0) + 2.0,
                 };
-                // Running: the cats bound along, a little forward on every other step.
-                let run = self.spectacle.hurrying(m) && st.pose != "sleep";
+                // Running: the cats bound along, a little forward on every other step. Only on steps: a held backspace is fast, but goes nowhere.
+                let run = self.spectacle.hurrying(m) && self.stepped && st.pose != "sleep";
                 let hop_y = (if run {
                     -(tick & 1) * 3
                 } else if st.hop {
@@ -937,6 +978,23 @@ impl World {
 }
 
 /// Java's `Character.isWhitespace`, which the other platforms skip rising words by.
+/// Emoji keep their colours in the bar; one bit a pixel would lose them, so they do not rise (iOS
+/// `GlyphPixelType.prefersSystem`: emoji presentation, or emoji above U+2FFF outside the kana blocks).
+fn prefers_system(c: char) -> bool {
+    matches!(c as u32, 0x1F000..=0x1FAFF | 0x3297 | 0x3299)
+        || matches!(
+            c,
+            '⌚' | '⌛' | '⏩'..='⏬' | '⏰' | '⏳' | '◽' | '◾' | '☔' | '☕' | '♈'..='♓' | '♿' | '⚓' | '⚡' | '⚪' | '⚫' | '⚽' | '⚾'
+                | '⛄' | '⛅' | '⛎' | '⛔' | '⛪' | '⛲' | '⛳' | '⛵' | '⛺' | '⛽' | '✅' | '✊' | '✋' | '✨' | '❌' | '❎' | '❓'..='❕'
+                | '❗' | '➕'..='➗' | '➰' | '➿' | '⬛' | '⬜' | '⭐' | '⭕'
+        )
+}
+
+/// The poses that show no face (asleep, or the back turned).
+fn faceless(pose: &str) -> bool {
+    matches!(pose, "sleep" | "back")
+}
+
 fn java_whitespace(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\u{000B}' | '\u{000C}' | '\r' | '\u{001C}'..='\u{001F}')
         || (c.is_whitespace() && !matches!(c, '\u{00A0}' | '\u{2007}' | '\u{202F}' | '\u{0085}'))

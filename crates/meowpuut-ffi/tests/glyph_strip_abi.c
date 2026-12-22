@@ -41,26 +41,12 @@ static int nulls(void) {
     return 0;
 }
 
-// The ledger's place (mp_glyph_place_of_characters into mp_pets_reach_place, read back with mp_pets_mark_places).
+// The journey's place for the ledger (mp_glyph_place_of_characters).
 static int ledger_place(void) {
     CHECK(mp_glyph_place_of_characters(0) == 1); // every road begins at the sea
     CHECK(mp_glyph_place_of_characters(-5) == 1);
     CHECK(mp_glyph_place_of_characters(3000000) <= 11);
-    MPPets *pets = mp_pets_from_bytes(NULL, 0, NULL);
-    CHECK(pets != NULL);
-    const MPPetsClock clock = {1000, 20406, 600};
-    const uint32_t place = mp_glyph_place_of_characters(1000);
-    CHECK(place <= 11);
-    CHECK(mp_pets_reach_place(pets, &clock, place) == 1);
-    CHECK(mp_pets_reach_place(pets, &clock, 15) == 0);
-    CHECK(mp_pets_reach_place(NULL, &clock, place) == 0);
-    uint8_t places[4] = {0};
-    CHECK(mp_pets_mark_places(pets, places, 4) == 1 && places[0] == place);
-    CHECK(mp_pets_mark_places(NULL, places, 4) == 0);
-    uint8_t state[MP_PETS_STATE_BYTES];
-    CHECK(mp_pets_to_bytes(pets, state, sizeof state) == MP_PETS_STATE_BYTES && state[2] == 2);
-    mp_pets_free(pets);
-    CHECK(MP_PETS_PLACE_UNKNOWN == 255);
+    CHECK(mp_glyph_place_of_characters(1000) <= 11);
     return 0;
 }
 

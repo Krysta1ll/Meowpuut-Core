@@ -109,7 +109,7 @@ def load_lib(path):
         path = ROOT / "target/release" / name
         if True:  # as check-mixed-core.py: build so the library matches the sources
             env = {**os.environ, "PATH": f"{Path.home() / '.cargo/bin'}:{os.environ.get('PATH', '')}"}
-            subprocess.run(["cargo", "build", "--release", "-p", "meowpuut-ffi"], cwd=ROOT, env=env, check=True)
+            subprocess.run(["cargo", "rustc", "--release", "-p", "meowpuut-ffi", "--crate-type", "cdylib"], cwd=ROOT, env=env, check=True)
     core = ctypes.CDLL(str(path))
 
     def sig(name, result, *arguments):
@@ -271,7 +271,7 @@ def image_checks(directory, deny, lib_path, probe):
 
 
 def slot_word(text, found, side):
-    """The derived word the collapsed row would show, or None (design section 8, plus the owner rule
+    """The derived word the collapsed row would show, or None (design section 8, plus the rule
     that keeps a pure-kanji alias out of the collapsed row when the input is a Chinese reading)."""
     for surface, kind, flags, _weight, _word in found:
         if flags & FLAG_REVIEWED:

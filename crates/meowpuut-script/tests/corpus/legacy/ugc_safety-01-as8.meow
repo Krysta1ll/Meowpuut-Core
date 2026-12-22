@@ -1,0 +1,73 @@
+@meow 8.0
+
+surface {
+  material: enamel 72%
+  glass: cloud soft
+  barStyle: scroll
+  deckRadius: 22pt
+  barGlass: opacity 88% border 0.8pt
+  shader: waterRipple 0.55x speed 0.4x scale 1.2x #8FB3B0 / #3E6063
+  circadian: on warmth 45% dawn #E8D7D0 noon #DCEAE8 dusk #E3C8B2 night #182628
+}
+
+palette light {
+  deck: #DCE8E6 -> #C8DAD7 @ 180deg
+  bar: #E7F0EE ink #1F3332 / #556E6C
+  pill: #3E6B68 -> #2E5250 text #F7FBFA
+  keys: #EAF2F0 util #D4E2DF text #1C2F2E border #A9C1BE accent #3E6B68
+}
+
+palette dark {
+  deck: #162223 -> #0F1819 @ 180deg
+  bar: #1B292A ink #E5F0EE / #8FA8A5
+  pill: #5E9490 -> #467571 text #0E1718
+  keys: #223335 util #1A2729 text #E6F2F0 border #3B5557 accent #6BA39E
+}
+
+keycap {
+  style: shape squircle rim double profile concave r 9 opacity 95% shadow 48% border 0.7pt press scale
+  sculpt: depth 3.2pt skirt #B7CCC9 / #121D1E light 315deg legend debossed subsurface 55%
+  spatial: gradient vertical [#F1F7F6, #DFECEA] / [#26393B, #1C2B2D] 55%
+  artisan space { motif mountainRange accent #5B8A86 / #7DB3AE resin 82% }
+  artisan return { motif moonPhase accent #C48F5A / #D9A773 resin 75% }
+  popup: rounded fill #F4FAF9 / #1F3032 text #1C2F2E / #E6F2F0 border #8FB3B0 scale 105%
+  override return { fill #3B6663 -> #2C4F4C text #F7FBFA border #6D9995 }
+}
+
+motifs {
+  mountainRange at 50% 82% scale 1.35x rot 0deg #7FA3A0 / #385759 @ 28%
+  moonPhase at 84% 20% scale 0.75x rot -12deg #C9A96E / #DFC189 @ 32%
+}
+
+capShader @ 42% {
+  float4 meowCapShader(float2 keyUV, float2 deckUV, float time, float pressAge, float isUtil, float3 keyColor, float3 accent) {
+    float2 p = deckUV * 9.0 + keyUV * 2.4;
+    float crack = abs(sin(p.x * 3.1 + cos(p.y * 2.7)) * cos(p.y * 2.9 - sin(p.x * 2.3)));
+    float line = 1.0 - smoothstep(0.0, 0.06, crack);
+    float sheen = exp(-pressAge * 4.0) * 0.25;
+    float3 col = mix(keyColor, accent * 0.85, line * 0.38) + float3(sheen);
+    return float4(clamp(col, 0.0, 1.0), 0.42);
+  }
+}
+
+effects {
+  popups: on
+  press: ripple #6B9E9A / #82B8B3 0.85x 300ms
+  keyLight: radialWave #7FA8A4 / #638F8B 0.75x 520ms
+  triggers: return burst space wideRipple
+  sound: glass pitch 1.04x vol 82% bell chime scale guzheng attack pluck body porcelain
+  kinematics: stiffness 210 damping 0.52 sink 2.8pt ripple 58% tilt 3.5deg
+  scene: waterPond 0.75x react 0.9x #89B0AC / #4A7370
+  particles: petal 0.55x [#A8C9C5, #E6D5C3] / [#5E8A86, #C9A96E]
+  cats: perched style sakura scale 105%
+}
+
+layout {
+  metrics: height +0pt gap 5pt / 9pt margin 5pt bottom 4pt
+  row: symbols toggleLang comma space period return
+  marks: ， 。 ？ ！ 、
+}
+
+type {
+  font: serif regular auto scale 100% / 90% / 102%
+}

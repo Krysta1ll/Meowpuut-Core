@@ -1,0 +1,18 @@
+@meow 8.0 for keyboard.canvas
+
+fn steps(n: num) -> num {
+  var t = 0
+  var i = 0
+  while i < n {
+    t += i
+    i += 1
+  }
+  return t
+}
+
+let total = steps(10)
+
+view {
+  draw.clear(kit.deck)
+  draw.number(20, 40, total)
+}

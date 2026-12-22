@@ -1,0 +1,10 @@
+; Fabric golden runner (see ../README.md). Godot 4.7, Metal on the Mac GPU.
+config_version=5
+
+[application]
+config/name="fabric_golden"
+
+[display]
+window/size/viewport_width=256
+window/size/viewport_height=128
+

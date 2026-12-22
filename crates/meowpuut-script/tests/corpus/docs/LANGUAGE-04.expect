@@ -1,0 +1,3 @@
+source: docs/mew/LANGUAGE.md:427
+kind: valid
+note: L§4.4 example D; the heading says excerpt (節錄) but the block is a whole file with a header

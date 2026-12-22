@@ -166,7 +166,7 @@ def passes_reading(h, weight, surface, side, old_forms, variant=False):
 def passes_alias(key, kind, weight, surface, side):
     """G3 for ALIAS_KANA, G4 for ALIAS_KANJI.
 
-    G4 differs from the design (owner decision 2026-11-11): a pure-kanji alias is written even
+    G4 differs from the design (decided 2026-11-11): a pure-kanji alias is written even
     when a Chinese word has the same reading or the same characters. The client shows it after
     every Chinese candidate, drops it when its text equals a Chinese candidate, and keeps it out
     of the collapsed row when the input is a Chinese reading.

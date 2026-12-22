@@ -594,6 +594,34 @@ impl Lexicon {
         Some(lex)
     }
 
+    /// Constructs a true 0-row in-memory Pinyin `Lexicon` (`words.is_empty() == true`).
+    pub fn empty_pinyin() -> Self {
+        let storage = Text::owned(String::new());
+        let words = WordTableSoA::default();
+        let buckets = BucketTableSoA::default();
+        let context = ContextTableSoA::default();
+        let index = LexiconIndex::build(&storage, &words, &buckets, &context);
+        Self {
+            storage,
+            words,
+            buckets,
+            context,
+            index,
+            longest: 0,
+            pinyin: true,
+            pairs: None,
+            trigrams: None,
+            nlm: None,
+            assoc: None,
+            english: None,
+            zhuyin_syllables: [0; 37],
+            no_suggest: NoSuggest::default(),
+            nine_key_base: Arc::new(OnceLock::new()),
+            nano: None,
+            owner: None,
+        }
+    }
+
     /// Constructs a `Lexicon` backed by the unified `MeowNano-Universal` engine (`MEOWNANO-BASE-1`).
     pub fn from_nano(engine: crate::nano::NanoEngine, pinyin: bool, owner: Option<ImageOwner>) -> Self {
         Self {
@@ -806,15 +834,19 @@ impl Lexicon {
 
     /// Whether `text` is an everyday word that holds a listed word (`FLAG_LISTED_KEEP`), in either script.
     pub fn is_listed_keep_text(&self, text: &str) -> bool {
+        if let Some(nano) = &self.nano {
+            return nano.tables.no_suggest.is_keep_text(text);
+        }
         self.no_suggest.keep_candidates(text).any(|r| {
             self.words.text(&self.storage, r as usize, false) == text || self.words.text(&self.storage, r as usize, true) == text
         })
     }
 
     /// Whether `text` is or holds a word of the never-volunteer list (one that
-    /// counts inside other text; not inside an everyday word that holds it).
+    /// counts inside other text; not inside an everyday word that holds it),
+    /// or holds a flag ([`meowpuut_flags`]).
     pub fn holds_no_suggest(&self, text: &str) -> bool {
-        self.is_no_suggest_text(text) || self.mentions_no_suggest(text)
+        meowpuut_flags::contains_flag(text) || self.is_no_suggest_text(text) || self.mentions_no_suggest(text)
     }
 
     /// Whether `input` (Pinyin letters or Zhuyin keys, tones and apostrophes
@@ -826,7 +858,14 @@ impl Lexicon {
     /// as well as ㄕㄨㄟˇ for 市委): then every syllable but the last needs its tone.
     pub fn spells_no_suggest(&self, input: &str, text: &str) -> bool {
         if let Some(nano) = &self.nano {
-            return nano.tables.no_suggest.spells_exact(input, text);
+            let paths = if self.pinyin {
+                crate::nano::segment::segment_pinyin_strict(&nano.tables, input, 3)
+            } else {
+                crate::nano::segment::segment_zhuyin_paths(&nano.tables, input, 3)
+            };
+            return [false, true].into_iter().any(|hans| {
+                crate::nano::decode::marked_words_spelled(&nano.tables, self.pinyin, hans, &paths).iter().any(|w| w == text)
+            });
         }
         let reading = Reading::new(input, self.pinyin);
         self.no_suggest_rows(text).any(|row| {
@@ -904,7 +943,7 @@ impl Lexicon {
     /// typed by its initials or with a typo inside a longer reading).
     pub fn volunteers(&self, input: &str, text: &str) -> bool {
         if let Some(nano) = &self.nano {
-            return nano.tables.no_suggest.mentions_no_suggest(text) && !nano.tables.no_suggest.spells_exact(input, text);
+            return nano.tables.no_suggest.mentions_no_suggest(text) && !self.spells_no_suggest(input, text);
         }
         if self.no_suggest.rows.is_empty() {
             return false;
@@ -921,6 +960,9 @@ impl Lexicon {
     /// full input and only needs the sounds prefix for `&input[..consumed]` (avoids constructing
     /// a 1 KiB `Reading` up to 256× per keystroke).
     pub(crate) fn volunteers_with_sounds(&self, input: &str, sounds: &[u8], text: &str) -> bool {
+        if self.nano.is_some() {
+            return self.volunteers(input, text);
+        }
         if self.no_suggest.rows.is_empty() {
             return false;
         }
@@ -934,6 +976,10 @@ impl Lexicon {
     /// says whether the keys are the full spelling of a row with these
     /// letters (its reading without tones), `inside` whether they contain it.
     pub fn volunteers_by(&self, text: &str, whole: impl Fn(&[u8]) -> bool, inside: impl Fn(&[u8]) -> bool) -> bool {
+        if let Some(nano) = &self.nano {
+            // `NoSuggestV3` stores only hashed bare readings; stay conservative against volunteering.
+            return nano.tables.no_suggest.mentions_no_suggest(text);
+        }
         if self.no_suggest.rows.is_empty() {
             return false;
         }
@@ -1069,7 +1115,7 @@ impl Lexicon {
     /// `FLAG_NO_SUGGEST` words are left out: a first letter is never their spelling.
     pub fn initials(&self, first_byte: u8) -> impl Iterator<Item = usize> + '_ {
         let (starts, words) = self.index.initials.columns();
-        let (lo, hi) = if first_byte < 128 {
+        let (lo, hi) = if first_byte < 128 && (first_byte as usize + 1) < starts.len() {
             (starts.get(first_byte as usize) as usize, starts.get(first_byte as usize + 1) as usize)
         } else {
             (0, 0)

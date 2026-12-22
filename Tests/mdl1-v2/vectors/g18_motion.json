@@ -1,0 +1,1749 @@
+{
+  "calls": {
+    "create": {
+      "c": "mpl_vm_create(source, len, host, caps_mask, seed, NULL, &err) -> rc in err (Core clamps caps_mask to the host profile; UINT32_MAX is equivalent)",
+      "jni": "NativeEngine.mplVmCreate(source, host, capsMask, seed, errOut)"
+    },
+    "render_view": {
+      "c": "mpl_vm_render_view(vm, view, buf, cap, &len)",
+      "jni": "NativeEngine.mplVmRenderView(handle, viewId, mdlOut, lenOut) -> rc, lenOut[0] = len"
+    },
+    "set_env": {
+      "c": "mpl_vm_set_env(vm, &env) with env = env_base overlaid with patch",
+      "jni": "NativeEngine.mplVmSetEnv(handle, boxW, boxH, rate, packedFlags, clockHm, dateYmd, kitRgba, kitRadius, kitStroke, padsMask, touchesXY) for low_power/reduce_motion; NativeEngine.mplVmSetMotion(handle, gx, gy, gz, on) for gravity_q/motion_on"
+    },
+    "step": {
+      "c": "mpl_vm_step(vm, &event, 1, &out) (one event per call)",
+      "jni": "NativeEngine.mplVmStep(handle, kind, padIndex, touchId, phase, x, y, outEvents) -> outEvents = [status, save_dirty, fuel_used, sfx_count, haptic_count, sfx0..7, hap0..7, wake_lo, wake_hi]"
+    }
+  },
+  "env_base": {
+    "battery_charging": 0,
+    "battery_level": 1.0,
+    "box_h": 160.0,
+    "box_w": 320.0,
+    "clock_hour": 12,
+    "clock_minute": 0,
+    "date_day": 4,
+    "date_day_of_year": 338,
+    "date_month": 12,
+    "date_weekday": 5,
+    "date_year": 2026,
+    "gravity_q": [
+      0,
+      0,
+      0
+    ],
+    "kit_font": 0,
+    "kit_radius": 8.0,
+    "kit_rgba": [
+      4143048703,
+      3974486527,
+      3974486527,
+      724183295,
+      1936681471,
+      3789213183,
+      3587031039,
+      724183295,
+      3649986559,
+      3309447679,
+      4294834687,
+      3907114495,
+      724183295,
+      3351229183
+    ],
+    "kit_stroke": 1.0,
+    "locale": 0,
+    "low_power": 0,
+    "motion_on": 0,
+    "pad_layout": 1,
+    "rate": 30.0,
+    "reduce_motion": 0,
+    "scheme": 0,
+    "session_ends_at": 0.0,
+    "session_kind": 0,
+    "session_minutes": 25,
+    "session_started_at": 0.0,
+    "session_state": 0,
+    "session_step": 0,
+    "session_steps": 1
+  },
+  "format": "mew-vm-vector/1",
+  "name": "g18_motion",
+  "note": "each tick the host sets gravity_q (motion_on 1) and steps; the view draws gravity x/y/z as bar positions, so its hash shows what motion.* read. `reads` (Rust state: available, gravity) is informational. Off → zeros; gravity_q 17 → rc -2 (MPL_VM_E_ARG)",
+  "ops": [
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "create",
+      "seed": 99
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 2
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3c55fd093c1c832a",
+        "len": 96,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          12,
+          -8,
+          16
+        ],
+        "motion_on": 0
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 3
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3c55fd093c1c832a",
+        "len": 96,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": -2
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          17,
+          0,
+          0
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -15,
+          -13,
+          15
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 4
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.9375,
+          -0.8125,
+          0.9375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xc5266d44f9c6d6c1",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -14,
+          -10,
+          14
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 5
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.9375,
+          -0.8125,
+          0.9375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xc5266d44f9c6d6c1",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -13,
+          -7,
+          13
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 6
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.9375,
+          -0.8125,
+          0.9375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xc5266d44f9c6d6c1",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -12,
+          -4,
+          12
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 7
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.75,
+          -0.25,
+          0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x4ee82343cbee0a42",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -11,
+          -1,
+          11
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 8
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.75,
+          -0.25,
+          0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x4ee82343cbee0a42",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -10,
+          2,
+          10
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 9
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.75,
+          -0.25,
+          0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x4ee82343cbee0a42",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -9,
+          5,
+          9
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 10
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.5625,
+          0.3125,
+          0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3e0209403660f567",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -8,
+          8,
+          8
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 11
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.5625,
+          0.3125,
+          0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3e0209403660f567",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -7,
+          11,
+          7
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 12
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.5625,
+          0.3125,
+          0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3e0209403660f567",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -6,
+          14,
+          6
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 13
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.375,
+          0.875,
+          0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0edfe259260cf2c9",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -5,
+          -16,
+          5
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 14
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.375,
+          0.875,
+          0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0edfe259260cf2c9",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -4,
+          -13,
+          4
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 15
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.375,
+          0.875,
+          0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0edfe259260cf2c9",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -3,
+          -10,
+          3
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 16
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.1875,
+          -0.625,
+          0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x5933ffa5c4dcff1a",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -2,
+          -7,
+          2
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 17
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.1875,
+          -0.625,
+          0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x5933ffa5c4dcff1a",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          -1,
+          -4,
+          1
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 18
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          -0.1875,
+          -0.625,
+          0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x5933ffa5c4dcff1a",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          0,
+          -1,
+          0
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 19
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.0,
+          -0.0625,
+          0.0
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x1dee432cba0b90b6",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          1,
+          2,
+          -1
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 20
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.0,
+          -0.0625,
+          0.0
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x1dee432cba0b90b6",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          2,
+          5,
+          -2
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 21
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.0,
+          -0.0625,
+          0.0
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x1dee432cba0b90b6",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          3,
+          8,
+          -3
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 22
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.1875,
+          0.5,
+          -0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0189cf71e3f65677",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          4,
+          11,
+          -4
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 23
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.1875,
+          0.5,
+          -0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0189cf71e3f65677",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          5,
+          14,
+          -5
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 24
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.1875,
+          0.5,
+          -0.1875
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x0189cf71e3f65677",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          6,
+          -16,
+          -6
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 25
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.375,
+          -1.0,
+          -0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x37e6b87957ea2c9f",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          7,
+          -13,
+          -7
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 26
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.375,
+          -1.0,
+          -0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x37e6b87957ea2c9f",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          8,
+          -10,
+          -8
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 27
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.375,
+          -1.0,
+          -0.375
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x37e6b87957ea2c9f",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          9,
+          -7,
+          -9
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 28
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.5625,
+          -0.4375,
+          -0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xe1ecc5642d75d134",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          10,
+          -4,
+          -10
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 29
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.5625,
+          -0.4375,
+          -0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xe1ecc5642d75d134",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          11,
+          -1,
+          -11
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 30
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.5625,
+          -0.4375,
+          -0.5625
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0xe1ecc5642d75d134",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          12,
+          2,
+          -12
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 31
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.75,
+          0.125,
+          -0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x75fd504c889955fc",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          13,
+          5,
+          -13
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 32
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.75,
+          0.125,
+          -0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x75fd504c889955fc",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          14,
+          8,
+          -14
+        ],
+        "motion_on": 1
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 33
+      },
+      "op": "step",
+      "reads": {
+        "available": 1.0,
+        "gravity": [
+          0.75,
+          0.125,
+          -0.75
+        ]
+      }
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x75fd504c889955fc",
+        "len": 120,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    },
+    {
+      "expect": {
+        "rc": 0
+      },
+      "op": "set_env",
+      "patch": {
+        "gravity_q": [
+          5,
+          -11,
+          16
+        ],
+        "motion_on": 0
+      }
+    },
+    {
+      "event": {
+        "kind": 1,
+        "pad_index": 0,
+        "phase": 0,
+        "touch_id": 0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "expect": {
+        "fuel_used": 16,
+        "haptic": [],
+        "rc": 0,
+        "save_dirty": 0,
+        "sfx": [],
+        "status": 0,
+        "wake_at_tick": 34
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "fnv1a64": "0x3c55fd093c1c832a",
+        "len": 96,
+        "rc": 0
+      },
+      "op": "render_view",
+      "view": 0
+    }
+  ],
+  "program": {
+    "caps_mask": 442365,
+    "host": 1,
+    "host_id": "keyboard.canvas",
+    "source": "@meow 8.0 for keyboard.canvas\ncart {\n  needs: [draw, motion]\n  rate: 30\n}\nstate {\n  avail: bool = false\n  gx: num = 0\n  gy: num = 0\n  gz: num = 0\n}\non tick {\n  state.avail = motion.available\n  let g = motion.gravity\n  state.gx = g.x\n  state.gy = g.y\n  state.gz = g.z\n}\nview {\n  draw.clear(#202830)\n  let g = motion.gravity\n  draw.rect(150 + g.x * 140, 10, 20, 40, #FF4040)\n  draw.rect(150 + g.y * 140, 60, 20, 40, #40FF40)\n  draw.rect(150 + g.z * 140, 110, 20, 40, #4080FF)\n  if motion.available {\n    draw.rect(0, 0, 8, 8, #FFFFFF)\n  }\n}\n"
+  },
+  "row": "G-18"
+}

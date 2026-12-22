@@ -25,6 +25,8 @@
 //!   `scape`. [`motion`] is the prototype's continuous easing, kept for parity
 //!   of the port but not driving the picture: 字景 moves in whole cells.
 //! * [`glyphs`]: the type as 1-bit bitmaps of 俐方體 11 at its own 12 px, baked into the crate.
+//! * [`mdl1`]: the picture as an `MDL1` draw list (both keyboards' and Nyadeco's replayers), and the
+//!   scenes behind Mew's `draw.field`.
 //! * [`raster`]: the renderer: the instructions drawn into pixels at a whole `k`.
 //! * [`cats`]: the two cats as pixel grids (the prototype's `CATS`), drawn into a [`sink::Sink`].
 //! * [`strip`]: the PC's candidate window (FINAL.md §3): the sun behind the selected word, the word its reflection,
@@ -75,11 +77,12 @@
 //! 3. **`LayerEnd`** marks where a batching renderer may flush a layer's glyphs.
 //! 4. **The tear** ([`scape::Tear`], returned by `draw_scene`): bands of rows to
 //!    shift sideways and one band to invert, applied to the finished buffer.
-//! 5. **The disc** ([`engine::Engine::disc`]): where the sun or moon is, for the
-//!    keys' own type to be cut out of it.
+//! 5. **The disc** ([`engine::Engine::disc`]): where the sun or moon is, and
+//!    [`engine::Engine::eclipse`], where the keys' own type is cut out of it.
 //! 6. **The front frame** ([`engine::Engine::front`]): the cats (pose, face,
 //!    position in points, night eyes, after-image), rising words, dust, the
-//!    banner: drawn over the keys from the sprite tables (a later phase).
+//!    banner: drawn over the land and under the bar and the keys, so the type
+//!    with its halo is always the clearest thing (Android 26A035 `KeyboardView`).
 //!
 //! [`raster::Canvas`] is that renderer, with the type from [`glyphs`] (their
 //! documentation has the rounding, the 12 px rule and the pixel format).
@@ -97,11 +100,13 @@ pub mod board;
 pub mod cats;
 pub mod earth;
 pub mod engine;
+pub mod font;
 pub mod fore;
 pub mod glyphs;
 pub mod guide;
 pub mod journey;
 pub mod lead;
+pub mod mdl1;
 pub mod motion;
 pub mod night;
 pub mod noise;
@@ -117,9 +122,11 @@ pub mod sink;
 pub mod spectacle;
 pub mod strip;
 pub mod theme;
+pub mod vignette;
 pub mod world;
 
-pub use engine::{Engine, Key};
+pub use engine::{Eclipse, Engine, Key};
+pub use mdl1::{field_scene, FieldBase, Mdl1, Mdl1Error, FIELD_SCENES};
 pub use glyphs::GlyphTable;
 pub use pools::{PixelHanzi, Pools};
 pub use raster::Canvas;

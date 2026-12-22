@@ -17,9 +17,10 @@ listed for the word itself before the ones of its group.
 
 Never volunteered (Resources/Lexicon/blocked-terms.txt through scripts/blocked_terms.py): a
 Chinese word with a [zh] term (checked in Simplified), a Japanese word with a [ja] term and a word
-of [emoji-key] get no entry at all. Flags (regional indicator pairs), crossed flags, the hammer and
-sickle and the peace symbol are never offered (BANNED; a hand-written row with one is an error),
-and the symbols of a religion are not offered for words that name its people (PEOPLE_SYMBOLS).
+of [emoji-key] get no entry at all. Flags (is_flag, the rule of crates/meowpuut-flags; the CLDR
+tables are stored without them), the hammer and sickle and the peace symbol are never offered
+(banned(); a hand-written row with one is an error), and the symbols of a religion are not
+offered for words that name its people (PEOPLE_SYMBOLS).
 
   python3 scripts/build-emoji-associations.py
       check the hand-written files and rebuild associations.json
@@ -46,8 +47,11 @@ CLDR_PER_WORD = 2
 EMOJI_PER_WORD = 3
 KAOMOJI_PER_WORD = 6
 KAOMOJI_LENGTH = 24
-# Emoji never offered: crossed flags, hammer and sickle, peace symbol (regional indicators: banned()).
-BANNED = {"\U0001F38C", "\u262D", "\u262E"}
+# Emoji never offered besides flags (is_flag): hammer and sickle, peace symbol.
+BANNED = {"\u262D", "\u262E"}
+# A U+1F3F4 tag sequence (the flags of England, Scotland and Wales), with or without U+FE0F
+# after the black flag, as crates/meowpuut-flags counts it.
+TAG_FLAG = re.compile("\U0001F3F4\uFE0F?[\U000E0020-\U000E007E]+\U000E007F")
 # Symbols of a religion, kept on the symbol's own name (十字架, 六芒星) and on buildings, left out for
 # words that name the people of a religion.
 PEOPLE_SYMBOLS = {
@@ -60,10 +64,17 @@ PEOPLE_SYMBOLS = {
 NOT_FOR = {"zh": {"自由": {"\U0001F5FD"}}, "ja": {}}
 
 
+def is_flag(symbol):
+    """Whether text holds a flag, by the rule of crates/meowpuut-flags: any regional indicator,
+    a U+1F3F4 tag sequence or U+1F38C crossed flags."""
+    return ("\U0001F38C" in symbol or any(0x1F1E6 <= ord(ch) <= 0x1F1FF for ch in symbol)
+            or TAG_FLAG.search(symbol) is not None)
+
+
 def banned(symbol):
-    """Whether an emoji is never offered: a flag (regional indicators) or one of BANNED."""
+    """Whether an emoji is never offered: a flag or one of BANNED."""
     plain = symbol.replace("\uFE0F", "")
-    return plain in BANNED or any(0x1F1E6 <= ord(ch) <= 0x1F1FF for ch in plain)
+    return plain in BANNED or is_flag(plain)
 
 
 @functools.lru_cache(maxsize=None)
@@ -150,7 +161,10 @@ def read_cldr(paths, japanese=False):
 
 
 def write_cldr(target, paths, japanese=False):
-    table = read_cldr(paths, japanese)
+    # Flags leave the table itself, after the choice of two, so the stored table holds none
+    # (crates/meowpuut-flags/tests/tree.rs) and a rebuild writes it as stored.
+    table = {word: kept for word, symbols in read_cldr(paths, japanese).items()
+             if (kept := [symbol for symbol in symbols if not is_flag(symbol)])}
     target.write_text("".join(f"{w}\t{' '.join(e)}\n" for w, e in sorted(table.items())), encoding="utf-8")
     for path in paths:
         print(Path(path).name, hashlib.sha256(Path(path).read_bytes()).hexdigest())

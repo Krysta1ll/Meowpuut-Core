@@ -1,0 +1,5 @@
+// 47-bad-fn-unit
+// expect: E-LEX-003
+layout keys(k) {
+  size: 5px, 1row
+}

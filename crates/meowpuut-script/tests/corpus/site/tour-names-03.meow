@@ -1,0 +1,29 @@
+@meow 8.0 for keyboard.canvas
+
+struct Lantern { x: num, gapY: num, passed: bool }
+
+let W = 320
+let H = 160
+
+state {
+  lanterns: list<Lantern, 4>
+}
+
+on start {
+  state.lanterns.push({x: W + 20, gapY: H / 2, passed: false})
+}
+
+on tick {
+  for l in state.lanterns {
+    l.x -= 96 * time.dt
+  }
+}
+
+view {
+  draw.clear(kit.deck)
+  var n = 0
+  for l in state.lanterns {
+    draw.rrect(l.x, l.gapY - 60 + n * 2, 22, 30, 8, kit.accent)
+    n += 1
+  }
+}

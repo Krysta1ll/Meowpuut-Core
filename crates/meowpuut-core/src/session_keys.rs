@@ -22,11 +22,16 @@
 
 use crate::nine_key::SEPARATOR as NINE_KEY_SEPARATOR;
 use crate::reading::{is_tone, zhuyin_symbol_for_key, KEYS, MAX_INPUT, PAGE_SIZE};
-use crate::session::Session;
+use crate::session::{ActiveEngine, Session};
 
 impl Session {
     /// Processes a single key event (ASCII `32..=126` or X11 editing keys `0xff08`, `0xff0d`, `0xff1b`, `0xff55`, `0xff56`).
     pub fn key(&mut self, key: i32) -> bool {
+        match &mut self.engine {
+            ActiveEngine::Cangjie(cj) => return cj.key(key),
+            ActiveEngine::Shuangpin(_) => return self.key_shuangpin(key),
+            ActiveEngine::Phonetic26 | ActiveEngine::NineKey(_) => {}
+        }
         if key == 0xff55 || key == 0xff56 {
             if self.input.is_empty() {
                 return false;
@@ -161,5 +166,71 @@ impl Session {
         self.input.push(ch as char);
         self.refresh();
         true
+    }
+
+    fn key_shuangpin(&mut self, key: i32) -> bool {
+        if key == 0xff55 || key == 0xff56 {
+            let ActiveEngine::Shuangpin(sp) = &self.engine else { return false };
+            if sp.input().is_empty() {
+                return false;
+            }
+            if key == 0xff55 && self.page > 0 {
+                self.page -= 1;
+            }
+            if key == 0xff56 && (self.page + 1) * PAGE_SIZE < sp.candidate_count() {
+                self.page += 1;
+            }
+            return true;
+        }
+        if key == 0xff1b {
+            let has_input = matches!(&self.engine, ActiveEngine::Shuangpin(sp) if !sp.input().is_empty());
+            if has_input {
+                self.clear();
+                return true;
+            }
+            return false;
+        }
+        if key == 0xff08 {
+            let ActiveEngine::Shuangpin(sp) = &mut self.engine else { return false };
+            if sp.input().is_empty() {
+                return false;
+            }
+            sp.backspace();
+            if sp.input().is_empty() {
+                sp.set_segment_context("");
+            }
+            self.page = 0;
+            return true;
+        }
+        if key == 0xff0d {
+            let has_input = matches!(&self.engine, ActiveEngine::Shuangpin(sp) if !sp.input().is_empty());
+            if has_input {
+                self.commit();
+                return true;
+            }
+            return false;
+        }
+        if !(32..=126).contains(&key) {
+            return false;
+        }
+        let ch = key as u8;
+        if ch == b' ' {
+            let non_empty = matches!(&self.engine, ActiveEngine::Shuangpin(sp) if !sp.input().is_empty());
+            if non_empty {
+                self.commit();
+                return true;
+            }
+            return false;
+        }
+        let ActiveEngine::Shuangpin(sp) = &mut self.engine else { return false };
+        if sp.input().len() >= MAX_INPUT {
+            sp.clear_commit();
+            sp.commit();
+        }
+        let ok = sp.key(ch);
+        if ok {
+            self.page = 0;
+        }
+        ok
     }
 }
